@@ -92,13 +92,13 @@ float MorphBladeT(float t,uint lod,float d)
     return lerp(t,lod==0u?.5:1.0,f);
 }
 struct BladeShape { float2 side, lean, wind; float width; float random; };
-BladeShape Shape(float3 root, uint id, float r2)
+BladeShape Shape(float3 root, float angle01, float r2, float4 profile)
 {
     BladeShape s;
-    float r = Rand(id);
+    float r = angle01;
     float sn,cs; sincos(r * 6.28318530718,sn,cs);
     s.side=float2(-sn,cs);
-    s.lean=float2(cs,sn)*clamp(_Bend,0,.45)*lerp(.4,1,r2);
+    s.lean=float2(cs,sn)*clamp(profile.z,0,.45)*lerp(.4,1,r2);
     float2 dir=_WindDirection.xy*rsqrt(max(dot(_WindDirection.xy,_WindDirection.xy),1e-6));
     float phase=dot(root.xz,dir)*_WindFrequency-_Time.y*_WindSpeed;
     float gust=.55+.45*sin(phase+.7*sin(phase*.43+root.z*.11));
@@ -107,9 +107,14 @@ BladeShape Shape(float3 root, uint id, float r2)
     // Convex blend bounds macro displacement to the same .5h budget as v0.3.
     float mixWeight=saturate(_WindTurbulence);
     float2 field=lerp(dir*gust,perpendicular*turbulence,mixWeight);
-    s.wind=field*clamp(_WindStrength,0,.5)+s.side*clamp(_Flutter,0,.05)*sin(_Time.y*_WindSpeed*3.1+r2*6.2831853);
-    s.width=lerp(_WidthRange.x,_WidthRange.y,r2); s.random=r2;
+    s.wind=field*clamp(_WindStrength*profile.w,0,.5)+s.side*clamp(_Flutter*profile.w,0,.05)*sin(_Time.y*_WindSpeed*3.1+r2*6.2831853);
+    s.width=lerp(profile.x,profile.y,r2); s.random=r2;
     return s;
+}
+// Compatibility with generated v0.7 Light Volumes shader sources until regenerated.
+BladeShape Shape(float3 root,uint id,float r2)
+{
+    return Shape(root,Rand(id),r2,float4(_WidthRange.xy,_Bend,1));
 }
 float3 RestPosition(float3 root,float h,BladeShape s,float t,float side)
 {

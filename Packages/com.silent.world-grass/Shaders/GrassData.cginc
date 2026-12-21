@@ -1,7 +1,11 @@
 #ifndef WG_DATA
 #define WG_DATA
 Texture2D<float4> _Roots, _Blocks, _Lookup, _NativeMap, _Surface, _Normals;
-float _SurfaceWidth, _NormalsWidth;
+float _SurfaceWidth, _NormalsWidth, _BoundsWidthMax;
+#if defined(WG_TRAITS)
+Texture2D<float4> _Traits, _SpeciesPalette;
+float _TraitsWidth;
+#endif
 float _RootWide;
 float _RootsWidth, _BlocksWidth, _LookupWidth, _NativeMapWidth;
 float4 _Grid; // camera grid origin x,z and cell size, width
@@ -66,7 +70,7 @@ bool OutsidePlane(float4 plane,float3 center,float3 extent)
 bool BlockOutsideView(Block block)
 {
     float3 center=block.origin+_TileSize.xyz*.5;
-    float pad=_HeightMax+2*_WidthRange.y+.025;
+    float pad=_HeightMax+2*max(_WidthRange.y,_BoundsWidthMax)+.025;
     float3 extent=_TileSize.xyz*.5+float3(pad,_HeightMax+.025,pad);
     float4x4 vp=UNITY_MATRIX_VP;
     // Actual rendering eye; only reject if the entire deformed block is outside.

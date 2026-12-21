@@ -9,6 +9,10 @@ Shader "World Grass/Opaque Comparative"
         [HideInInspector] _NativeMap("Native lookup",2D)="black"{}
         [HideInInspector] _Surface("Surface albedo and AO",2D)="white"{}
         [HideInInspector] _Normals("Surface normals",2D)="gray"{}
+        [HideInInspector] _Traits("Species and orientation",2D)="black"{}
+        [HideInInspector] _SpeciesPalette("Species palette",2D)="black"{}
+        [HideInInspector] _TraitsWidth("Traits width",Float)=1
+        [HideInInspector] _BoundsWidthMax("Baked maximum width",Float)=0
         [HideInInspector] _SurfaceWidth("Surface width",Float)=1
         [HideInInspector] _NormalsWidth("Normals width",Float)=1
         [HideInInspector] _RootWide("Root format",Float)=0
@@ -68,6 +72,7 @@ Shader "World Grass/Opaque Comparative"
             #pragma shader_feature_local _ WG_NATIVE WG_BAKED
             #pragma shader_feature_local _ WG_SURFACE
             #pragma shader_feature_local _ WG_NORMALS
+            #pragma shader_feature_local _ WG_TRAITS
             #pragma multi_compile_instancing
             #pragma instancing_options assumeuniformscaling nolightprobe nolightmap nolodfade
             #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
@@ -156,10 +161,23 @@ Shader "World Grass/Opaque Comparative"
                 // those lists, so no new root can appear outside its conservative list.
                 float r2=Rand(id^0x9e3779b9u);
                 float3 toCamera=camera-root;
-                float projected=ProjectedWidth(lerp(_WidthRange.x,_WidthRange.y,r2),toCamera);
+                float4 profile=float4(_WidthRange.xy,_Bend,1);
+                float angle=Rand(id);
+                uint species=0;
+                #if defined(WG_TRAITS)
+                    #if defined(WG_BAKED)
+                        uint packed=(uint)round(v.id.y);
+                        species=packed&255u; angle=(packed>>8u)/256.0;
+                    #else
+                        uint2 traits=(uint2)round(Fetch(_Traits,_TraitsWidth,id).rg*255.0);
+                        species=traits.x; angle=traits.y/256.0;
+                    #endif
+                    [branch] if(species!=0u) profile=_SpeciesPalette.Load(int3(0,species,0));
+                #endif
+                float projected=ProjectedWidth(lerp(profile.x,profile.y,r2),toCamera);
                 float screenDetail;
                 if(!ApplyProjectedLOD(projected,id,weight,scale,screenDetail)) return o;
-                BladeShape s=Shape(root,id,r2);
+                BladeShape s=Shape(root,angle,r2,profile);
                 if(_EdgeWidthCompensation>0) scale=CompensateProjectedWidth(projected,toCamera,s.side,scale);
                 float oldT=t;
                 t=MorphBladeT(t,lod,d);
@@ -197,6 +215,12 @@ Shader "World Grass/Opaque Comparative"
                 o.direct=_LightColor0.rgb*diffuse;
                 o.ambient=GrassAmbient(root,h,groundNormal,n,detail,surface.a);
                 float3 baseTint=lerp(_RootColor.rgb,_TipColor.rgb,t);
+                #if defined(WG_TRAITS)
+                    [branch] if(species!=0u) baseTint=lerp(_SpeciesPalette.Load(int3(1,species,0)).rgb,_SpeciesPalette.Load(int3(2,species,0)).rgb,t);
+                    #if !defined(WG_SURFACE)
+                        surface.rgb=baseTint;
+                    #endif
+                #endif
                 float inherit=0;
                 #if defined(WG_SURFACE)
                 inherit=lerp(saturate(_GroundColorInfluence),saturate(_TipGroundInfluence)*saturate(_GroundColorInfluence),t);

@@ -31,8 +31,14 @@ test_disabled_volume_preserves_legacy (__main__.LightingCheck.test_disabled_volu
 test_optional_shader_source_contract (__main__.LightingCheck.test_optional_shader_source_contract) ... ok
 test_replace_and_additive_not_double_counted (__main__.LightingCheck.test_replace_and_additive_not_double_counted) ... ok
 test_two_sided_sh_symmetry (__main__.LightingCheck.test_two_sided_sh_symmetry) ... ok
+test_cyclic_angle_precision (__main__.SpeciesCheck.test_cyclic_angle_precision) ... ok
+test_profile_height_quantization (__main__.SpeciesCheck.test_profile_height_quantization) ... ok
+test_species_deformation_bound (__main__.SpeciesCheck.test_species_deformation_bound) ... ok
+test_species_shader_and_baker_contract (__main__.SpeciesCheck.test_species_shader_and_baker_contract) ... ok
+test_trait_bytes_and_baked_float (__main__.SpeciesCheck.test_trait_bytes_and_baked_float) ... ok
+test_weighted_selection (__main__.SpeciesCheck.test_weighted_selection) ... ok
 
 ----------------------------------------------------------------------
-Ran 33 tests in 1.916s
+Ran 39 tests in 2.009s
 
 OK

@@ -29,6 +29,7 @@ Shader "World Grass/Opaque Aggregate"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_instancing
+            #pragma shader_feature_local _ WG_AGGREGATE_SPECIES
             #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
             #pragma multi_compile_fog
             #include "GrassCommon.cginc"
@@ -43,6 +44,10 @@ Shader "World Grass/Opaque Aggregate"
                 float4 color:COLOR;
                 float4 anchor:TEXCOORD0;
                 float2 height:TEXCOORD1;
+                #if defined(WG_AGGREGATE_SPECIES)
+                float4 rootTint:TEXCOORD2;
+                float4 tipTint:TEXCOORD3;
+                #endif
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
             struct v2f {
@@ -81,6 +86,9 @@ Shader "World Grass/Opaque Aggregate"
                 o.ambient=GrassAmbient(anchor,v.height.y,normal,normal,0,v.color.a);
                 float tip=saturate(v.height.x/max(v.height.y,.001));
                 float3 baseTint=lerp(_RootColor.rgb,_TipColor.rgb,lerp(.25,.7,tip));
+                #if defined(WG_AGGREGATE_SPECIES)
+                baseTint=lerp(v.rootTint.rgb,v.tipTint.rgb,lerp(.25,.7,tip));
+                #endif
                 o.tint=lerp(baseTint,v.color.rgb,saturate(_GroundColorInfluence)*lerp(1,.55,tip));
                 TRANSFER_SHADOW(o);UNITY_TRANSFER_FOG(o,o.pos);
                 return o;

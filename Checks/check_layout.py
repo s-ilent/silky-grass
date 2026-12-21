@@ -1,4 +1,4 @@
-"""Independent CPU reference tests for the v0.7 data protocol and math.
+"""Independent CPU reference tests for the v0.8 data protocol and math.
 Not a Unity compilation or a GPU benchmark. Standard library only.
 """
 import math, random, struct, unittest
@@ -371,4 +371,50 @@ class LightingCheck(unittest.TestCase):
         self.assertIn('Packages/red.sim.lightvolumes/Shaders/LightVolumes.cginc',generator)
         self.assertIn('material.shaderKeywords=keywords;',generator)
         self.assertIn('material.enableInstancing=instanced;',generator)
+class SpeciesCheck(unittest.TestCase):
+    def test_trait_bytes_and_baked_float(self):
+        # Exhaustive byte combinations; shader round and split, identical for both paths.
+        for species in range(256):
+            for angle in range(256):
+                packed=struct.unpack('<f',struct.pack('<f',species+256*angle))[0]
+                self.assertEqual((int(packed)&255,int(packed)>>8),(round(species/255*255),round(angle/255*255)))
+    def test_cyclic_angle_precision(self):
+        for _ in range(10000):
+            angle=R.uniform(-math.pi,math.pi)
+            code=round(angle*256/(2*math.pi))&255
+            decoded=code*2*math.pi/256
+            err=abs(math.atan2(math.sin(angle-decoded),math.cos(angle-decoded)))
+            self.assertLessEqual(err,math.pi/256+1e-12)
+    def test_weighted_selection(self):
+        import bisect
+        weights=[1,0,.35,.12];c=[];total=0
+        for w in weights:total+=w;c.append(total)
+        counts=[0]*len(weights)
+        for i in range(14700):counts[bisect.bisect_right(c,(i+.5)/14700*total)]+=1
+        self.assertEqual(counts,[10000,0,3500,1200])
+    def test_profile_height_quantization(self):
+        for _ in range(1000):
+            heights=[R.uniform(.01,4) for _ in range(5)];maxh=max(heights)
+            for h in heights:
+                self.assertLessEqual(abs(quant(h/maxh)/65535*maxh-h),maxh/131070+1e-12)
+    def test_species_deformation_bound(self):
+        # Shape and wind controls are clamped independently of per-profile response.
+        for _ in range(3000):
+            h=R.uniform(.01,4);w=R.uniform(.001,1);t=R.random();response=R.uniform(0,2)
+            bend=min(.45,R.random());wind=min(.5,R.random()*.5*response);flutter=min(.05,R.random()*.05*response)
+            scale=R.uniform(1,4);offset=h*(bend+wind+flutter)*t*t+scale*w*.5*(1-t*t)
+            self.assertLessEqual(offset,h+2*w+.025)
+    def test_species_shader_and_baker_contract(self):
+        from pathlib import Path
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+        baker=(pkg/'Editor/WorldGrassBaker.cs').read_text();shader=(pkg/'Shaders/WorldGrass.shader').read_text();common=(pkg/'Shaders/GrassCommon.cginc').read_text();data=(pkg/'Shaders/GrassData.cginc').read_text()
+        self.assertIn('r.species+256*br.r.angle',baker)
+        self.assertIn('species=packed&255u; angle=(packed>>8u)/256.0',shader)
+        self.assertIn('species=traits.x; angle=traits.y/256.0',shader)
+        self.assertIn('if(totalWeight<=0)continue;',baker)
+        self.assertIn('max(_WidthRange.y,_BoundsWidthMax)',data)
+        self.assertIn('clamp(_WindStrength*profile.w,0,.5)',common)
+        self.assertIn('BladeShape Shape(float3 root,uint id,float r2)',common)
+        self.assertIn('if(species!=0u) profile=_SpeciesPalette.Load',shader)
+        self.assertIn('WG_AGGREGATE_SPECIES',(pkg/'Shaders/WorldGrassAggregate.shader').read_text())
 if __name__=='__main__':unittest.main(verbosity=2)
