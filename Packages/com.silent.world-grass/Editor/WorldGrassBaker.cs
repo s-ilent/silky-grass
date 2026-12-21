@@ -23,6 +23,11 @@ namespace WorldGrass.Editor
         public bool compactRoots=true, splitPartialBlocks=true, spatialLODOrder=true;
         [Range(0,1)] public float clumpDensity=.35f, clumpHeight=.35f;
         public float clumpSize=1.2f;
+        // Optional distant canopy; disabled by default until visual validation.
+        public bool aggregateLOD=false;
+        public float aggregateDistance=96, aggregateCellSize=1.5f, aggregateMinDensity=48;
+        public int aggregateMinRoots=12;
+        [Range(.1f,1)] public float aggregateHeight=.55f;
         public string materialFilter="";
         public bool inheritGroundColor=true, inheritSurfaceNormal=true, sampleAlbedoTexture=true;
         public GrassVertexColorMode vertexColors=GrassVertexColorMode.Ignore;
@@ -41,6 +46,7 @@ namespace WorldGrass.Editor
         sealed class Baker
         {
             public GrassSettings s; public Shader shader; public string folder; public GameObject root;
+            public GrassAggregateBuilder aggregate;
             public List<Block> blocks=new List<Block>(); public Texture2D roots, headers, surface, normals;
             public readonly Dictionary<string,Mesh> meshes=new Dictionary<string,Mesh>();
             public int assetID, total; public bool wideRoots; public long lookupTexels, carrierVertices, carrierIndices, rendererCount, submittedSlots;
@@ -262,6 +268,30 @@ namespace WorldGrass.Editor
                     foreach(var b in group)for(int lod=0;lod<3;lod++)Renderer(parent,$"{b.key} p{b.page} L{lod}",carriers[lod],m,Origin(b.key)+ext);
                 }
             }
+            public void Aggregate(Transform parent)
+            {
+                if(aggregate==null || aggregate.patches.Count==0)return;
+                var canopyShader=Shader.Find("World Grass/Opaque Aggregate");
+                if(!canopyShader || !canopyShader.isSupported)throw new InvalidOperationException("Aggregate grass shader missing or unsupported.");
+                var mat=new Material(canopyShader){name="Distant grass aggregate"};
+                mat.SetVector("_Distances",new Vector4(s.nearDistance,s.midDistance,s.farDistance,s.aggregateDistance));
+                mat.SetColor("_RootColor",s.rootColor);mat.SetColor("_TipColor",s.tipColor);
+                mat.SetFloat("_GroundColorInfluence",s.inheritGroundColor ? .85f : 0f);
+                AssetDatabase.CreateAsset(mat,$"{folder}/{assetID++:D5}_aggregate.mat");
+                int triangles=0,vertices=0,renderers=0;float regionSize=s.tileSize*s.regionTiles;
+                foreach(var region in aggregate.patches.GroupBy(p=>new Vector2Int(Mathf.FloorToInt(p.center.x/regionSize),Mathf.FloorToInt(p.center.z/regionSize))))
+                {
+                    // 9 verts maximum per patch; stay below the 16-bit mesh limit.
+                    var patches=region.ToList();Vector3 pivot=patches[0].center;
+                    for(int i=0;i<patches.Count;i+=MaxCarrierVertices/9)
+                    {
+                        var group=patches.GetRange(i,Mathf.Min(MaxCarrierVertices/9,patches.Count-i));
+                        var mesh=Save(GrassAggregateBuilder.BuildMesh(group,pivot),"aggregateMesh");
+                        Renderer(parent,$"Canopy {region.Key} {i}",mesh,mat,pivot);renderers++;vertices+=mesh.vertexCount;triangles+=(int)mesh.GetIndexCount(0)/3;
+                    }
+                }
+                Debug.Log($"World Grass aggregate: {aggregate.patches.Count:N0} footprints, {aggregate.representedRoots:N0} source roots, {vertices:N0} vertices, {triangles:N0} triangles, {renderers:N0} renderers. Counts before culling.",parent);
+            }
             public void Baked(Transform parent)
             {
                 var m=Mat("baked","WG_BAKED");
@@ -302,10 +332,11 @@ namespace WorldGrass.Editor
         public static GameObject Bake(IEnumerable<MeshFilter> sources,GrassSettings s)
         {
             if(s==null || s.surfaceTextureLimit<16 || s.surfaceTextureLimit>4096 || !(s.density>0 && s.tileSize>=.25f && s.tileSize<=32 && s.verticalSlice>=.25f && s.verticalSlice<=32 && s.cameraCellSize>=1 && s.cameraCellSize<=128 && s.heightMin>=.01f && s.heightMax>=s.heightMin && s.heightMax<=4 && s.widthMin>0 && s.widthMax>=s.widthMin && s.widthMax<=1 && s.nearDistance>0 && s.midDistance>s.nearDistance && s.farDistance>s.midDistance && s.farDistance<=512 && s.capacity>=16 && s.capacity<=1024 && (s.capacity&(s.capacity-1))==0 && s.regionTiles>=1 && s.clumpSize>=.1f && s.clumpSize<=128 && s.clumpDensity>=0 && s.clumpDensity<=1 && s.clumpHeight>=0 && s.clumpHeight<=1 && s.maxBlades>0 && s.maxBlades<8000000 && s.maxLookupEntries>0 && s.maxSlope>=0 && s.maxSlope<=89 && Mathf.Abs(s.rootOffset)<=1 && s.backends!=0 && (s.backends&~GrassBackend.All)==0))throw new ArgumentException("Invalid grass settings.");
+            if(s.aggregateLOD && !(s.aggregateDistance>s.farDistance && s.aggregateDistance<=1024 && s.aggregateCellSize>=.25f && s.aggregateCellSize<=8 && s.aggregateMinDensity>0 && s.aggregateMinDensity<=4096 && s.aggregateMinRoots>=3 && s.aggregateMinRoots<=4096 && s.aggregateHeight>=.1f && s.aggregateHeight<=1))throw new ArgumentException("Invalid aggregate grass settings.");
             var shader=Shader.Find("World Grass/Opaque Comparative");if(!shader)throw new InvalidOperationException("Grass shader not found.");
             if(!shader.isSupported)throw new InvalidOperationException("Grass shader is unsupported on the current editor graphics backend.");
             if(!SystemInfo.SupportsTextureFormat(TextureFormat.RGBAFloat))throw new InvalidOperationException("RGBAFloat data textures unsupported.");
-            var b=new Baker{s=s,shader=shader};var sampler=new GrassSurfaceSampler(s);var rng=new System.Random(s.seed);var tiles=new Dictionary<Vector3Int,List<Root>>();
+            var b=new Baker{s=s,shader=shader,aggregate=s.aggregateLOD?new GrassAggregateBuilder(s):null};var sampler=new GrassSurfaceSampler(s);var rng=new System.Random(s.seed);var tiles=new Dictionary<Vector3Int,List<Root>>();
             var filters=sources.Where(f=>f&&f.sharedMesh&&f.GetComponent<MeshRenderer>()&&!f.GetComponent<MeshRenderer>().sharedMaterials.Any(m=>m&&m.shader.name.StartsWith("World Grass/",StringComparison.Ordinal))).Distinct().OrderBy(f=>Key(f.transform),StringComparer.Ordinal).ToArray();
             if(filters.Any(f=>f.gameObject.scene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene()))throw new InvalidOperationException("All sources must be in the active scene.");
             var tokens=(s.materialFilter??"").Split(',').Select(x=>x.Trim()).Where(x=>x.Length>0).ToArray();
@@ -330,6 +361,8 @@ namespace WorldGrass.Editor
                         if(!(mag>1e-8f)||(flipped?-cross.y:cross.y)<slope*mag)continue;
                         double expected=(double)mag*.5*s.density;if(expected>s.maxBlades-b.total+1d)throw new InvalidOperationException("Blade budget exceeded.");
                         int n=(int)expected;if(rng.NextDouble()<expected-n)n++;if(n>s.maxBlades-b.total)throw new InvalidOperationException("Blade budget exceeded.");
+                        var aggregateSamples=b.aggregate!=null?new List<GrassAggregateBuilder.Sample>():null;
+                        Vector3 face=(flipped?-cross:cross)/mag;
                         for(int j=0;j<n;j++)
                         {
                             float u=(float)rng.NextDouble(),v=(float)rng.NextDouble();if(u+v>1){u=1-u;v=1-v;}
@@ -343,11 +376,13 @@ namespace WorldGrass.Editor
                             int i0=ix[i],i1=ix[i+1],i2=ix[i+2];float w0=1-u-v;
                             Vector2 texUV=hasUV?uv[i0]*w0+uv[i1]*u+uv[i2]*v:Vector2.zero;
                             Color vc=hasColors?colors[i0]*w0+colors[i1]*u+colors[i2]*v:Color.white;
-                            Vector3 face=(flipped?-cross:cross)/mag;
                             Vector3 n=s.inheritSurfaceNormal&&hasNormals?(normals[i0]*w0+normals[i1]*u+normals[i2]*v).normalized:face;
                             if(n.sqrMagnitude<.5f)n=face;else if(Vector3.Dot(n,face)<0)n=-n;
-                            list.Add(new Root{p=p,h=Mathf.Lerp(s.heightMin,s.heightMax,height01),surface=sampler.Sample(source,texUV,vc),normal=GrassSurfaceSampler.EncodeNormal(n)});b.total++;
+                            var root=new Root{p=p,h=Mathf.Lerp(s.heightMin,s.heightMax,height01),surface=sampler.Sample(source,texUV,vc),normal=GrassSurfaceSampler.EncodeNormal(n)};
+                            list.Add(root);b.total++;
+                            if(aggregateSamples!=null)aggregateSamples.Add(new GrassAggregateBuilder.Sample{p=root.p,height=root.h,color=root.surface});
                         }
+                        if(aggregateSamples!=null)b.aggregate.AddTriangle(aggregateSamples,face);
                     }
                 }
             }
@@ -383,6 +418,7 @@ namespace WorldGrass.Editor
                 Build(GrassBackend.Native,b.Native);
                 Build(GrassBackend.Regional,t=>{int region=0;foreach(var g in b.blocks.GroupBy(x=>new Vector2Int(FloorDiv(x.key.x,s.regionTiles),FloorDiv(x.key.z,s.regionTiles))))b.Camera(b.Group(g.Key.ToString(),t).transform,g.ToList(),"region"+region++);});
                 Build(GrassBackend.Baked,b.Baked);
+                if(b.aggregate!=null && b.aggregate.patches.Count>0)b.Aggregate(b.Group("Shared distant aggregate (optional)",b.root.transform).transform);
                 Undo.RegisterCreatedObjectUndo(b.root,"Bake World Grass");EditorSceneManager.MarkSceneDirty(b.root.scene);AssetDatabase.SaveAssets();Selection.activeGameObject=b.root;
                 Debug.Log($"World Grass: {b.total:N0} roots, {b.blocks.Count:N0} blocks, raw root payload {b.total*8/1048576.0:F2} MiB ({(b.wideRoots?"RGBA16 UNorm":"2x RGBA8")}), assets {b.folder}",b.root);
                 int extra=(b.surface?4:0)+(b.normals?(b.normals.graphicsFormat==GraphicsFormat.R8G8_UNorm?2:4):0);

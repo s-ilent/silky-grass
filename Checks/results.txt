@@ -1,3 +1,8 @@
+test_aggregate_index_limit (__main__.AggregateCheck.test_aggregate_index_limit) ... ok
+test_aggregate_weight_and_bounds (__main__.AggregateCheck.test_aggregate_weight_and_bounds) ... ok
+test_convex_hull_triangle_and_cell_containment (__main__.AggregateCheck.test_convex_hull_triangle_and_cell_containment) ... ok
+test_degenerate_hulls (__main__.AggregateCheck.test_degenerate_hulls) ... ok
+test_hull_density_surface_area (__main__.AggregateCheck.test_hull_density_surface_area) ... ok
 test_atlas_address (__main__.Check.test_atlas_address) ... ok
 test_camera_lists (__main__.Check.test_camera_lists) ... ok
 test_capacity_split (__main__.Check.test_capacity_split) ... ok
@@ -23,6 +28,6 @@ test_topology_morph_matches_next_lod (__main__.Check.test_topology_morph_matches
 test_wide_root (__main__.Check.test_wide_root) ... ok
 
 ----------------------------------------------------------------------
-Ran 23 tests in 1.932s
+Ran 28 tests in 2.103s
 
 OK

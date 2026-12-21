@@ -1,6 +1,25 @@
-# World Grass 0.5.0 — projected-size LOD and geometric antialiasing
+# World Grass 0.6.0 — optional opaque distant canopy
 
-PC VRChat / Unity 2022.3 Built-in Render Pipeline. No runtime assemblies, Udon, compute shaders, custom render textures or indirect draws. This replaces v0.4. No rebake is required for existing v0.4 assets: the root, appearance, carrier and spatial list protocols are unchanged. New shader material defaults enable projected-size LOD, minimum projected-width compensation and topology morphing. To reproduce v0.4 behaviour, set all three influence controls to zero. Re-bake v0.3 assets to enable surface inheritance; older v0.1/v0.2 assets remain incompatible. **Experimental: Unity compilation and VRChat rendering are not verified.**
+PC VRChat / Unity 2022.3 Built-in Render Pipeline. No runtime assemblies, Udon, compute shaders, custom render textures or indirect draws. This replaces v0.5. Existing v0.5 assets continue to work; rebake to add the optional aggregate LOD. No rebake is required for existing v0.4 blade-only assets: the root, appearance, carrier and spatial list protocols are unchanged. New shader material defaults enable projected-size LOD, minimum projected-width compensation and topology morphing. To reproduce v0.4 behaviour, set all three influence controls to zero. Re-bake v0.3 assets to enable surface inheritance; older v0.1/v0.2 assets remain incompatible. **Experimental: Unity compilation and VRChat rendering are not verified.**
+
+## v0.6: optional aggregate LOD
+
+Enable `aggregateLOD` in the baker (off by default). The aggregate is a separate shared child of the generated root; leave it enabled when comparing the four blade backends, or disable it for an isolated blade-only measurement. It does not alter the placement atlas or the random sequence of blade generation. No Udon, texture lookups, alpha test or additional pass for the canopy itself. It uses ordinary region-batched indexed opaque meshes with one shared material, the same reference camera and main directional shadow reception as the blades; no shadow casting.
+
+| Bake setting | Default | Purpose |
+|---|---:|---|
+| aggregateLOD | false | Experimental opt-in |
+| aggregateDistance | 96 m | End of canopy visibility (must exceed farDistance) |
+| aggregateCellSize | 1.5 m | XZ cell for clustering actual roots per source triangle |
+| aggregateMinDensity | 48 roots/m² | Minimum hull surface density |
+| aggregateMinRoots | 12 | Reject very small/sparse groups |
+| aggregateHeight | .55 | Apex height as a fraction of mean root blade length |
+
+For every source triangle, group the accepted roots by XZ cell, compute their convex hull, discard sparse/degenerate groups, and simplify the rim to at most eight existing hull vertices. A center vertex and triangle fan form a low-profile canopy. The footprint is contained within the convex hull of the planted roots on a single source triangle; it cannot extend across an excluded source triangle or join overlapping surfaces. The footprint can cover local holes inside the hull, and triangle seams and small tessellated source triangles can cause incomplete coverage. This is a low-poly visual approximation, not a voxel or physically accurate coverage renderer. It does not replace sparse tall individual tufts. For cells that fail the density gate, the existing blades fade normally without a canopy. Source roots are collected before quantization; the unchanged blade atlas may differ by its existing tiny quantization error.
+
+At the default 48 m far blade distance and .2 transition, each canopy begins growing from 38.4 m and reaches full size at 48 m. Its footprint scales about its center by sqrt(weight), making projected XZ footprint area scale by weight; the apex height rises by weight. At 76.8–96 m it shrinks away again. Canopy selection uses patch center distance rather than individual root distance, so overlap/gaps in the handoff are possible; it is not a pixel-perfect coverage match. There is no horizontal wind movement (preserves footprint); the apex moves vertically with a bounded coherent wave. Colors and AO are averaged from the actual roots and use independent ambient AO, with source triangle face normals. The rim is 12 mm above the source surface, avoiding the default root sinking offset; coincident/overlapping source geometry may still cause depth conflicts. Keep wind, lighting and transition settings consistent across the blade and aggregate materials. Aggregate geometry is extra work during the handoff; it adds a longer visibility range rather than reducing the fixed blade carrier submission. No performance or appearance claims are made before GPU/VR validation.
+
+The baker prints footprint count, represented source roots, vertices, triangles and renderer count. The region mesh bounds include the full apex and maximum permitted wind amplitude. There are at most 9 vertices and 8 triangles per footprint. Region meshes are split at the 16-bit vertex limit. The existing 0.5 blade-only rendering path remains unchanged.
 
 ## Setup
 

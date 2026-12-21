@@ -1,4 +1,4 @@
-"""Independent CPU reference tests for the v0.4 data protocol and math.
+"""Independent CPU reference tests for the v0.6 data protocol and math.
 Not a Unity compilation or a GPU benchmark. Standard library only.
 """
 import math, random, struct, unittest
@@ -265,4 +265,63 @@ class Check(unittest.TestCase):
             def rest(t):return (h*.22*t*t,h*t,side*w*.5*(1-t*t))
             for a,b in zip(rest(old),rest(new)):
                 self.assertAlmostEqual(a+(b-a),b,places=12)
+class AggregateCheck(unittest.TestCase):
+    @staticmethod
+    def cross(a,b,c):return (b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0])
+    @classmethod
+    def hull(cls,pts):
+        pts=sorted(pts,key=lambda p:(p[0],p[2]));h=[]
+        for p in pts:
+            while len(h)>=2 and cls.cross(h[-2],h[-1],p)<=0:h.pop()
+            h.append(p)
+        lower=len(h)
+        for p in pts[-2::-1]:
+            while len(h)>lower and cls.cross(h[-2],h[-1],p)<=0:h.pop()
+            h.append(p)
+        return h[:-1] if len(h)>1 else h
+    @classmethod
+    def area(cls,h):return abs(sum(cls.cross(h[0],h[i],h[i+1]) for i in range(1,len(h)-1)))*.5
+    @staticmethod
+    def weight(d,far=48,end=96):
+        def smooth(a,b,x):
+            t=max(0,min(1,(x-a)/(b-a)));return t*t*(3-2*t)
+        return smooth(.8*far,far,d)*(1-smooth(max(far,.8*end),end,d))
+    def test_convex_hull_triangle_and_cell_containment(self):
+        for _ in range(200):
+            pts=[]
+            for i in range(200):
+                u,v=R.random(),R.random()
+                if u+v>1:u,v=1-u,1-v
+                x,z=2*u-1,2*v-1
+                if -.8<=x<=.2 and -.8<=z<=.2:pts.append((x,3+.2*x-.3*z,z))
+            h=self.hull(pts);self.assertGreaterEqual(len(h),3);before=self.area(h)
+            while len(h)>8:
+                k=min(range(len(h)),key=lambda i:abs(self.cross(h[i-1],h[i],h[(i+1)%len(h)])));h.pop(k)
+            self.assertLessEqual(self.area(h),before+1e-10)
+            self.assertLessEqual(len(h),8)
+            c=tuple(sum(p[i] for p in h)/len(h) for i in range(3))
+            for p in h:
+                for weight in (0,.1,.5,1):
+                    q=tuple(a+(b-a)*math.sqrt(weight) for a,b in zip(c,p));x,y,z=q
+                    self.assertTrue(-.800001<=x<=.200001 and -.800001<=z<=.200001 and x+z<=1e-7)
+                    self.assertAlmostEqual(y,3+.2*x-.3*z)
+    def test_degenerate_hulls(self):
+        for pts in ([(0,0,0)]*12,[(i,0,0) for i in range(12)]):
+            h=self.hull(pts);self.assertEqual(self.area(h),0)
+    def test_aggregate_weight_and_bounds(self):
+        self.assertEqual(self.weight(0),0);self.assertEqual(self.weight(38.4),0);self.assertEqual(self.weight(48),1);self.assertEqual(self.weight(76.8),1);self.assertEqual(self.weight(96),0)
+        for _ in range(1000):
+            d=R.uniform(0,110);w=self.weight(d);h=R.uniform(.01,4);gust=R.uniform(-1,1)
+            self.assertTrue(0<=w<=1);self.assertTrue(0<=h*w*(1+.12*gust)<=h*1.12+1e-9)
+            self.assertAlmostEqual(math.sqrt(w)**2,w)
+        for d in (38.4,48,76.8,96):self.assertAlmostEqual(self.weight(d-1e-5),self.weight(d+1e-5),places=8)
+    def test_aggregate_index_limit(self):
+        n=65535//9;self.assertLessEqual(n*9,65535);self.assertGreater((n+1)*9,65535)
+        for rim in range(3,9):
+            faces=[(0,1+(i+1)%rim,1+i) for i in range(rim)]
+            self.assertEqual(len(faces),rim);self.assertTrue(all(len(set(f))==3 and max(f)<=rim for f in faces))
+    def test_hull_density_surface_area(self):
+        for slope in (0,30,50):
+            normal_y=math.cos(math.radians(slope));area_xz=2*normal_y
+            self.assertAlmostEqual(128*normal_y/area_xz,64)
 if __name__=='__main__':unittest.main(verbosity=2)
