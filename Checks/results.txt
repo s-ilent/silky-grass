@@ -109,6 +109,6 @@ test_quantized_exposure_and_baked_equivalence (__main__.WindExposureCheck.test_q
 test_shelter_cannot_exceed_original_bounds (__main__.WindExposureCheck.test_shelter_cannot_exceed_original_bounds) ... ok
 
 ----------------------------------------------------------------------
-Ran 109 tests in 4.159s
+Ran 109 tests in 5.321s
 
 OK

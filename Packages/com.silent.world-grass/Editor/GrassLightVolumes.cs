@@ -77,6 +77,7 @@ namespace WorldGrass.Editor
         static IEnumerable<Material> SelectedMaterials()
         {
             var materials=new HashSet<Material>(Selection.objects.OfType<Material>());
+            foreach(var patch in Selection.objects.OfType<GrassPatch>())foreach(var m in patch.Materials(false).Concat(patch.Materials(true)))materials.Add(m);
             foreach(var go in Selection.gameObjects)
                 foreach(var renderer in go.GetComponentsInChildren<MeshRenderer>(true))
                     foreach(var material in renderer.sharedMaterials)
@@ -121,7 +122,7 @@ namespace WorldGrass.Editor
             material.DisableKeyword(AdditiveKeyword);
             material.EnableKeyword(additive?AdditiveKeyword:ReplaceKeyword);
         }
-        [MenuItem("Tools/World Grass/Light Volumes/Specialize selected ambient mode")]
+        [MenuItem("Tools/World Grass/Utilities/Light Volumes/Specialize selected ambient mode")]
         static void SpecializeMenu()=>Run(()=>{
             Generate();
             var materials=SelectedMaterials().Where(m=>m.shader.name.EndsWith(Suffix,StringComparison.Ordinal)).ToArray();
@@ -129,7 +130,7 @@ namespace WorldGrass.Editor
             foreach(var m in materials){Undo.RecordObject(m,"Specialize grass ambient mode");SpecializeMode(m);EditorUtility.SetDirty(m);}
             AssetDatabase.SaveAssets();
         });
-        [MenuItem("Tools/World Grass/Light Volumes/Use dynamic ambient mode on selection")]
+        [MenuItem("Tools/World Grass/Utilities/Light Volumes/Use dynamic ambient mode on selection")]
         static void DynamicMenu()=>Run(()=>{
             foreach(var m in SelectedMaterials().Where(m=>m.shader.name.EndsWith(Suffix,StringComparison.Ordinal)))
             {Undo.RecordObject(m,"Dynamic grass ambient mode");m.DisableKeyword(ReplaceKeyword);m.DisableKeyword(AdditiveKeyword);EditorUtility.SetDirty(m);}
@@ -139,15 +140,15 @@ namespace WorldGrass.Editor
         {
             try{action();}catch(Exception ex){Debug.LogException(ex);EditorUtility.DisplayDialog("World Grass",ex.Message,"OK");}
         }
-        [MenuItem("Tools/World Grass/Light Volumes/Generate or refresh shaders")]
+        [MenuItem("Tools/World Grass/Utilities/Light Volumes/Generate or refresh shaders")]
         static void RefreshMenu()=>Run(Generate);
-        [MenuItem("Tools/World Grass/Light Volumes/Enable on selected grass")]
+        [MenuItem("Tools/World Grass/Utilities/Light Volumes/Enable on selected grass")]
         static void EnableMenu()=>Run(()=>SwitchSelected(true));
-        [MenuItem("Tools/World Grass/Light Volumes/Disable on selected grass")]
+        [MenuItem("Tools/World Grass/Utilities/Light Volumes/Disable on selected grass")]
         static void DisableMenu()=>Run(()=>SwitchSelected(false));
         // Keep generated shaders optional even if the upstream package is removed.
         // Revert project material assets first, preserving placement and keywords.
-        [MenuItem("Tools/World Grass/Light Volumes/Remove generated shaders")]
+        [MenuItem("Tools/World Grass/Utilities/Light Volumes/Remove generated shaders")]
         static void RemoveMenu()=>Run(()=>{
             if(!EditorUtility.DisplayDialog("World Grass","Switch all project grass material assets back to standard lighting and remove generated Light Volumes shaders?","Remove","Cancel"))return;
             for(int i=0;i<FileNames.Length;i++)
@@ -155,7 +156,7 @@ namespace WorldGrass.Editor
                     throw new InvalidOperationException("Refusing to delete a non-generated shader: "+OutputPath(i));
             var blade=GetShader(false,false);var canopy=GetShader(true,false);
             var generated=FileNames.Select((_,i)=>AssetDatabase.LoadAssetAtPath<Shader>(OutputPath(i))).ToArray();
-            foreach(string guid in AssetDatabase.FindAssets("t:Material",new[]{"Assets"}))
+            foreach(string guid in AssetDatabase.FindAssets("t:Material",new[]{"Assets"}).Concat(AssetDatabase.FindAssets("t:GrassPatch",new[]{"Assets"})).Distinct())
             {
                 string path=AssetDatabase.GUIDToAssetPath(guid);
                 foreach(var m in AssetDatabase.LoadAllAssetsAtPath(path).OfType<Material>())

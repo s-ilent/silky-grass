@@ -381,5 +381,6 @@ Shader "World Grass/Opaque Comparative"
             ENDCG
         }
     }
+    CustomEditor "WorldGrass.Editor.GrassMaterialGUI"
     Fallback Off
 }

@@ -62,20 +62,21 @@ namespace WorldGrass.Editor
     }
     public static class WorldGrassBaker
     {
-        const string Folder="Assets/GeneratedGrass";
+        const string Folder="Assets/Grass Patches";
         const int AtlasWidth=1024, MaxCarrierVertices=65535;
         const float NaturalBend=.22f;
         struct Root { public Vector3 p; public float h; public Color32 surface, normal, exposure; public byte species, angle; }
         sealed class Block { public Vector3Int key; public int page, id, first; public Root[] roots; }
         sealed class Baker
         {
-            public GrassSettings s; public Shader shader; public string folder; public GameObject root;
+            public GrassSettings s; public Shader shader; public GameObject root;
+            public readonly List<Object> pending=new List<Object>();
             public GrassAggregateBuilder aggregate;
             public List<Block> blocks=new List<Block>(); public Texture2D roots, headers, surface, normals, traits, palette, exposure;
             public GrassSpecies[] profiles; public bool useTraits, packedNormalTraits, packedSurfaceExposure;
             public float HeightMax, WidthMax;
             public readonly Dictionary<string,Mesh> meshes=new Dictionary<string,Mesh>();
-            public int assetID, total; public bool wideRoots; public long lookupTexels, carrierVertices, carrierIndices, rendererCount, submittedSlots;
+            public int total; public bool wideRoots; public long lookupTexels, carrierVertices, carrierIndices, rendererCount, submittedSlots;
             public Vector3 Size => new Vector3(s.tileSize,s.verticalSlice,s.tileSize);
             public Vector3 Origin(Vector3Int k) => Vector3.Scale((Vector3)k,Size);
             public Bounds BoundsFor(IEnumerable<Block> bs)
@@ -86,7 +87,7 @@ namespace WorldGrass.Editor
                 b.Expand(new Vector3(2*lateral,2*HeightMax+.05f,2*lateral)); return b;
             }
             public T Save<T>(T a,string name) where T:Object
-            { a.name=name; AssetDatabase.CreateAsset(a,$"{folder}/{assetID++:D5}_{name}.asset");return a; }
+            { a.name=name; pending.Add(a);return a; }
             public Material Mat(string name,string keyword=null)
             {
                 var m=new Material(shader); m.name=name;
@@ -111,7 +112,7 @@ namespace WorldGrass.Editor
                 }
                 m.SetColor("_RootColor",s.rootColor);m.SetColor("_TipColor",s.tipColor);m.SetFloat("_Bend",NaturalBend);
                 if(s.specializeDataFormats && GrassDataSpecialization.CanUse(m))m.EnableKeyword(GrassDataSpecialization.Keyword);
-                AssetDatabase.CreateAsset(m,$"{folder}/{assetID++:D5}_{name}.mat");return m;
+                return Save(m,name);
             }
             public GameObject Group(string name,Transform parent)
             { var go=new GameObject(name);go.transform.SetParent(parent,false);return go; }
@@ -444,7 +445,7 @@ namespace WorldGrass.Editor
                 if(s.bakeWindExposure)mat.EnableKeyword("WG_WIND_EXPOSURE");
                 if(s.interactiveDeformation)mat.EnableKeyword("WG_INTERACTION");
                 mat.SetFloat("_GroundColorInfluence",s.inheritGroundColor ? .85f : 0f);
-                AssetDatabase.CreateAsset(mat,$"{folder}/{assetID++:D5}_aggregate.mat");
+                Save(mat,"Distant grass aggregate");
                 int triangles=0,vertices=0,renderers=0;float regionSize=s.tileSize*s.regionTiles;
                 foreach(var region in aggregate.patches.GroupBy(p=>new Vector2Int(Mathf.FloorToInt(p.center.x/regionSize),Mathf.FloorToInt(p.center.z/regionSize))))
                 {
@@ -520,6 +521,21 @@ namespace WorldGrass.Editor
         static string Key(Transform t)=>t.parent?Key(t.parent)+"/"+t.GetSiblingIndex().ToString("D8"):t.GetSiblingIndex().ToString("D8");
         public static GameObject Bake(IEnumerable<MeshFilter> sources,GrassSettings s)
         {
+            if(s==null)throw new ArgumentNullException(nameof(s));
+            var filters=sources.Where(f=>f).Distinct().ToArray();
+            if(filters.Length==0)throw new InvalidOperationException("Select planting surfaces first.");
+            if(!AssetDatabase.IsValidFolder(Folder))AssetDatabase.CreateFolder("Assets","Grass Patches");
+            string name=filters.Length==1?filters[0].gameObject.name+" Grass":"Grass Patch";
+            foreach(char c in System.IO.Path.GetInvalidFileNameChars())name=name.Replace(c,'_');
+            name=name.Replace('/','_').Replace('\\','_');
+            string path=AssetDatabase.GenerateUniqueAssetPath(Folder+"/"+name+".asset");
+            var patch=GrassPatch.Create(path,filters.Select(f=>f.gameObject),s,false);
+            try{return BakePatch(filters,s,patch);}catch{AssetDatabase.DeleteAsset(path);throw;}
+        }
+        internal static GameObject BakePatch(IEnumerable<MeshFilter> sources,GrassSettings s,GrassPatch patch,Action<string,float> progress=null)
+        {
+            progress?.Invoke("Checking settings and scene",0);
+            var previous=patch.FindOutput();
             if(s==null || s.surfaceTextureLimit<16 || s.surfaceTextureLimit>4096 || !(s.density>0 && s.tileSize>=.25f && s.tileSize<=32 && s.verticalSlice>=.25f && s.verticalSlice<=32 && s.cameraCellSize>=1 && s.cameraCellSize<=128 && s.heightMin>=.01f && s.heightMax>=s.heightMin && s.heightMax<=4 && s.widthMin>0 && s.widthMax>=s.widthMin && s.widthMax<=1 && s.nearDistance>0 && s.midDistance>s.nearDistance && s.farDistance>s.midDistance && s.farDistance<=512 && s.capacity>=16 && s.capacity<=1024 && (s.capacity&(s.capacity-1))==0 && s.regionTiles>=1 && s.clumpSize>=.1f && s.clumpSize<=128 && s.clumpDensity>=0 && s.clumpDensity<=1 && s.clumpHeight>=0 && s.clumpHeight<=1 && s.maxBlades>0 && s.maxBlades<8000000 && s.maxLookupEntries>0 && s.maxSlope>=0 && s.maxSlope<=89 && Mathf.Abs(s.rootOffset)<=1 && s.backends!=0 && (s.backends&~GrassBackend.All)==0))throw new ArgumentException("Invalid grass settings.");
             if(s.aggregateLOD && !(s.aggregateDistance>s.farDistance && s.aggregateDistance<=1024 && s.aggregateCellSize>=.25f && s.aggregateCellSize<=8 && s.aggregateMinDensity>0 && s.aggregateMinDensity<=4096 && s.aggregateMinRoots>=3 && s.aggregateMinRoots<=4096 && s.aggregateHeight>=.1f && s.aggregateHeight<=1))throw new ArgumentException("Invalid aggregate grass settings.");
             if(s.bakeWindExposure && !(s.windShelterDistance>=.5f&&s.windShelterDistance<=128&&s.windExposureCellSize>=.1f&&s.windExposureCellSize<=4&&s.windSampleHeight>=.05f&&s.windSampleHeight<=4&&s.windShelterMinimum>=0&&s.windShelterMinimum<=1))throw new ArgumentException("Invalid wind exposure settings.");
@@ -533,12 +549,14 @@ namespace WorldGrass.Editor
             if(!shader || !shader.isSupported)throw new InvalidOperationException("Grass shader is unsupported on the current editor graphics backend.");
             if(!SystemInfo.SupportsTextureFormat(TextureFormat.RGBAFloat))throw new InvalidOperationException("RGBAFloat data textures unsupported.");
             var b=new Baker{s=s,shader=shader,profiles=profiles,HeightMax=profiles.Max(p=>p.heightMax),WidthMax=profiles.Max(p=>p.widthMax),useTraits=extraSpecies.Length>0||s.clumpOrientation>0,aggregate=s.aggregateLOD?new GrassAggregateBuilder(s):null};var sampler=new GrassSurfaceSampler(s);var rng=new System.Random(s.seed);var tiles=new Dictionary<Vector3Int,List<Root>>();
-            var filters=sources.Where(f=>f&&f.sharedMesh&&f.GetComponent<MeshRenderer>()&&!f.GetComponent<MeshRenderer>().sharedMaterials.Any(m=>m&&m.shader.name.StartsWith("World Grass/",StringComparison.Ordinal))).Distinct().OrderBy(f=>Key(f.transform),StringComparer.Ordinal).ToArray();
+            var filters=sources.Where(f=>f&&f.sharedMesh&&f.GetComponent<MeshRenderer>()&&!GrassPatch.IsGrass(f)).Distinct().OrderBy(f=>Key(f.transform),StringComparer.Ordinal).ToArray();
             if(filters.Any(f=>f.gameObject.scene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene()))throw new InvalidOperationException("All sources must be in the active scene.");
             var tokens=(s.materialFilter??"").Split(',').Select(x=>x.Trim()).Where(x=>x.Length>0).ToArray();
+            int sourceIndex=0;
             foreach(var f in filters)
             {
-                var mesh=f.sharedMesh;var verts=mesh.vertices;var matrix=f.transform.localToWorldMatrix;var mats=f.GetComponent<MeshRenderer>().sharedMaterials;
+                progress?.Invoke($"Planting surface {sourceIndex+1} of {filters.Length}: {f.name}",.1f+.4f*sourceIndex++/Mathf.Max(1,filters.Length));
+                var mesh=f.sharedMesh;if(!mesh.isReadable)throw new InvalidOperationException("Mesh "+mesh.name+" is not readable. Enable Read/Write in its model importer.");var verts=mesh.vertices;var matrix=f.transform.localToWorldMatrix;var mats=f.GetComponent<MeshRenderer>().sharedMaterials;
                 for(int i=0;i<verts.Length;i++)verts[i]=matrix.MultiplyPoint3x4(verts[i]);
                 var uv=mesh.uv;var colors=mesh.colors;var normals=mesh.normals;
                 bool hasUV=uv.Length==verts.Length,hasColors=colors.Length==verts.Length,hasNormals=normals.Length==verts.Length;
@@ -591,6 +609,7 @@ namespace WorldGrass.Editor
             }
             if(wind!=null)Debug.Log($"World Grass wind exposure: {wind.TriangleCount:N0} occluder triangles, {wind.SampleCount:N0} shared directional samples.");
             if(b.total==0)throw new InvalidOperationException("No grass roots. Check selection, material filter, and slopes.");
+            progress?.Invoke("Organising planted roots",.5f);
             int first=0;
             foreach(var tile in tiles.OrderBy(t=>t.Key.x).ThenBy(t=>t.Key.y).ThenBy(t=>t.Key.z))
             {
@@ -606,14 +625,17 @@ namespace WorldGrass.Editor
                 for(int i=0;i<list.Count;i+=s.capacity)
                 { int n=Mathf.Min(s.capacity,list.Count-i);b.blocks.Add(new Block{key=tile.Key,page=i/s.capacity,id=b.blocks.Count,first=first,roots=list.GetRange(i,n).ToArray()});first+=n; }
             }
-            if(!AssetDatabase.IsValidFolder(Folder))AssetDatabase.CreateFolder("Assets","GeneratedGrass");
-            string name="Grass_"+Guid.NewGuid().ToString("N").Substring(0,10);AssetDatabase.CreateFolder(Folder,name);b.folder=Folder+"/"+name;
+            bool committed=false;
             try
             {
-                b.root=new GameObject("World Grass — select ONE backend");b.Pack();bool active=true;
+                b.root=new GameObject(patch.name);b.root.SetActive(false);
+                progress?.Invoke("Packing placement textures",.6f);b.Pack();bool active=true;
+                int built=0,backendCount=new[]{GrassBackend.Camera,GrassBackend.Native,GrassBackend.Regional,GrassBackend.Baked}.Count(mode=>(s.backends&mode)!=0);
                 void Build(GrassBackend mode,Action<Transform> build)
                 {
-                    if((s.backends&mode)==0)return;var go=b.Group(mode.ToString(),b.root.transform);
+                    if((s.backends&mode)==0)return;
+                    progress?.Invoke("Building "+mode+" renderer",.7f+.2f*built++/Mathf.Max(1,backendCount));
+                    var go=b.Group(mode.ToString(),b.root.transform);
                     long oldV=b.carrierVertices,oldI=b.carrierIndices,oldR=b.rendererCount,oldL=b.lookupTexels,oldS=b.submittedSlots;
                     build(go.transform);go.SetActive(active);active=false;
                     Debug.Log($"World Grass {mode}: {b.rendererCount-oldR:N0} renderers; {b.carrierVertices-oldV:N0} unique mesh vertices; {b.carrierIndices-oldI:N0} indices; {b.lookupTexels-oldL:N0} camera lookup texels; {b.submittedSlots-oldS:N0} total renderer vertex capacity (before culling/instancing)",go);
@@ -622,9 +644,12 @@ namespace WorldGrass.Editor
                 Build(GrassBackend.Native,b.Native);
                 Build(GrassBackend.Regional,t=>{int region=0;foreach(var g in b.blocks.GroupBy(x=>new Vector2Int(FloorDiv(x.key.x,s.regionTiles),FloorDiv(x.key.z,s.regionTiles))))b.Camera(b.Group(g.Key.ToString(),t).transform,g.ToList(),"region"+region++,true);});
                 Build(GrassBackend.Baked,b.Baked);
-                if(b.aggregate!=null && b.aggregate.patches.Count>0)b.Aggregate(b.Group("Shared distant aggregate (optional)",b.root.transform).transform);
-                Undo.RegisterCreatedObjectUndo(b.root,"Bake World Grass");EditorSceneManager.MarkSceneDirty(b.root.scene);AssetDatabase.SaveAssets();Selection.activeGameObject=b.root;
-                Debug.Log($"World Grass: {b.total:N0} roots, {b.blocks.Count:N0} blocks, raw root payload {b.total*8/1048576.0:F2} MiB ({(b.wideRoots?"RGBA16 UNorm":"2x RGBA8")}), assets {b.folder}",b.root);
+                if(b.aggregate!=null && b.aggregate.patches.Count>0){progress?.Invoke("Building distant canopy",.9f);b.Aggregate(b.Group("Shared distant aggregate (optional)",b.root.transform).transform);}
+                progress?.Invoke("Saving generated assets",.95f);
+                // Carry live material settings forward; only bake-dependent fields come from the recipe.
+                GrassMaterialGUI.CopyLiveSettings(patch,b.pending.OfType<Material>());
+                patch.Commit(b.root,b.pending,previous,b.total,b.blocks.Count,(int)b.rendererCount);committed=true;
+                Debug.Log($"World Grass: {b.total:N0} roots, {b.blocks.Count:N0} blocks, raw root payload {b.total*8/1048576.0:F2} MiB ({(b.wideRoots?"RGBA16 UNorm":"2x RGBA8")}), assets {AssetDatabase.GetAssetPath(patch)}",b.root);
                 int normalTraitBytes=b.packedNormalTraits?4:
                     (b.traits?(b.traits.graphicsFormat==GraphicsFormat.R8G8_UNorm?2:4):0)+
                     (b.normals?(b.normals.graphicsFormat==GraphicsFormat.R8G8_UNorm?2:4):0);
@@ -634,28 +659,17 @@ namespace WorldGrass.Editor
                 if(b.useTraits)Debug.Log("World Grass species counts: "+string.Join(", ",b.blocks.SelectMany(x=>x.roots).GroupBy(r=>r.species).OrderBy(g=>g.Key).Select(g=>$"{profiles[g.Key].name}: {g.Count():N0}")),b.root);
                 Debug.Log($"World Grass optional root data: {extra} additional bytes/root, {b.total*extra/1048576.0:F2} MiB raw; color space {QualitySettings.activeColorSpace}.",b.root);return b.root;
             }
-            catch{if(b.root)Object.DestroyImmediate(b.root);AssetDatabase.DeleteAsset(b.folder);throw;}
-        }
-    }
-    public sealed class WorldGrassWindow:EditorWindow
-    {
-        [SerializeField] GrassSettings settings=new GrassSettings();Vector2 scroll;
-        [MenuItem("Tools/World Grass/Bake Selected Surfaces")] static void Open()=>GetWindow<WorldGrassWindow>("World Grass");
-        void OnGUI()
-        {
-            var so=new SerializedObject(this);so.Update();scroll=EditorGUILayout.BeginScrollView(scroll);
-            EditorGUILayout.HelpBox("Select ground mesh objects/parents. Bake one or more backends from identical roots. Only one backend is active initially. Do not move generated objects. PC/Built-in Render Pipeline; no Udon.",MessageType.Info);
-            EditorGUILayout.PropertyField(so.FindProperty("settings"),true);so.ApplyModifiedProperties();
-            if(GUILayout.Button("Use selected objects as wind occluders"))
-            {settings.windOccluders=Selection.gameObjects.Where(g=>g.scene.IsValid()).ToArray();settings.bakeWindExposure=true;Repaint();}
-            if(GUILayout.Button("Set example species mix"))
+            catch
             {
-                settings.species=new[]{new GrassSpecies{name="Long verge grass",weight=.35f},new GrassSpecies{name="Broad golden grass",weight=.12f,heightMin=.36f,heightMax=.85f,widthMin=.022f,widthMax=.042f,bend=.38f,windResponse=1.5f,rootColor=new Color(.29f,.32f,.10f),tipColor=new Color(.72f,.64f,.30f)}};
-                Repaint();
+                if(committed){Debug.LogWarning("World Grass: bake committed, but a later diagnostic failed.",b.root);return b.root;}
+                if(b.root)Object.DestroyImmediate(b.root);
+                foreach(var o in b.pending)if(o)
+                {
+                    if(AssetDatabase.IsSubAsset(o) && AssetDatabase.GetAssetPath(o)==AssetDatabase.GetAssetPath(patch))AssetDatabase.RemoveObjectFromAsset(o);
+                    Object.DestroyImmediate(o,true);
+                }
+                AssetDatabase.SaveAssets();throw;
             }
-            if(GUILayout.Button("Enable all comparison backends")){settings.backends=GrassBackend.All;Repaint();}
-            if(GUILayout.Button("Bake selected surfaces"))try{WorldGrassBaker.Bake(Selection.gameObjects.Where(g=>g.scene.IsValid()).SelectMany(g=>g.GetComponentsInChildren<MeshFilter>(false)),settings);}catch(Exception ex){Debug.LogException(ex);EditorUtility.DisplayDialog("World Grass",ex.Message,"OK");}
-            EditorGUILayout.EndScrollView();
         }
     }
 }

@@ -7,13 +7,13 @@ namespace WorldGrass.Editor
 {
     public static class WorldGrassSamples
     {
-        [MenuItem("Tools/World Grass/Create Comparison Surfaces")]
+        [MenuItem("Tools/World Grass/Examples/Create Comparison Surfaces")]
         static void Create()
         {
-            const string baseFolder="Assets/GeneratedGrass";
-            if(!AssetDatabase.IsValidFolder(baseFolder))AssetDatabase.CreateFolder("Assets","GeneratedGrass");
-            string folder="Samples_"+Guid.NewGuid().ToString("N").Substring(0,8);
-            AssetDatabase.CreateFolder(baseFolder,folder);folder=baseFolder+"/"+folder;
+            const string baseFolder="Assets/Grass Examples";
+            if(!AssetDatabase.IsValidFolder(baseFolder))AssetDatabase.CreateFolder("Assets","Grass Examples");
+            string folder=AssetDatabase.GenerateUniqueAssetPath(baseFolder+"/Comparison Surfaces");
+            AssetDatabase.CreateFolder(baseFolder,System.IO.Path.GetFileName(folder));
             var root=new GameObject("World Grass comparison surfaces");
             var shader=Shader.Find("Standard");if(!shader)throw new InvalidOperationException("Requires Built-in Render Pipeline.");
             var mat=new Material(shader){color=new Color(.23f,.33f,.12f)};AssetDatabase.CreateAsset(mat,folder+"/ground.mat");

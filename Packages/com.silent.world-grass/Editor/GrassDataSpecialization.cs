@@ -35,6 +35,7 @@ namespace WorldGrass.Editor
             foreach(var obj in Selection.objects)
             {
                 if(obj is Material mat)mats.Add(mat);
+                if(obj is GrassPatch patch)foreach(var m in patch.Materials(false))mats.Add(m);
                 if(obj is GameObject go)
                     foreach(var renderer in go.GetComponentsInChildren<Renderer>(true))
                         foreach(var m in renderer.sharedMaterials)mats.Add(m);
@@ -53,9 +54,9 @@ namespace WorldGrass.Editor
             AssetDatabase.SaveAssets();
             Debug.Log($"World Grass format specialization: {changed} shared material(s) changed, {skipped} incompatible material(s) kept on the dynamic path.");
         }
-        [MenuItem("Tools/World Grass/Data Formats/Enable specialization on selection")]
+        [MenuItem("Tools/World Grass/Utilities/Data Formats/Enable specialization on selection")]
         static void Enable()=>Apply(true);
-        [MenuItem("Tools/World Grass/Data Formats/Disable specialization on selection")]
+        [MenuItem("Tools/World Grass/Utilities/Data Formats/Disable specialization on selection")]
         static void Disable()=>Apply(false);
     }
 }

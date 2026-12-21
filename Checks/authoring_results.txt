@@ -1,0 +1,12 @@
+test_commit_order_and_rollback (__main__.Authoring.test_commit_order_and_rollback) ... ok
+test_distinct_workflows_and_live_controls (__main__.Authoring.test_distinct_workflows_and_live_controls) ... ok
+test_every_bake_field_exposed_or_owned_by_list (__main__.Authoring.test_every_bake_field_exposed_or_owned_by_list) ... ok
+test_no_disposable_hashed_bakes (__main__.Authoring.test_no_disposable_hashed_bakes) ... ok
+test_retirement_requires_saved_current_scene (__main__.Authoring.test_retirement_requires_saved_current_scene) ... ok
+test_shader_programs_unchanged (__main__.Authoring.test_shader_programs_unchanged) ... ok
+test_shader_public_controls_grouped (__main__.Authoring.test_shader_public_controls_grouped) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.003s
+
+OK

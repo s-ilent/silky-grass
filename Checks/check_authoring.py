@@ -1,0 +1,72 @@
+"""Source-contract checks for 0.24 editor authoring; not Unity API execution."""
+import unittest, re, hashlib
+from pathlib import Path
+P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+B=(P/'Editor/WorldGrassBaker.cs').read_text()
+A=(P/'Editor/GrassPatch.cs').read_text()
+I=(P/'Editor/GrassPatchEditor.cs').read_text()
+M=(P/'Editor/GrassMaterialGUI.cs').read_text()
+class Authoring(unittest.TestCase):
+    def test_every_bake_field_exposed_or_owned_by_list(self):
+        settings=B.split('public sealed class GrassSettings',1)[1].split('public sealed class GrassSpecies',1)[0]
+        fields=set()
+        # Only declaration segments, strip attribute arguments and initializers (including Color and arrays).
+        for line in settings.splitlines():
+            m=re.search(r'\bpublic\s+\w+(?:\[\])?\s+(.+);',line)
+            if not m:continue
+            depth=0;part='';parts=[]
+            for c in m[1]:
+                if c in '(<[{':depth+=1
+                elif c in ')>]}':depth-=1
+                if c==',' and depth==0:parts.append(part);part=''
+                else:part+=c
+            parts.append(part)
+            fields.update(x.split('=')[0].strip() for x in parts)
+        shown=set(re.findall(r'Field\("(\w+)"',I))|{'species','windOccluders'}
+        self.assertEqual(fields-shown,set())
+    def test_shader_public_controls_grouped(self):
+        controls=set(re.findall(r'C\("(_\w+)"',M))
+        for name in ['WorldGrass.shader','WorldGrassAggregate.shader']:
+            src=(P/'Shaders'/name).read_text().split('SubShader',1)[0]
+            props={m.group(1) for l in src.splitlines() if 'HideInInspector' not in l for m in [re.search(r'(_\w+)\("',l)] if m}
+            self.assertEqual(props-controls,set(),name)
+        lv=(P/'Editor/GrassLightVolumes.cs').read_text().split('const string Properties',1)[1].split('static readonly',1)[0]
+        self.assertEqual(set(re.findall(r'(_LV\w+)\(',lv))-controls,set())
+    def test_no_disposable_hashed_bakes(self):
+        self.assertNotIn('Guid.NewGuid',B)
+        self.assertNotIn('AssetDatabase.CreateAsset(m,',B)
+        self.assertIn('pending.Add(a)',B)
+        self.assertIn('AssetDatabase.AddObjectToAsset(o,this)',A)
+        self.assertIn('GrassPatch.Create(path,filters.Select(f=>f.gameObject),s,false)',B)
+        self.assertIn('GlobalObjectId.GetGlobalObjectIdSlow',A)
+    def test_commit_order_and_rollback(self):
+        commit=A.split('internal void Commit',1)[1].split('internal bool OutputIsCurrent',1)[0]
+        self.assertLess(commit.index('AddObjectToAsset'),commit.index('AssetDatabase.SaveAssets()'))
+        self.assertLess(commit.index('AssetDatabase.SaveAssets()'),commit.index('DestroyImmediate(previous)'))
+        self.assertIn('retired=oldRetired',commit)
+        self.assertNotIn('RemoveObjectFromAsset',commit)
+        self.assertIn('if(committed)',B)
+        self.assertIn('if(AssetDatabase.IsSubAsset(o)',B)
+    def test_retirement_requires_saved_current_scene(self):
+        retire=A.split('internal void RetireAfterSceneSave',1)[1].split('internal Material[]',1)[0]
+        self.assertIn('scene.isDirty',retire)
+        self.assertIn('!OutputIsCurrent(output)',retire)
+        self.assertIn('oldSet.Contains(f.sharedMesh)',retire)
+        self.assertIn('AssetDatabase.GetAssetPath(o)==path',retire)
+        self.assertIn('EditorSceneManager.sceneSaved+=Saved',A)
+    def test_distinct_workflows_and_live_controls(self):
+        self.assertIn('"Placement","Species","Wind","Appearance","Rendering","Output"',I)
+        self.assertNotIn('PropertyField(so.FindProperty("settings"),true)',B)
+        self.assertLess(I.index('"Build Grass"'),I.index('GUILayout.SelectionGrid'))
+        self.assertIn('GrassMaterialGUI.Draw',I)
+        self.assertIn('Undo.RecordObject(Patch',I)
+        self.assertIn('SceneView.duringSceneGui',I)
+        self.assertIn('"Renderer & LOD","Allocation"',I)
+    def test_shader_programs_unchanged(self):
+        # Hashes of the 0.23 shader programs, excluding the newly added CustomEditor line.
+        import json
+        expected=json.loads((Path(__file__).parent/'shader_023_sha256.json').read_text())
+        for name,sha in expected.items():
+            data=(P/'Shaders'/name).read_bytes().replace(b'    CustomEditor "WorldGrass.Editor.GrassMaterialGUI"\n',b'')
+            self.assertEqual(hashlib.sha256(data).hexdigest(),sha,name)
+if __name__=='__main__':unittest.main(verbosity=2)

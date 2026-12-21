@@ -10,7 +10,7 @@ namespace WorldGrass.Editor
     public static class GrassInteractionTools
     {
         const string Folder="Assets/WorldGrassInteraction";
-        [MenuItem("Tools/World Grass/Interaction/Create field assets")]
+        [MenuItem("Tools/World Grass/Utilities/Interaction/Create field assets")]
         static void CreateFieldAssets()
         {
             var shader=Shader.Find("World Grass/Interaction Field Update");
@@ -32,13 +32,14 @@ namespace WorldGrass.Editor
             AssetDatabase.SaveAssets();Selection.objects=assets.ToArray();
             Debug.Log("World Grass: field assets created. Assign the two textures and update material to the imported WorldGrassInteraction UdonSharp sample.");
         }
-        [MenuItem("Tools/World Grass/Interaction/Enable on selected grass")]
+        [MenuItem("Tools/World Grass/Utilities/Interaction/Enable on selected grass")]
         static void Enable()=>SetSelected(true);
-        [MenuItem("Tools/World Grass/Interaction/Disable on selected grass")]
+        [MenuItem("Tools/World Grass/Utilities/Interaction/Disable on selected grass")]
         static void Disable()=>SetSelected(false);
         static void SetSelected(bool enabled)
         {
             var materials=new HashSet<Material>(Selection.objects.OfType<Material>());
+            foreach(var patch in Selection.objects.OfType<GrassPatch>())foreach(var m in patch.Materials(false).Concat(patch.Materials(true)))materials.Add(m);
             foreach(var go in Selection.gameObjects)
                 foreach(var r in go.GetComponentsInChildren<MeshRenderer>(true))
                     foreach(var m in r.sharedMaterials)if(m)materials.Add(m);
