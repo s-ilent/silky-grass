@@ -3,6 +3,7 @@ Shader "World Grass/Opaque Comparative"
     Properties
     {
         // WG_OPTIONAL_LIGHT_VOLUME_PROPERTIES
+        _InteractionInfluence("Interactive deformation",Range(0,1))=1
         [HideInInspector] _Roots("Roots",2D)="black"{}
         [HideInInspector] _WindExposure("Wind exposure",2D)="white"{}
         [HideInInspector] _WindExposureWidth("Exposure atlas width",Float)=1
@@ -77,6 +78,7 @@ Shader "World Grass/Opaque Comparative"
             #pragma shader_feature_local _ WG_NORMALS
             #pragma shader_feature_local _ WG_TRAITS
             #pragma shader_feature_local _ WG_WIND_EXPOSURE
+            #pragma shader_feature_local _ WG_INTERACTION
             #pragma multi_compile_instancing
             #pragma instancing_options assumeuniformscaling nolightprobe nolightmap nolodfade
             #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
@@ -194,6 +196,9 @@ Shader "World Grass/Opaque Comparative"
                     exposure=WindExposure(shelter,_WindDirection.xy);
                 #endif
                 BladeShape s=Shape(root,angle,r2,profile,exposure);
+                #if defined(WG_INTERACTION)
+                ApplyGrassInteraction(s,root);
+                #endif
                 if(_EdgeWidthCompensation>0) scale=CompensateProjectedWidth(projected,toCamera,s.side,scale);
                 float oldT=t;
                 t=MorphBladeT(t,lod,d);

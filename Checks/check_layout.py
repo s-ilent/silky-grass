@@ -488,4 +488,60 @@ class WindExposureCheck(unittest.TestCase):
         self.assertIn('defined(WG_WIND_EXPOSURE) && !defined(WG_BAKED)',data)
         self.assertIn('Direction(point,Vector3.left),Direction(point,Vector3.right),Direction(point,Vector3.back),Direction(point,Vector3.forward)',wind)
         self.assertNotIn('Physics.Raycast',wind)
+class InteractionCheck(unittest.TestCase):
+    @staticmethod
+    def stamp(world,a,b,radius,strength):
+        dx=b[0]-a[0];dz=b[1]-a[1];l2=dx*dx+dz*dz
+        t=max(0,min(1,((world[0]-a[0])*dx+(world[1]-a[1])*dz)/max(l2,1e-8)))
+        x=world[0]-a[0]-dx*t;z=world[1]-a[1]-dz*t
+        d=math.hypot(x,z)/radius;u=max(0,min(1,(d-.25)/.75));w=(1-u*u*(3-2*u))*strength
+        if l2>.0001: x,z=dx,dz
+        n=max(math.hypot(x,z),.0001)
+        return x/n*w,z/n*w,w
+    def test_swept_capsule(self):
+        a=(0,0);b=(4,0)
+        self.assertEqual(self.stamp((2,0),a,b,.4,1),(1,0,1))
+        self.assertEqual(self.stamp((2,.4),a,b,.4,1),(0,0,0))
+        self.assertEqual(self.stamp((5,0),a,b,.4,1),(0,0,0))
+        self.assertGreater(self.stamp((2,.25),a,b,.4,1)[2],0)
+        self.assertEqual(self.stamp((0,0),a,a,.4,1),(0,0,1))
+    def test_decay_is_time_independent(self):
+        for hz in (10,20,60):
+            decay=math.pow(.5,1/hz/1.5)
+            self.assertAlmostEqual(decay**int(3*hz),.25)
+    def test_scrolled_texel_centres_and_new_area(self):
+        size=64;n=512;step=size/n;old=(-32.,-32.);new=(-32+7*step,-32-3*step)
+        for x,y in [(0,0),(7,3),(100,100),(511,511)]:
+            world=(new[0]+(x+.5)*step,new[1]+(y+.5)*step)
+            uv=((world[0]-old[0])/size,(world[1]-old[1])/size)
+            self.assertAlmostEqual(uv[0]*n-.5,x+7)
+            self.assertAlmostEqual(uv[1]*n-.5,y-3)
+        self.assertLess((new[1]+.5*step-old[1])/size,0)
+    def test_interaction_preserves_bound(self):
+        for _ in range(5000):
+            a=R.random()*2*math.pi;b=R.random()*2*math.pi
+            x,z=math.cos(a)*R.random(),math.sin(a)*R.random()
+            w=R.random();target=(.9*math.cos(b),.9*math.sin(b))
+            bend=((1-w)*x+w*target[0],(1-w)*z+w*target[1]);self.assertLessEqual(math.hypot(*bend),1+1e-12)
+            self.assertGreaterEqual(1-.55*w,.45-1e-12)
+    def test_overlap_and_zero_direction(self):
+        old=(.4,0,.4);decay=.8;old=tuple(x*decay for x in old)
+        weak=self.stamp((0,0),(0,0),(0,0),1,.2)
+        self.assertGreater(old[2],weak[2]);strong=self.stamp((0,0),(0,0),(0,0),1,.9)
+        self.assertEqual(strong,(0,0,.9));self.assertGreater(strong[2],old[2])
+    def test_optional_and_ping_pong_contract(self):
+        import json
+        from pathlib import Path
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+        common=(pkg/'Shaders/GrassCommon.cginc').read_text();blade=(pkg/'Shaders/WorldGrass.shader').read_text();agg=(pkg/'Shaders/WorldGrassAggregate.shader').read_text();update=(pkg/'Shaders/GrassInteractionUpdate.shader').read_text();driver=(pkg/'Samples~/InteractiveGrass/WorldGrassInteraction.cs').read_text();baker=(pkg/'Editor/WorldGrassBaker.cs').read_text()
+        self.assertIn('public bool interactiveDeformation=false;',baker)
+        for shader in (blade,agg):self.assertIn('#pragma shader_feature_local _ WG_INTERACTION',shader)
+        self.assertIn('ApplyGrassInteraction(s,root)',blade);self.assertIn('SampleGrassInteraction(anchor).z',agg)
+        self.assertIn('VRCGraphics.Blit(front,back,updateMaterial)',driver);self.assertIn('SwapFields();rect=next;Publish()',driver)
+        self.assertIn('ZWrite Off ZTest Always',update);self.assertIn('if(_UdonWGUpdateParams.z>.5) return 0',update)
+        self.assertIn('if(all(oldUV>=0)&&all(oldUV<=1))',update);self.assertIn('if(strength<=0||strength<result.z)continue;',update)
+        self.assertIn('root.y < _UdonWGFieldBand.x',common);self.assertIn('if(any(uv<=0)||any(uv>=1)) return 0',common)
+        self.assertIn('if(count>=32',driver);self.assertIn('BehaviourSyncMode.None',driver)
+        self.assertEqual(json.loads((pkg/'package.json').read_text())['samples'][0]['path'],'Samples~/InteractiveGrass')
+        for f in (pkg/'Editor').glob('*.cs'):self.assertNotIn('using UdonSharp;',f.read_text())
 if __name__=='__main__':unittest.main(verbosity=2)

@@ -30,6 +30,7 @@ namespace WorldGrass.Editor
         // Optional distant canopy; disabled by default until visual validation.
         public bool aggregateLOD=false;
         public bool useLightVolumes=false;
+        public bool interactiveDeformation=false;
         public bool bakeWindExposure=false;
         public GameObject[] windOccluders=Array.Empty<GameObject>();
         public float windShelterDistance=12, windExposureCellSize=.5f, windSampleHeight=.35f;
@@ -84,6 +85,7 @@ namespace WorldGrass.Editor
             {
                 var m=new Material(shader); m.name=name;
                 if(keyword!=null)m.EnableKeyword(keyword);
+                if(s.interactiveDeformation)m.EnableKeyword("WG_INTERACTION");
                 m.enableInstancing=keyword=="WG_NATIVE";
                 if(surface){m.EnableKeyword("WG_SURFACE");if(keyword!="WG_BAKED"){m.SetTexture("_Surface",surface);m.SetFloat("_SurfaceWidth",surface.width);}}
                 if(normals){m.EnableKeyword("WG_NORMALS");if(keyword!="WG_BAKED"){m.SetTexture("_Normals",normals);m.SetFloat("_NormalsWidth",normals.width);}}
@@ -324,6 +326,7 @@ namespace WorldGrass.Editor
                 mat.SetColor("_RootColor",s.rootColor);mat.SetColor("_TipColor",s.tipColor);
                 if(profiles.Length>1)mat.EnableKeyword("WG_AGGREGATE_SPECIES");
                 if(s.bakeWindExposure)mat.EnableKeyword("WG_WIND_EXPOSURE");
+                if(s.interactiveDeformation)mat.EnableKeyword("WG_INTERACTION");
                 mat.SetFloat("_GroundColorInfluence",s.inheritGroundColor ? .85f : 0f);
                 AssetDatabase.CreateAsset(mat,$"{folder}/{assetID++:D5}_aggregate.mat");
                 int triangles=0,vertices=0,renderers=0;float regionSize=s.tileSize*s.regionTiles;

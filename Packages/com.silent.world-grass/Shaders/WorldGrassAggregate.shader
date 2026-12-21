@@ -3,6 +3,7 @@ Shader "World Grass/Opaque Aggregate"
     Properties
     {
         // WG_OPTIONAL_LIGHT_VOLUME_PROPERTIES
+        _InteractionInfluence("Interactive deformation",Range(0,1))=1
         [HideInInspector] _Distances("Baked distances",Vector)=(12,24,48,96)
         _Transition("Blade transition fraction (match blade material)",Range(.01,.45))=.2
         _AggregateEndFade("Outer fade fraction",Range(.01,.45))=.2
@@ -32,6 +33,7 @@ Shader "World Grass/Opaque Aggregate"
             #pragma multi_compile_instancing
             #pragma shader_feature_local _ WG_AGGREGATE_SPECIES
             #pragma shader_feature_local _ WG_WIND_EXPOSURE
+            #pragma shader_feature_local _ WG_INTERACTION
             #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
             #pragma multi_compile_fog
             #include "GrassCommon.cginc"
@@ -84,7 +86,11 @@ Shader "World Grass/Opaque Aggregate"
                 #if defined(WG_WIND_EXPOSURE)
                 gust*=WindExposure(v.exposure,_WindDirection.xy);
                 #endif
-                world.y+=v.height.x*weight*(1+clamp(_AggregateWind,0,.12)*gust);
+                float compression=0;
+                #if defined(WG_INTERACTION)
+                compression=SampleGrassInteraction(anchor).z;
+                #endif
+                world.y+=v.height.x*weight*(1+clamp(_AggregateWind,0,.12)*gust)*(1-.55*compression);
                 v.vertex=mul(unity_WorldToObject,float4(world,1));
                 o.pos=UnityObjectToClipPos(v.vertex);
                 float3 normal=UnityObjectToWorldNormal(v.normal);

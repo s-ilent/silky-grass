@@ -100,7 +100,40 @@ float WindExposure(float4 exposure,float2 direction)
     float value=sum>1e-6?dot(w,cardinal)/sum:1;
     return lerp(1,saturate(value),saturate(_WindExposureInfluence));
 }
-struct BladeShape { float2 side, lean, wind; float width; float random; };
+// The optional interaction field is world-anchored, independent of the drawing camera.
+#if defined(WG_INTERACTION)
+Texture2D<float4> _UdonWGInteractionField;
+SamplerState sampler_UdonWGInteractionField;
+float4 _UdonWGFieldRect; // min XZ, size XZ
+float4 _UdonWGFieldBand; // minimum Y, maximum Y, border fade in metres, active
+float _InteractionInfluence;
+float3 SampleGrassInteraction(float3 root)
+{
+    if (_UdonWGFieldBand.w < .5 || _InteractionInfluence <= 0 ||
+        root.y < _UdonWGFieldBand.x || root.y > _UdonWGFieldBand.y) return 0;
+    float2 size=max(_UdonWGFieldRect.zw,.001);
+    float2 uv=(root.xz-_UdonWGFieldRect.xy)/size;
+    if(any(uv<=0)||any(uv>=1)) return 0;
+    float2 edge=min(uv,1-uv)*size;
+    float fade=saturate(min(edge.x,edge.y)/max(.01,_UdonWGFieldBand.z));
+    float3 field=_UdonWGInteractionField.SampleLevel(sampler_UdonWGInteractionField,uv,0).rgb;
+    return float3(field.xy,saturate(field.z))*fade*saturate(_InteractionInfluence);
+}
+#endif
+struct BladeShape { float2 side, lean, wind; float width; float random; float compression; };
+#if defined(WG_INTERACTION)
+void ApplyGrassInteraction(inout BladeShape s,float3 root)
+{
+    float3 field=SampleGrassInteraction(root);
+    float amount=field.z;
+    // The target centreline bend is bounded to .9h; normal bend <= 1h.
+    // Direction may cancel when stamps overlap; compression is independent.
+    float2 direction=field.xy/max(amount,1e-5);
+    direction*=rsqrt(max(1,dot(direction,direction)));
+    s.wind=lerp(s.wind,.9*direction-s.lean,amount);
+    s.compression=amount;
+}
+#endif
 BladeShape Shape(float3 root, float angle01, float r2, float4 profile,float exposure)
 {
     BladeShape s;
@@ -118,7 +151,7 @@ BladeShape Shape(float3 root, float angle01, float r2, float4 profile,float expo
     float2 field=lerp(dir*gust,perpendicular*turbulence,mixWeight);
     s.wind=field*clamp(_WindStrength*profile.w,0,.5)+s.side*clamp(_Flutter*profile.w,0,.05)*sin(_Time.y*_WindSpeed*3.1+r2*6.2831853);
     s.wind*=saturate(exposure);
-    s.width=lerp(profile.x,profile.y,r2); s.random=r2;
+    s.width=lerp(profile.x,profile.y,r2); s.random=r2; s.compression=0;
     return s;
 }
 BladeShape Shape(float3 root,float angle01,float r2,float4 profile)
@@ -144,12 +177,12 @@ float3 DeformPosition(float3 rest,float h,BladeShape s,float t,float side,float 
     float arc=.5*(sqrt(1+.178632795*b2)+sqrt(1+2.488033872*b2));
     float lengthScale=lerp(1,rcp(arc),saturate(_LengthPreservation));
     float2 xz=h*(lengthScale*bend-s.lean)*t*t+s.side*(side*s.width*.5*(1-t*t)*(widthScale-1));
-    return rest+float3(xz.x,h*t*(lengthScale-1),xz.y);
+    return rest+float3(xz.x,h*t*(lengthScale*(1-.55*s.compression)-1),xz.y);
 }
 float3 BladeNormal(BladeShape s,float t)
 {
     float2 bend=s.lean+s.wind;
-    float3 n=normalize(cross(float3(s.side.x,0,s.side.y),float3(2*bend.x*t,1,2*bend.y*t)));
+    float3 n=normalize(cross(float3(s.side.x,0,s.side.y),float3(2*bend.x*t,1-.55*s.compression,2*bend.y*t)));
     return n;
 }
 #endif

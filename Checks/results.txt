@@ -26,6 +26,12 @@ test_texture_wrap (__main__.Check.test_texture_wrap) ... ok
 test_topology (__main__.Check.test_topology) ... ok
 test_topology_morph_matches_next_lod (__main__.Check.test_topology_morph_matches_next_lod) ... ok
 test_wide_root (__main__.Check.test_wide_root) ... ok
+test_decay_is_time_independent (__main__.InteractionCheck.test_decay_is_time_independent) ... ok
+test_interaction_preserves_bound (__main__.InteractionCheck.test_interaction_preserves_bound) ... ok
+test_optional_and_ping_pong_contract (__main__.InteractionCheck.test_optional_and_ping_pong_contract) ... ok
+test_overlap_and_zero_direction (__main__.InteractionCheck.test_overlap_and_zero_direction) ... ok
+test_scrolled_texel_centres_and_new_area (__main__.InteractionCheck.test_scrolled_texel_centres_and_new_area) ... ok
+test_swept_capsule (__main__.InteractionCheck.test_swept_capsule) ... ok
 test_ambient_ao_applied_once (__main__.LightingCheck.test_ambient_ao_applied_once) ... ok
 test_disabled_volume_preserves_legacy (__main__.LightingCheck.test_disabled_volume_preserves_legacy) ... ok
 test_optional_shader_source_contract (__main__.LightingCheck.test_optional_shader_source_contract) ... ok
@@ -45,6 +51,6 @@ test_quantized_exposure_and_baked_equivalence (__main__.WindExposureCheck.test_q
 test_shelter_cannot_exceed_original_bounds (__main__.WindExposureCheck.test_shelter_cannot_exceed_original_bounds) ... ok
 
 ----------------------------------------------------------------------
-Ran 45 tests in 2.126s
+Ran 51 tests in 2.102s
 
 OK
