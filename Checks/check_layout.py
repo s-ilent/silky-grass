@@ -1,4 +1,4 @@
-"""Independent CPU reference tests for the v0.15 data protocol and math.
+"""Independent CPU reference tests for the v0.16 data protocol and math.
 Not a Unity compilation or a GPU benchmark. Standard library only.
 """
 import math, random, struct, unittest
@@ -892,12 +892,40 @@ class VertexHotPathCheck(unittest.TestCase):
         from pathlib import Path
         pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders'
         blade=(pkg/'WorldGrass.shader').read_text(); common=(pkg/'GrassCommon.cginc').read_text()
-        self.assertIn('rank=slot*stride;',blade); self.assertIn('uint blockSlot=slot/slots;',blade)
+        self.assertIn('rank=slot*stride;',blade); self.assertIn('uint blockSlot=(uint)((float(slot)+0.5)*rcp(float(slots)));',blade)
         self.assertIn('LODWeight(d,lod,rank,weight,density,bandFade)',blade)
         self.assertIn('MorphBladeTWithFade(t,lod,bandFade)',blade)
         self.assertIn('density = .0625;',common)
         self.assertIn('EvaluateDeformedBlade(root,h,s,t,side,scale*weight)',blade)
         self.assertIn('DeformPosition(rest,h,s,t,side,scale*weight)',blade)
         self.assertIn('scale<clamp(_MaxWidthScale,1,4)',blade)
+
+class RGARefinementCheck(unittest.TestCase):
+    def test_biased_reciprocal_all_valid_capacity_boundaries(self):
+        # Each reciprocal is positive: monotonicity makes the first and last
+        # slot of every quotient interval sufficient to cover all 22M pairs.
+        # Stress +/- 2^-20 relative reciprocal error, then round multiply to FP32.
+        f32=lambda x:struct.unpack('<f',struct.pack('<f',x))[0]
+        maxslot=65535//3-1
+        for slots in range(1,1025):
+            for err in (-2**-20,0,2**-20):
+                recip=f32((1+err)/slots)
+                for first in range(0,maxslot+1,slots):
+                    last=min(first+slots-1,maxslot)
+                    q=first//slots
+                    self.assertEqual(int(f32((first+.5)*recip)),q)
+                    self.assertEqual(int(f32((last+.5)*recip)),q)
+    def test_reciprocal_error_budget(self):
+        # Conservative numerator-space absolute error with FP32 multiply.
+        self.assertLess((21845+.5)*(2**-20+2**-23+2**-40),.5)
+    def test_shadow_contract(self):
+        from pathlib import Path
+        s=(Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders/WorldGrass.shader').read_text()
+        tail=s.split('o.tint=lerp(baseTint',1)[1]
+        self.assertIn('#if !defined(WG_BAKED)',tail)
+        self.assertLess(tail.index('o.pos=mul(UNITY_MATRIX_VP,float4(world,1));'),tail.index('TRANSFER_SHADOW(o);'))
+        self.assertLess(tail.index('v.vertex=mul(unity_WorldToObject,float4(world,1));'),tail.index('TRANSFER_SHADOW(o);'))
+        self.assertIn('o.pos=UnityObjectToClipPos(v.vertex);',s)
+        self.assertIn('UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o)',s)
 
 if __name__=='__main__':unittest.main(verbosity=2)

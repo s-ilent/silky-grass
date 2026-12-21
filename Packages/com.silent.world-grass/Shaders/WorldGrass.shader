@@ -151,7 +151,10 @@ Shader "World Grass/Opaque Comparative"
                         rank=slot*stride;
                     #else
                         uint slots=(uint)_BlockCapacity >> (2u*lod);
-                        uint blockSlot=slot/slots;
+                        // Carriers have <= 21845 slots (65535 vertices / 3).
+                        // Half-slot bias keeps truncation away from integer boundaries;
+                        // slots is 1..1024, so FP32 reciprocal error is safely below the bias.
+                        uint blockSlot=(uint)((float(slot)+0.5)*rcp(float(slots)));
                         if(!CameraBlock(camera,blockSlot+(uint)_GridInfo.z,blockID)) return o;
                         rank=(slot-blockSlot*slots)*stride;
                     #endif
@@ -236,8 +239,11 @@ Shader "World Grass/Opaque Comparative"
                 #else
                     float3 world=EvaluateDeformedBlade(root,h,s,t,side,scale*weight);
                 #endif
-                v.vertex=mul(unity_WorldToObject,float4(world,1));
-                o.pos=UnityObjectToClipPos(v.vertex);
+                #if defined(WG_BAKED)
+                    // Retain the control path: direct projection raised VGPR use in RGA.
+                    v.vertex=mul(unity_WorldToObject,float4(world,1));
+                    o.pos=UnityObjectToClipPos(v.vertex);
+                #endif
                 float3 groundNormal=float3(0,1,0);
                 float4 surface=float4(_RootColor.rgb,1);
                 #if defined(WG_SURFACE)
@@ -283,6 +289,13 @@ Shader "World Grass/Opaque Comparative"
                 inherit=lerp(saturate(_GroundColorInfluence),saturate(_TipGroundInfluence)*saturate(_GroundColorInfluence),t);
                 #endif
                 o.tint=lerp(baseTint,surface.rgb,inherit)*(1+(s.random*2-1)*_Variation*(1-inherit))*(1-_RootAO*(1-t)*(1-t));
+                #if !defined(WG_BAKED)
+                    // Project the final world position using the actual rendering eye.
+                    o.pos=mul(UNITY_MATRIX_VP,float4(world,1));
+                    // AutoLight variants may still consume v.vertex (object space).
+                    // The compiler removes this assignment where they do not.
+                    v.vertex=mul(unity_WorldToObject,float4(world,1));
+                #endif
                 TRANSFER_SHADOW(o);
                 UNITY_TRANSFER_FOG(o,o.pos);
                 return o;
