@@ -52,6 +52,9 @@ test_regional_proxy_example (__main__.DirectionalBoundsCheck.test_regional_proxy
 test_slot_bounds_include_every_deformed_tile (__main__.DirectionalBoundsCheck.test_slot_bounds_include_every_deformed_tile) ... ok
 test_source_contract (__main__.DirectionalBoundsCheck.test_source_contract) ... ok
 test_wedge_never_rejects_contained_visible_points (__main__.DirectionalBoundsCheck.test_wedge_never_rejects_contained_visible_points) ... ok
+test_benchmark_profiles_and_paired_comparison (__main__.EditorHotfixContract.test_benchmark_profiles_and_paired_comparison) ... ok
+test_package_info_alias (__main__.EditorHotfixContract.test_package_info_alias) ... ok
+test_sampled_normal_not_candidate_count (__main__.EditorHotfixContract.test_sampled_normal_not_candidate_count) ... ok
 test_decay_is_time_independent (__main__.InteractionCheck.test_decay_is_time_independent) ... ok
 test_interaction_preserves_bound (__main__.InteractionCheck.test_interaction_preserves_bound) ... ok
 test_optional_and_ping_pong_contract (__main__.InteractionCheck.test_optional_and_ping_pong_contract) ... ok
@@ -106,6 +109,6 @@ test_quantized_exposure_and_baked_equivalence (__main__.WindExposureCheck.test_q
 test_shelter_cannot_exceed_original_bounds (__main__.WindExposureCheck.test_shelter_cannot_exceed_original_bounds) ... ok
 
 ----------------------------------------------------------------------
-Ran 106 tests in 4.043s
+Ran 109 tests in 4.159s
 
 OK

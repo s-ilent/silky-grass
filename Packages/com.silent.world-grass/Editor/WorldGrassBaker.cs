@@ -576,12 +576,12 @@ namespace WorldGrass.Editor
                             int i0=ix[i],i1=ix[i+1],i2=ix[i+2];float w0=1-u-v;
                             Vector2 texUV=hasUV?uv[i0]*w0+uv[i1]*u+uv[i2]*v:Vector2.zero;
                             Color vc=hasColors?colors[i0]*w0+colors[i1]*u+colors[i2]*v:Color.white;
-                            Vector3 n=s.inheritSurfaceNormal&&hasNormals?(normals[i0]*w0+normals[i1]*u+normals[i2]*v).normalized:face;
-                            if(n.sqrMagnitude<.5f)n=face;else if(Vector3.Dot(n,face)<0)n=-n;
+                            Vector3 surfaceNormal=s.inheritSurfaceNormal&&hasNormals?(normals[i0]*w0+normals[i1]*u+normals[i2]*v).normalized:face;
+                            if(surfaceNormal.sqrMagnitude<.5f)surfaceNormal=face;else if(Vector3.Dot(surfaceNormal,face)<0)surfaceNormal=-surfaceNormal;
                             int species=extraSpecies.Length>0?PickSpecies(cumulative,totalWeight,rng.NextDouble()):0;
                             var profile=profiles[species];
                             byte angle=b.useTraits?Orientation(p,s.clumpSize,s.seed,s.clumpOrientation,(float)rng.NextDouble()):(byte)0;
-                            var root=new Root{p=p,h=Mathf.Lerp(profile.heightMin,profile.heightMax,height01),surface=sampler.Sample(source,texUV,vc),normal=GrassSurfaceSampler.EncodeNormal(n),species=(byte)species,angle=angle,exposure=wind!=null?wind.Sample(p):GrassWindExposure.Open};
+                            var root=new Root{p=p,h=Mathf.Lerp(profile.heightMin,profile.heightMax,height01),surface=sampler.Sample(source,texUV,vc),normal=GrassSurfaceSampler.EncodeNormal(surfaceNormal),species=(byte)species,angle=angle,exposure=wind!=null?wind.Sample(p):GrassWindExposure.Open};
                             list.Add(root);b.total++;
                             if(aggregateSamples!=null)aggregateSamples.Add(new GrassAggregateBuilder.Sample{p=root.p,height=root.h,color=root.surface,exposure=root.exposure,rootTint=GrassSurfaceSampler.WorkingColor(profile.rootColor),tipTint=GrassSurfaceSampler.WorkingColor(profile.tipColor)});
                         }

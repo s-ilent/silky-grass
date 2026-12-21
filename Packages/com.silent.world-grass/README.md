@@ -321,3 +321,26 @@ The existing opt-in Mixed precision path now evaluates the fourth-order inverse 
 The independent NumPy reference covers 200,000 randomized configurations, 15,371 representable half squared-bend inputs through 1.009765625, and 200,000 relative bounds cases. Maximum sampled positional error for heights <=0.85m is 0.696mm (p99 0.347mm); maximum sampled relative arc error for the FP16 polynomial is 0.1323%, versus 0.2539% for the old half quadrature. Actual GPU fused arithmetic and denormal behaviour can differ. Large world positions, camera-cell lookup, frustum planes, CPU quantization, wind phase, absolute interaction and Light Volumes lookups, and shadow matrices retain their FP32 constraints. This is not a complete floating-origin implementation.
 
 The final RGA comparisons across three architectures and two backends show 17/18 mixed-only, 18/18 relative-only, and 18/18 combined variants reduce static ISA versus v0.21, with 4 fewer precision conversion instructions in all mixed modes. One combined mode gains one VGPR; some SGPR counts rise. 18/18 FP32 default configurations match prior measured counts. Both experimental modes remain disabled by default; min16float is a D3D11 minimum-precision request. The native Float16 test uses Vulkan SPIR-V with approximated Unity interfaces, not actual D3D11 or runtime GPU timings.
+
+## 0.23 — Editor hotfix and final profiling preparation
+
+Reported Unity errors fixed: explicitly alias `UnityEditor.PackageManager.PackageInfo`
+in `GrassLightVolumes.cs` (CS0104), and rename the sampled normal in `WorldGrassBaker.cs`
+to `surfaceNormal` (CS0136). No shader, data format, baking algorithm or precision
+default changes from 0.22. Existing bakes remain compatible. Replace the package
+while not in Play Mode, preserve existing material/texture assets and regenerate
+optional Light Volumes shader copies after a clean import if upgrading from 0.21.
+
+The optional standalone benchmark records the actual material keyword profiles
+and a run label. `Checks/compare_benchmark.py` compares paired baseline-adjusted
+whole-frame GPU medians across two runs. See its sample README for a short
+precision A/B matrix. Shader source files are identical to 0.22; prior RGA results
+still apply to those sources. Do not interpret them as measured runtime performance.
+The original reported compile errors were corrected by source inspection; Unity
+and a C# compiler were not available to recompile the editor assembly here.
+
+Release gates: clean Unity import and bake, validate camera/native/regional/baked
+visual parity, compare FP32 and mixed-relative in a standalone build, then test
+in VRChat (stereo, mirrors, shadows, Light Volumes, and optional interaction).
+Retain FP32 and absolute projection as defaults until actual timings and visual
+checks justify switching. No further speculative shader optimisation planned.

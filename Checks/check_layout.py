@@ -1131,4 +1131,34 @@ class ContiguousPrecisionContract(unittest.TestCase):
         self.assertIn('outer*outer+max(1e-4,outer*outer*1e-6)',s)
         self.assertIn('inner*inner-max(1e-4,inner*inner*1e-6)',s)
 
+class EditorHotfixContract(unittest.TestCase):
+    def test_package_info_alias(self):
+        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Editor/GrassLightVolumes.cs'
+        s=p.read_text()
+        self.assertIn('using PackageInfo = UnityEditor.PackageManager.PackageInfo;',s)
+        self.assertNotIn('using UnityEditor.PackageManager;',s)
+        self.assertIn('PackageInfo.GetAllRegisteredPackages()',s)
+    def test_sampled_normal_not_candidate_count(self):
+        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Editor/WorldGrassBaker.cs'
+        s=p.read_text().split('double expected=(double)mag*.5*s.density;',1)[1].split('if(aggregateSamples!=null)b.aggregate.AddTriangle',1)[0]
+        self.assertIn('int n=(int)expected;',s)
+        self.assertNotIn('Vector3 n=',s)
+        self.assertIn('Vector3 surfaceNormal=',s)
+        self.assertIn('normal=GrassSurfaceSampler.EncodeNormal(surfaceNormal)',s)
+        self.assertIn('Vector3.Dot(surfaceNormal,face)<0',s)
+    def test_benchmark_profiles_and_paired_comparison(self):
+        from compare_benchmark import compare
+        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Samples~/RendererBenchmark/WorldGrassBenchmark.cs'
+        s=p.read_text()
+        self.assertIn('material.shaderKeywords.Clone()',s)
+        self.assertIn('DescribeMaterials(backends[i],Modes[i])',s)
+        self.assertIn('File.AppendAllLines(Path.Combine(dir,"environment.txt"),materialProfiles)',s)
+        def run(base,cam,native):
+            return [dict(view_id='0',view='meadow',backend=mode,repeat='0',timestamp=str(i),gpu_ms=str(v)) for mode,values in [('Baseline',base),('Camera',cam),('Native',native)] for i,v in enumerate(values)]
+        rows={r[2]:r for r in compare(run([2,4],[6,8],['']),run([3,5],[7,7],[8]))}
+        self.assertEqual(rows['Camera'][8:],(4,3,-1,-25))
+        self.assertIsNone(rows['Native'][-1])
+        self.assertIsNone(rows['Native'][-2])
+        self.assertEqual(rows['Native'][4],0)
+
 if __name__=='__main__':unittest.main(verbosity=2)
