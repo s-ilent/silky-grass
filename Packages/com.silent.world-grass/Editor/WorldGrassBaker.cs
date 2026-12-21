@@ -25,6 +25,7 @@ namespace WorldGrass.Editor
         [Tooltip("Split regional carriers by spatial bounds only when sampled view work falls substantially; no runtime FOV assumptions.")] public bool partitionRegionalViews=true;
         [Tooltip("Bake conservative per-draw bounds from all block IDs referenced by its slot interval.")] public bool tightCarrierBounds=true;
         [Tooltip("Combine compatible optional attributes losslessly; disable for an A/B benchmark.")] public bool packAttributes=true;
+        [Tooltip("Specialise compatible packed data at compile time; disable for comparison or legacy variants.")] public bool specializeDataFormats=true;
         [Tooltip("Share identical camera lists, inline singleton IDs and use compact native maps where supported.")] public bool compactCameraLists=true;
         [Range(0,1)] public float clumpDensity=.35f, clumpHeight=.35f;
         public float clumpSize=1.2f;
@@ -108,6 +109,7 @@ namespace WorldGrass.Editor
                     m.SetFloat("_PackedSurfaceExposure",packedSurfaceExposure?1:0);
                 }
                 m.SetColor("_RootColor",s.rootColor);m.SetColor("_TipColor",s.tipColor);m.SetFloat("_Bend",NaturalBend);
+                if(s.specializeDataFormats && GrassDataSpecialization.CanUse(m))m.EnableKeyword(GrassDataSpecialization.Keyword);
                 AssetDatabase.CreateAsset(m,$"{folder}/{assetID++:D5}_{name}.mat");return m;
             }
             public GameObject Group(string name,Transform parent)

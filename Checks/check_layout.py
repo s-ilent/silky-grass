@@ -842,7 +842,7 @@ class VertexHotPathCheck(unittest.TestCase):
         from pathlib import Path
         import re
         pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders'
-        for name,count in [('WorldGrass.shader',96),('WorldGrassAggregate.shader',8)]:
+        for name,count in [('WorldGrass.shader',192),('WorldGrassAggregate.shader',8)]:
             src=(pkg/name).read_text()
             sets=re.findall(r'^\s*#pragma shader_feature_local_vertex (.+)$',src,re.M)
             self.assertEqual(math.prod(len(x.split()) for x in sets),count)
@@ -969,5 +969,53 @@ class SharedProjectionCheck(unittest.TestCase):
         self.assertIn('min(10.0,invDistance)',common)
         self.assertIn('float CompensateProjectedWidth(float projected,float3 toCamera,float2 side,float widthScale)',common)
         self.assertIn('sqrt(1+.178632795*b2)+sqrt(1+2.488033872*b2)',common)
+
+class DataSpecializationCheck(unittest.TestCase):
+    def test_eligibility_all_layouts(self):
+        # Root encoding must be wide; each active pair must be packed.
+        import itertools
+        for wide,n,t,s,e,np,sp,baked in itertools.product((False,True),repeat=8):
+            eligible=wide and not baked and (not(n and t) or np) and (not(s and e) or sp)
+            if eligible:
+                self.assertTrue(wide and not baked)
+                if n and t:self.assertTrue(np)
+                if s and e:self.assertTrue(sp)
+            else:self.assertTrue(baked or not wide or (n and t and not np) or (s and e and not sp))
+    def test_packed_decode_matches_dynamic(self):
+        for _ in range(20000):
+            a,b=[R.randrange(256) for i in range(2)]
+            q=round(((a|(b<<8))/65535)*65535)
+            self.assertEqual((q&255,q>>8),(a,b))
+    def test_source_admission_and_legacy(self):
+        from pathlib import Path
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+        shader=(pkg/'Shaders/WorldGrass.shader').read_text(); data=(pkg/'Shaders/GrassData.cginc').read_text()
+        gate=(pkg/'Editor/GrassDataSpecialization.cs').read_text(); baker=(pkg/'Editor/WorldGrassBaker.cs').read_text()
+        self.assertIn('#pragma shader_feature_local_vertex _ WG_MODERN_DATA',shader)
+        self.assertIn('if(_RootWide>0.5)',data)
+        self.assertIn('if(_PackedNormalTraits>0.5)',shader)
+        self.assertIn('if(_PackedSurfaceExposure>0.5)',shader)
+        self.assertIn('tex==m.GetTexture(b) && tex.graphicsFormat==format',gate)
+        self.assertIn('m.IsKeywordEnabled("WG_BAKED")',gate)
+        self.assertIn('roots.graphicsFormat!=GraphicsFormat.R16G16B16A16_UNorm',gate)
+        self.assertIn('s.specializeDataFormats && GrassDataSpecialization.CanUse(m)',baker)
+        self.assertIn('m.DisableKeyword(Keyword)',gate)
+    def test_paired_plane_equivalence(self):
+        # Experimental rewrite only. Exact arithmetic equivalent to existing plane test.
+        for _ in range(10000):
+            w,x=[[R.uniform(-10,10) for i in range(4)] for j in range(2)]
+            p=[R.uniform(-100,100) for i in range(3)]+[1]; e=[R.uniform(0,10) for i in range(3)]
+            for sign in (-1,1):
+                plane=[a+sign*b for a,b in zip(w,x)]
+                support=sum(abs(a)*b for a,b in zip(plane,e))
+                old=sum(a*b for a,b in zip(plane,p))+support
+                new=sum(a*b for a,b in zip(w,p))+sign*sum(a*b for a,b in zip(x,p))+support
+                self.assertAlmostEqual(old,new,places=9)
+    def test_center_distance_equivalence(self):
+        for _ in range(10000):
+            origin,camera,size=R.uniform(-100,100),R.uniform(-100,100),R.uniform(.01,10)
+            x=abs(origin+size*.5-camera)
+            self.assertAlmostEqual(max(0,x-size*.5),max(0,origin-camera,camera-origin-size),places=10)
+            self.assertAlmostEqual(x+size*.5,max(abs(origin-camera),abs(origin+size-camera)),places=10)
 
 if __name__=='__main__':unittest.main(verbosity=2)

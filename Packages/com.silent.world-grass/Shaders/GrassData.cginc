@@ -36,12 +36,16 @@ void LoadRoot(Block block,uint rank,out float3 root,out float h,out uint id)
 {
     id=block.first+rank;
     float4 q;
+    #if defined(WG_MODERN_DATA)
+    q=Fetch(_Roots,_RootsWidth,id);
+    #else
     [branch] if(_RootWide>0.5) q=Fetch(_Roots,_RootsWidth,id);
     else {
     uint4 a=(uint4)round(Fetch(_Roots,_RootsWidth,id*2u)*255);
     uint4 b=(uint4)round(Fetch(_Roots,_RootsWidth,id*2u+1u)*255);
     q=float4(Decode16(a.x,a.y),Decode16(a.z,a.w),Decode16(b.x,b.y),Decode16(b.z,b.w)) / 65535.0;
     }
+    #endif
     root=block.origin+q.xyz*_TileSize.xyz; h=q.w*_HeightMax;
 }
 bool CameraBlock(float3 camera,uint slot,out uint blockID)

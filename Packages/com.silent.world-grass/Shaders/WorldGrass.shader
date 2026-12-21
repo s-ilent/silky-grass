@@ -81,6 +81,7 @@ Shader "World Grass/Opaque Comparative"
             #pragma shader_feature_local_vertex _ WG_TRAITS
             #pragma shader_feature_local_vertex _ WG_WIND_EXPOSURE
             #pragma shader_feature_local_vertex _ WG_INTERACTION
+            #pragma shader_feature_local_vertex _ WG_MODERN_DATA
             #pragma multi_compile_instancing
             #pragma instancing_options assumeuniformscaling nolightprobe nolightmap nolodfade
             #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
@@ -214,7 +215,9 @@ Shader "World Grass/Opaque Comparative"
                     #else
                         float4 shelter=Fetch(_WindExposure,_WindExposureWidth,id);
                         #if defined(WG_SURFACE)
+                            #if !defined(WG_MODERN_DATA)
                             [branch] if(_PackedSurfaceExposure>0.5)
+                            #endif
                             {
                                 uint4 words=(uint4)round(shelter*65535.0);
                                 packedSurface=(float4)(words&255u)*(1.0/255.0);
@@ -252,10 +255,15 @@ Shader "World Grass/Opaque Comparative"
                     surface=v.surface;
                     #else
                     #if defined(WG_WIND_EXPOSURE)
+                        #if defined(WG_MODERN_DATA)
+                        surface=packedSurface;
+                        #else
                         [branch] if(_PackedSurfaceExposure>0.5) surface=packedSurface;
-                        else
+                        else surface=Fetch(_Surface,_SurfaceWidth,id);
                         #endif
+                        #else
                         surface=Fetch(_Surface,_SurfaceWidth,id);
+                        #endif
                     #endif
                 #endif
                 #if defined(WG_NORMALS)
@@ -264,10 +272,15 @@ Shader "World Grass/Opaque Comparative"
                     #else
                     float2 encodedNormal;
                         #if defined(WG_TRAITS)
+                        #if defined(WG_MODERN_DATA)
+                        encodedNormal=traitNormal;
+                        #else
                         [branch] if(_PackedNormalTraits>0.5) encodedNormal=traitNormal;
-                        else
+                        else encodedNormal=Fetch(_Normals,_NormalsWidth,id).rg;
                         #endif
+                        #else
                         encodedNormal=Fetch(_Normals,_NormalsWidth,id).rg;
+                        #endif
                     #endif
                     groundNormal=normalize(lerp(groundNormal,DecodeSurfaceNormal(encodedNormal),saturate(_SurfaceNormalInfluence)));
                 #endif

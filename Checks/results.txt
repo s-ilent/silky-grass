@@ -37,6 +37,11 @@ test_texture_wrap (__main__.Check.test_texture_wrap) ... ok
 test_topology (__main__.Check.test_topology) ... ok
 test_topology_morph_matches_next_lod (__main__.Check.test_topology_morph_matches_next_lod) ... ok
 test_wide_root (__main__.Check.test_wide_root) ... ok
+test_center_distance_equivalence (__main__.DataSpecializationCheck.test_center_distance_equivalence) ... ok
+test_eligibility_all_layouts (__main__.DataSpecializationCheck.test_eligibility_all_layouts) ... ok
+test_packed_decode_matches_dynamic (__main__.DataSpecializationCheck.test_packed_decode_matches_dynamic) ... ok
+test_paired_plane_equivalence (__main__.DataSpecializationCheck.test_paired_plane_equivalence) ... ok
+test_source_admission_and_legacy (__main__.DataSpecializationCheck.test_source_admission_and_legacy) ... ok
 test_behind_wedge_and_eye_containment (__main__.DirectionalBoundsCheck.test_behind_wedge_and_eye_containment) ... ok
 test_draw_membership_matches_all_filtered_slots (__main__.DirectionalBoundsCheck.test_draw_membership_matches_all_filtered_slots) ... ok
 test_partition_preserves_order_and_membership (__main__.DirectionalBoundsCheck.test_partition_preserves_order_and_membership) ... ok
@@ -89,6 +94,6 @@ test_quantized_exposure_and_baked_equivalence (__main__.WindExposureCheck.test_q
 test_shelter_cannot_exceed_original_bounds (__main__.WindExposureCheck.test_shelter_cannot_exceed_original_bounds) ... ok
 
 ----------------------------------------------------------------------
-Ran 89 tests in 4.466s
+Ran 94 tests in 6.966s
 
 OK
