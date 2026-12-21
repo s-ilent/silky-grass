@@ -5,6 +5,8 @@ Shader "World Grass/Opaque Comparative"
         // WG_OPTIONAL_LIGHT_VOLUME_PROPERTIES
         _InteractionInfluence("Interactive deformation",Range(0,1))=1
         [HideInInspector] _Roots("Roots",2D)="black"{}
+        [HideInInspector] _PackedNormalTraits("Packed normals and traits",Float)=0
+        [HideInInspector] _PackedSurfaceExposure("Packed surface and exposure",Float)=0
         [HideInInspector] _WindExposure("Wind exposure",2D)="white"{}
         [HideInInspector] _WindExposureWidth("Exposure atlas width",Float)=1
         _WindExposureInfluence("Baked wind shelter influence",Range(0,1))=1
@@ -173,12 +175,19 @@ Shader "World Grass/Opaque Comparative"
                 float4 profile=float4(_WidthRange.xy,_Bend,1);
                 float angle=Rand(id);
                 uint species=0;
+                #if !defined(WG_BAKED) && defined(WG_TRAITS) && defined(WG_NORMALS)
+                    float2 traitNormal=0;
+                #endif
                 #if defined(WG_TRAITS)
                     #if defined(WG_BAKED)
                         uint packed=(uint)round(v.id.y);
                         species=packed&255u; angle=(packed>>8u)/256.0;
                     #else
-                        uint2 traits=(uint2)round(Fetch(_Traits,_TraitsWidth,id).rg*255.0);
+                        float4 traitRecord=Fetch(_Traits,_TraitsWidth,id);
+                        uint2 traits=(uint2)round(traitRecord.rg*255.0);
+                        #if defined(WG_NORMALS)
+                            traitNormal=traitRecord.ba;
+                        #endif
                         species=traits.x; angle=traits.y/256.0;
                     #endif
                     [branch] if(species!=0u) profile=_SpeciesPalette.Load(int3(0,species,0));
@@ -188,11 +197,22 @@ Shader "World Grass/Opaque Comparative"
                 if(!ApplyProjectedLOD(projected,id,weight,density,screenDetail)) return o;
                 float scale=min(clamp(_MaxWidthScale,1,4),pow(rcp(density),saturate(_WidthCompensation)));
                 float exposure=1;
+                #if !defined(WG_BAKED) && defined(WG_WIND_EXPOSURE) && defined(WG_SURFACE)
+                    float4 packedSurface=0;
+                #endif
                 #if defined(WG_WIND_EXPOSURE)
                     #if defined(WG_BAKED)
                         float4 shelter=v.exposure;
                     #else
                         float4 shelter=Fetch(_WindExposure,_WindExposureWidth,id);
+                        #if defined(WG_SURFACE)
+                            [branch] if(_PackedSurfaceExposure>0.5)
+                            {
+                                uint4 words=(uint4)round(shelter*65535.0);
+                                packedSurface=(float4)(words&255u)*(1.0/255.0);
+                                shelter=(float4)(words>>8u)*(1.0/255.0);
+                            }
+                        #endif
                     #endif
                     exposure=WindExposure(shelter,_WindDirection.xy);
                 #endif
@@ -218,14 +238,23 @@ Shader "World Grass/Opaque Comparative"
                     #if defined(WG_BAKED)
                     surface=v.surface;
                     #else
-                    surface=Fetch(_Surface,_SurfaceWidth,id);
+                    #if defined(WG_WIND_EXPOSURE)
+                        [branch] if(_PackedSurfaceExposure>0.5) surface=packedSurface;
+                        else
+                        #endif
+                        surface=Fetch(_Surface,_SurfaceWidth,id);
                     #endif
                 #endif
                 #if defined(WG_NORMALS)
                     #if defined(WG_BAKED)
                     float2 encodedNormal=v.surfaceNormal;
                     #else
-                    float2 encodedNormal=Fetch(_Normals,_NormalsWidth,id).rg;
+                    float2 encodedNormal;
+                        #if defined(WG_TRAITS)
+                        [branch] if(_PackedNormalTraits>0.5) encodedNormal=traitNormal;
+                        else
+                        #endif
+                        encodedNormal=Fetch(_Normals,_NormalsWidth,id).rg;
                     #endif
                     groundNormal=normalize(lerp(groundNormal,DecodeSurfaceNormal(encodedNormal),saturate(_SurfaceNormalInfluence)));
                 #endif

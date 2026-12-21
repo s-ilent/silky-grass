@@ -42,6 +42,12 @@ test_disabled_volume_preserves_legacy (__main__.LightingCheck.test_disabled_volu
 test_optional_shader_source_contract (__main__.LightingCheck.test_optional_shader_source_contract) ... ok
 test_replace_and_additive_not_double_counted (__main__.LightingCheck.test_replace_and_additive_not_double_counted) ... ok
 test_two_sided_sh_symmetry (__main__.LightingCheck.test_two_sided_sh_symmetry) ... ok
+test_combined_trait_normal_channels (__main__.PackedDataCheck.test_combined_trait_normal_channels) ... ok
+test_compacted_camera_lookup_matches_legacy (__main__.PackedDataCheck.test_compacted_camera_lookup_matches_legacy) ... ok
+test_exact_native_id_and_padded_texture_bytes (__main__.PackedDataCheck.test_exact_native_id_and_padded_texture_bytes) ... ok
+test_exhaustive_surface_exposure_pairs (__main__.PackedDataCheck.test_exhaustive_surface_exposure_pairs) ... ok
+test_inline_zero_and_ordered_list_sharing (__main__.PackedDataCheck.test_inline_zero_and_ordered_list_sharing) ... ok
+test_packed_source_contract (__main__.PackedDataCheck.test_packed_source_contract) ... ok
 test_cyclic_angle_precision (__main__.SpeciesCheck.test_cyclic_angle_precision) ... ok
 test_profile_height_quantization (__main__.SpeciesCheck.test_profile_height_quantization) ... ok
 test_species_deformation_bound (__main__.SpeciesCheck.test_species_deformation_bound) ... ok
@@ -56,6 +62,6 @@ test_quantized_exposure_and_baked_equivalence (__main__.WindExposureCheck.test_q
 test_shelter_cannot_exceed_original_bounds (__main__.WindExposureCheck.test_shelter_cannot_exceed_original_bounds) ... ok
 
 ----------------------------------------------------------------------
-Ran 56 tests in 2.145s
+Ran 62 tests in 2.456s
 
 OK

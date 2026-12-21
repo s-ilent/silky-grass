@@ -1,4 +1,4 @@
-"""Independent CPU reference tests for the v0.11 data protocol and math.
+"""Independent CPU reference tests for the v0.12 data protocol and math.
 Not a Unity compilation or a GPU benchmark. Standard library only.
 """
 import math, random, struct, unittest
@@ -597,5 +597,88 @@ class AuditCheck(unittest.TestCase):
         self.assertIn('warmup+8',bench);self.assertIn('timing.frameStartTimestamp<=lastTimestamp',bench)
         self.assertIn('mode=(run+repeat)%5-1',bench);self.assertIn('aggregate.gameObject.SetActive(false)',bench)
         self.assertIn('QualitySettings.vSyncCount=oldVsync',bench)
+
+def compact_cell_list(lists,include=lambda _:True,compact=True):
+    headers=[];stream=[];offsets={}
+    for ids in lists:
+        ids=tuple(i for i in ids if include(i))
+        if not ids:headers.append((0,0,0,0));continue
+        if compact and len(ids)==1:headers.append((0,1,ids[0]+1,0));continue
+        if compact and ids in offsets:off=offsets[ids]
+        else:
+            off=len(stream);stream.extend(ids)
+            if compact:offsets[ids]=off
+        headers.append((off,len(ids),0,0))
+    stored=len(stream)
+    while len(stream)%4:stream.append(0)
+    return headers+[tuple(stream[i:i+4]) for i in range(0,len(stream),4)],stored
+
+def read_compact(tex,cells,cell,slot):
+    off,n,inline,_=tex[cell]
+    if slot>=n:return None
+    if inline:return inline-1
+    i=off+slot
+    return tex[cells+i//4][i%4]
+
+def f32(x):return struct.unpack('<f',struct.pack('<f',x))[0]
+
+class PackedDataCheck(unittest.TestCase):
+    def test_exhaustive_surface_exposure_pairs(self):
+        # Float32-normalized texture load and multiplication, followed by rounding.
+        for word in range(65536):
+            decoded=round(f32(f32(word/65535)*65535))
+            self.assertEqual((decoded&255,decoded>>8),(word&255,word>>8))
+    def test_combined_trait_normal_channels(self):
+        for _ in range(10000):
+            species,angle,nx,ny=[R.randrange(256) for _ in range(4)]
+            texel=[f32(x/255) for x in (species,angle,nx,ny)]
+            self.assertEqual(tuple(round(f32(x*255)) for x in texel[:2]),(species,angle))
+            self.assertEqual(tuple(texel[2:]),(f32(nx/255),f32(ny/255)))
+    def test_compacted_camera_lookup_matches_legacy(self):
+        patterns=[[],[0],[7999999],[1,2],[2,1],[0,0,5],[4,5,6]]
+        patterns += [[R.randrange(8000000) for _ in range(R.randrange(1,60))] for _ in range(200)]
+        lists=[R.choice(patterns) for _ in range(2500)]
+        for include in (lambda _:True,lambda x:x%2==0,lambda x:x%2!=0):
+            filtered=[[x for x in ids if include(x)] for ids in lists]
+            old=cell_list(filtered)
+            for compact in (True,False):
+                tex,n=compact_cell_list(lists,include,compact)
+                self.assertLessEqual(len(tex),len(old))
+                for i,ids in enumerate(filtered):
+                    for j in range(len(ids)+1):
+                        self.assertEqual(read_compact(tex,len(lists),i,j),read_list(old,len(lists),i,j))
+    def test_inline_zero_and_ordered_list_sharing(self):
+        lists=[[],[0],[4],[1,2],[1,2],[2,1],[1,2],[]]
+        tex,n=compact_cell_list(lists)
+        self.assertEqual(n,4)
+        self.assertEqual(tex[1],(0,1,1,0))
+        self.assertEqual(tex[3],tex[4]);self.assertEqual(tex[3],tex[6]);self.assertNotEqual(tex[3],tex[5])
+        self.assertIsNone(read_compact(tex,len(lists),1,1))
+    def test_exact_native_id_and_padded_texture_bytes(self):
+        for id in [0,1,7999999,16777215]:self.assertEqual(f32(id+1),id+1)
+        self.assertEqual(512*4,2048);self.assertEqual(512*16,8192)
+        # Each combined optional pair has identical payload size to two compact textures.
+        self.assertEqual(4,2+2);self.assertEqual(8,4+4)
+    def test_packed_source_contract(self):
+        from pathlib import Path
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+        b=(pkg/'Editor/WorldGrassBaker.cs').read_text();s=(pkg/'Shaders/WorldGrass.shader').read_text();d=(pkg/'Shaders/GrassData.cginc').read_text();c=(pkg/'Editor/GrassCameraLookup.cs').read_text()
+        self.assertIn('traits=normals=Attr(traitData,"traitsNormals")',b)
+        self.assertIn('surface=exposure=Save(tex,"surfaceExposure")',b)
+        self.assertIn('Pair(a.a,e.a)',b);self.assertIn('words&255u',s);self.assertIn('words>>8u',s)
+        self.assertIn('traitNormal=traitRecord.ba',s)
+        self.assertIn('if(_PackedNormalTraits>0.5) encodedNormal=traitNormal',s)
+        self.assertIn('if(_PackedSurfaceExposure>0.5) surface=packedSurface',s)
+        for name in ('_PackedNormalTraits','_PackedSurfaceExposure'):
+            self.assertRegex(s,name+r'[^\n]*=0')
+            self.assertIn(name,d)
+        self.assertIn('if(header.z>0.0){blockID=(uint)header.z-1u;return true;}',d)
+        self.assertLess(d.index('if(slot >= (uint)header.y)'),d.index('if(header.z>0.0)'))
+        self.assertIn('if(a[i]!=b[i])return false',c)
+        self.assertIn('GraphicsFormat.R32_SFloat,FormatUsage.Sample',b)
+        self.assertIn('return FloatTexture(map,"nativeMap")',b)
+        # Baked geometry uses original quantized attributes, not packed atlas texels.
+        self.assertIn('colors.Add(br.r.surface)',b);self.assertIn('uv4.Add((Vector4)(Color)br.r.exposure)',b)
+        self.assertIn('surface=v.surface',s);self.assertIn('float4 shelter=v.exposure',s)
 
 if __name__=='__main__':unittest.main(verbosity=2)

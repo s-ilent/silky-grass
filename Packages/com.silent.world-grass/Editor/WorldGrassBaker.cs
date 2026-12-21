@@ -21,6 +21,8 @@ namespace WorldGrass.Editor
         public int capacity=256, seed=1978, maxBlades=3000000, maxLookupEntries=4000000;
         public int regionTiles=32;
         public bool compactRoots=true, splitPartialBlocks=true, spatialLODOrder=true;
+        [Tooltip("Combine compatible optional attributes losslessly; disable for an A/B benchmark.")] public bool packAttributes=true;
+        [Tooltip("Share identical camera lists, inline singleton IDs and use compact native maps where supported.")] public bool compactCameraLists=true;
         [Range(0,1)] public float clumpDensity=.35f, clumpHeight=.35f;
         public float clumpSize=1.2f;
         [Range(0,1)] public float clumpOrientation=.35f;
@@ -66,7 +68,7 @@ namespace WorldGrass.Editor
             public GrassSettings s; public Shader shader; public string folder; public GameObject root;
             public GrassAggregateBuilder aggregate;
             public List<Block> blocks=new List<Block>(); public Texture2D roots, headers, surface, normals, traits, palette, exposure;
-            public GrassSpecies[] profiles; public bool useTraits;
+            public GrassSpecies[] profiles; public bool useTraits, packedNormalTraits, packedSurfaceExposure;
             public float HeightMax, WidthMax;
             public readonly Dictionary<string,Mesh> meshes=new Dictionary<string,Mesh>();
             public int assetID, total; public bool wideRoots; public long lookupTexels, carrierVertices, carrierIndices, rendererCount, submittedSlots;
@@ -97,6 +99,11 @@ namespace WorldGrass.Editor
                 m.SetFloat("_BoundsWidthMax",WidthMax);
                 if(useTraits){m.EnableKeyword("WG_TRAITS");if(palette)m.SetTexture("_SpeciesPalette",palette);if(keyword!="WG_BAKED"){m.SetTexture("_Traits",traits);m.SetFloat("_TraitsWidth",traits.width);}}
                 if(exposure){m.EnableKeyword("WG_WIND_EXPOSURE");if(keyword!="WG_BAKED"){m.SetTexture("_WindExposure",exposure);m.SetFloat("_WindExposureWidth",exposure.width);}}
+                if(keyword!="WG_BAKED")
+                {
+                    m.SetFloat("_PackedNormalTraits",packedNormalTraits?1:0);
+                    m.SetFloat("_PackedSurfaceExposure",packedSurfaceExposure?1:0);
+                }
                 m.SetColor("_RootColor",s.rootColor);m.SetColor("_TipColor",s.tipColor);m.SetFloat("_Bend",NaturalBend);
                 AssetDatabase.CreateAsset(m,$"{folder}/{assetID++:D5}_{name}.mat");return m;
             }
@@ -149,16 +156,41 @@ namespace WorldGrass.Editor
                 roots.Apply(false,false);Save(roots,"roots");
                 headers=FloatTexture(metadata,"blocks");
                 Texture2D Attr(Color32[] pixels,string name){var tex=new Texture2D(w,attrHeight,TextureFormat.RGBA32,false,true);Setup(tex);tex.SetPixels32(pixels);tex.Apply(false,false);return Save(tex,name);}
-                if(surfaceData!=null)surface=Attr(surfaceData,"surfaceAlbedoAO");
-                if(exposureData!=null)exposure=Attr(exposureData,"windExposure");
+                packedSurfaceExposure=s.packAttributes && surfaceData!=null && exposureData!=null &&
+                    SystemInfo.IsFormatSupported(GraphicsFormat.R16G16B16A16_UNorm,FormatUsage.Sample);
+                if(packedSurfaceExposure)
+                {
+                    // Low byte = surface, high byte = exposure; exact with a linear UNorm16 Load.
+                    var words=new ushort[checked(surfaceData.Length*4)];
+                    for(int i=0;i<surfaceData.Length;i++)
+                    {
+                        Color32 a=surfaceData[i],e=exposureData[i];int j=i*4;
+                        words[j]=Pair(a.r,e.r);words[j+1]=Pair(a.g,e.g);
+                        words[j+2]=Pair(a.b,e.b);words[j+3]=Pair(a.a,e.a);
+                    }
+                    var tex=new Texture2D(w,attrHeight,GraphicsFormat.R16G16B16A16_UNorm,TextureCreationFlags.None);
+                    Setup(tex);tex.SetPixelData(words,0);tex.Apply(false,false);
+                    surface=exposure=Save(tex,"surfaceExposure");
+                }
+                else
+                {
+                    if(surfaceData!=null)surface=Attr(surfaceData,"surfaceAlbedoAO");
+                    if(exposureData!=null)exposure=Attr(exposureData,"windExposure");
+                }
+                packedNormalTraits=s.packAttributes && normalData!=null && traitData!=null;
+                if(packedNormalTraits)
+                {
+                    for(int i=0;i<traitData.Length;i++)traitData[i]=new Color32(traitData[i].r,traitData[i].g,normalData[i].r,normalData[i].g);
+                    traits=normals=Attr(traitData,"traitsNormals");
+                }
                 if(useTraits)
                 {
-                    if(SystemInfo.IsFormatSupported(GraphicsFormat.R8G8_UNorm,FormatUsage.Sample))
+                    if(!packedNormalTraits && SystemInfo.IsFormatSupported(GraphicsFormat.R8G8_UNorm,FormatUsage.Sample))
                     {
                         var bytes=new byte[traitData.Length*2];for(int i=0;i<traitData.Length;i++){bytes[i*2]=traitData[i].r;bytes[i*2+1]=traitData[i].g;}
                         traits=new Texture2D(w,attrHeight,GraphicsFormat.R8G8_UNorm,TextureCreationFlags.None);Setup(traits);traits.SetPixelData(bytes,0);traits.Apply(false,false);Save(traits,"speciesOrientation");
                     }
-                    else traits=Attr(traitData,"speciesOrientation");
+                    else if(!packedNormalTraits) traits=Attr(traitData,"speciesOrientation");
                     // Orientation-only bakes keep material styling and need no palette.
                     if(profiles.Length>1)
                     {
@@ -168,7 +200,7 @@ namespace WorldGrass.Editor
                     palette=new Texture2D(4,profiles.Length,TextureFormat.RGBAFloat,false,true);Setup(palette);palette.SetPixels(data);palette.Apply(false,false);Save(palette,"speciesPalette");
                     }
                 }
-                if(normalData!=null)
+                if(normalData!=null && !packedNormalTraits)
                 {
                     if(SystemInfo.IsFormatSupported(GraphicsFormat.R8G8_UNorm,FormatUsage.Sample))
                     {
@@ -180,10 +212,18 @@ namespace WorldGrass.Editor
                     else normals=Attr(normalData,"surfaceNormals");
                 }
             }
+            static ushort Pair(byte low,byte high)=>(ushort)(low | (high<<8));
             public Texture2D FloatTexture(Color[] data,string name)
             {
                 int w=Mathf.Min(AtlasWidth,Mathf.NextPowerOfTwo(Mathf.Max(1,data.Length))),h=Height(data.Length,w);
                 Array.Resize(ref data,w*h);var t=new Texture2D(w,h,TextureFormat.RGBAFloat,false,true);Setup(t);t.SetPixels(data);t.Apply(false,false);return Save(t,name);
+            }
+            Texture2D NativeMapTexture(Color[] map)
+            {
+                if(!s.compactCameraLists || !SystemInfo.IsFormatSupported(GraphicsFormat.R32_SFloat,FormatUsage.Sample))return FloatTexture(map,"nativeMap");
+                var values=new float[map.Length];for(int i=0;i<values.Length;i++)values[i]=map[i].r;
+                var tex=new Texture2D(map.Length,1,GraphicsFormat.R32_SFloat,TextureCreationFlags.None);
+                Setup(tex);tex.SetPixelData(values,0);tex.Apply(false,false);return Save(tex,"nativeMapR32");
             }
             static void Setup(Texture2D t){t.filterMode=FilterMode.Point;t.wrapMode=TextureWrapMode.Clamp;t.anisoLevel=0;}
             static int Height(int count,int width)
@@ -281,14 +321,8 @@ namespace WorldGrass.Editor
                     {
                         if(peak==0)return;
                         bool Include(int id)=>bucket==0 || (bucket==1)==(blocks[id].roots.Length<=smallCapacity);
-                        long countEntries=0;foreach(var list in lists)if(list!=null)foreach(int id in list)if(Include(id))countEntries++;
-                        var data=new Color[(int)(cellCount+(countEntries+3)/4)];int offset=0;
-                        for(int i=0;i<lists.Length;i++)
-                        {
-                            int begin=offset;var list=lists[i];
-                            if(list!=null)foreach(int id in list)if(Include(id)){int address=(int)cellCount+offset/4;Color c=data[address];c[offset%4]=id;data[address]=c;offset++;}
-                            data[i]=new Color(begin,offset-begin,0,0);
-                        }
+                        var data=GrassCameraLookup.Encode(lists,Include,s.compactCameraLists,out int storedEntries,out long logicalEntries);
+                        if(s.compactCameraLists)Debug.Log($"World Grass {label} LOD {lod} capacity {capacity}: {logicalEntries:N0} logical references, {storedEntries:N0} stream references (singleton IDs inline; identical lists shared).",parent);
                         var lookup=FloatTexture(data,label+"_lookup"+lod+"_c"+capacity);lookupTexels+=lookup.width*(long)lookup.height;
                         int slots=capacity>>(2*lod),maxBlocks=MaxCarrierVertices/((7-2*lod)*slots);
                         for(int start=0;start<peak;start+=maxBlocks)
@@ -311,7 +345,7 @@ namespace WorldGrass.Editor
                 {
                     var start=group.Key.region*8;var map=new Color[512];
                     foreach(var b in group){var k=b.key-start;map[k.x+8*(k.z+8*k.y)]=new Color(b.id+1,0,0,0);}
-                    var texture=FloatTexture(map,"nativeMap");var m=Mat("native","WG_NATIVE");
+                    var texture=NativeMapTexture(map);var m=Mat("native","WG_NATIVE");
                     m.SetTexture("_NativeMap",texture);m.SetFloat("_NativeMapWidth",texture.width);m.SetVector("_NativeOrigin",(Vector3)start);
                     foreach(var b in group)for(int lod=0;lod<3;lod++)Renderer(parent,$"{b.key} p{b.page} L{lod}",carriers[lod],m,Origin(b.key)+ext);
                 }
@@ -509,7 +543,12 @@ namespace WorldGrass.Editor
                 if(b.aggregate!=null && b.aggregate.patches.Count>0)b.Aggregate(b.Group("Shared distant aggregate (optional)",b.root.transform).transform);
                 Undo.RegisterCreatedObjectUndo(b.root,"Bake World Grass");EditorSceneManager.MarkSceneDirty(b.root.scene);AssetDatabase.SaveAssets();Selection.activeGameObject=b.root;
                 Debug.Log($"World Grass: {b.total:N0} roots, {b.blocks.Count:N0} blocks, raw root payload {b.total*8/1048576.0:F2} MiB ({(b.wideRoots?"RGBA16 UNorm":"2x RGBA8")}), assets {b.folder}",b.root);
-                int extra=(b.traits?(b.traits.graphicsFormat==GraphicsFormat.R8G8_UNorm?2:4):0)+(b.surface?4:0)+(b.normals?(b.normals.graphicsFormat==GraphicsFormat.R8G8_UNorm?2:4):0)+(b.exposure?4:0);
+                int normalTraitBytes=b.packedNormalTraits?4:
+                    (b.traits?(b.traits.graphicsFormat==GraphicsFormat.R8G8_UNorm?2:4):0)+
+                    (b.normals?(b.normals.graphicsFormat==GraphicsFormat.R8G8_UNorm?2:4):0);
+                int surfaceExposureBytes=b.packedSurfaceExposure?8:(b.surface?4:0)+(b.exposure?4:0);
+                int extra=normalTraitBytes+surfaceExposureBytes;
+                Debug.Log($"World Grass packed attributes: normal/traits {b.packedNormalTraits}, surface/exposure {b.packedSurfaceExposure}.",b.root);
                 if(b.useTraits)Debug.Log("World Grass species counts: "+string.Join(", ",b.blocks.SelectMany(x=>x.roots).GroupBy(r=>r.species).OrderBy(g=>g.Key).Select(g=>$"{profiles[g.Key].name}: {g.Count():N0}")),b.root);
                 Debug.Log($"World Grass optional root data: {extra} additional bytes/root, {b.total*extra/1048576.0:F2} MiB raw; color space {QualitySettings.activeColorSpace}.",b.root);return b.root;
             }

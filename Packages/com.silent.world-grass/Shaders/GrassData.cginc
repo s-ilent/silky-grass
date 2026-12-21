@@ -10,7 +10,7 @@ float _TraitsWidth;
 Texture2D<float4> _WindExposure;
 float _WindExposureWidth;
 #endif
-float _RootWide;
+float _RootWide, _PackedNormalTraits, _PackedSurfaceExposure;
 float _RootsWidth, _BlocksWidth, _LookupWidth, _NativeMapWidth;
 float4 _Grid; // camera grid origin x,z and cell size, width
 float4 _GridInfo; // height, header count, slots offset, unused
@@ -52,6 +52,9 @@ bool CameraBlock(float3 camera,uint slot,out uint blockID)
     uint address=(uint)(cell.y*(int)_Grid.w+cell.x);
     float4 header=Fetch(_Lookup,_LookupWidth,address);
     if(slot >= (uint)header.y) return false;
+    // New single-entry headers carry the one-based block ID directly.
+    // Legacy headers have Z=0 and retain the original packed stream lookup.
+    if(header.z>0.0){blockID=(uint)header.z-1u;return true;}
     uint entry=(uint)header.x+slot;
     blockID=(uint)Fetch(_Lookup,_LookupWidth,(uint)_GridInfo.y+entry/4u)[entry%4u];
     return true;
