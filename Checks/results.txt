@@ -1,3 +1,9 @@
+test_capacity_source_contract (__main__.AdaptiveCapacityCheck.test_capacity_source_contract) ... ok
+test_dense_capacity_unchanged (__main__.AdaptiveCapacityCheck.test_dense_capacity_unchanged) ... ok
+test_empty_and_disjoint_peak (__main__.AdaptiveCapacityCheck.test_empty_and_disjoint_peak) ... ok
+test_mixed_lists_partition_and_rank_coverage (__main__.AdaptiveCapacityCheck.test_mixed_lists_partition_and_rank_coverage) ... ok
+test_non_power_of_two_and_low_lod_capacity (__main__.AdaptiveCapacityCheck.test_non_power_of_two_and_low_lod_capacity) ... ok
+test_uniform_partial_blocks_shrink_without_extra_draws (__main__.AdaptiveCapacityCheck.test_uniform_partial_blocks_shrink_without_extra_draws) ... ok
 test_aggregate_index_limit (__main__.AggregateCheck.test_aggregate_index_limit) ... ok
 test_aggregate_weight_and_bounds (__main__.AggregateCheck.test_aggregate_weight_and_bounds) ... ok
 test_convex_hull_triangle_and_cell_containment (__main__.AggregateCheck.test_convex_hull_triangle_and_cell_containment) ... ok
@@ -62,6 +68,6 @@ test_quantized_exposure_and_baked_equivalence (__main__.WindExposureCheck.test_q
 test_shelter_cannot_exceed_original_bounds (__main__.WindExposureCheck.test_shelter_cannot_exceed_original_bounds) ... ok
 
 ----------------------------------------------------------------------
-Ran 62 tests in 2.456s
+Ran 68 tests in 3.181s
 
 OK

@@ -21,6 +21,7 @@ namespace WorldGrass.Editor
         public int capacity=256, seed=1978, maxBlades=3000000, maxLookupEntries=4000000;
         public int regionTiles=32;
         public bool compactRoots=true, splitPartialBlocks=true, spatialLODOrder=true;
+        [Tooltip("Fit per-LOD carrier capacity to actual root counts; compare against legacy allocation with a bounded draw budget.")] public bool adaptiveCarrierCapacity=true;
         [Tooltip("Combine compatible optional attributes losslessly; disable for an A/B benchmark.")] public bool packAttributes=true;
         [Tooltip("Share identical camera lists, inline singleton IDs and use compact native maps where supported.")] public bool compactCameraLists=true;
         [Range(0,1)] public float clumpDensity=.35f, clumpHeight=.35f;
@@ -283,6 +284,7 @@ namespace WorldGrass.Editor
                 int w=maxX-minX+1,h=maxZ-minZ+1;long cellCount=(long)w*h;
                 if(cellCount>s.maxLookupEntries)throw new InvalidOperationException("Camera grid too large; increase camera cell size or use regional/native backend.");
                 float[] distances={0,s.nearDistance,s.midDistance,s.farDistance};
+                int[] rootCounts=blocks.Select(b=>b.roots.Length).ToArray();
                 for(int lod=0;lod<3;lod++)
                 {
                     var lists=new List<int>[(int)cellCount];long entries=0;int max=0;
@@ -304,23 +306,18 @@ namespace WorldGrass.Editor
                         }
                     }
                     if(max==0)continue;
-                    // Only split if the combined worst-case slot count actually falls by >=15%.
-                    int smallCapacity=s.capacity/4, smallMax=0, largeMax=0;
-                    if(s.splitPartialBlocks && smallCapacity>=16)
+                    int stride=1<<(2*lod);
+                    var plan=GrassCapacityPlanner.Choose(lists,rootCounts,s.capacity,lod,s.splitPartialBlocks,s.adaptiveCarrierCapacity,MaxCarrierVertices);
+                    if(s.adaptiveCarrierCapacity)
                     {
-                        foreach(var list in lists)if(list!=null)
-                        {
-                            int small=0;foreach(int id in list)if(blocks[id].roots.Length<=smallCapacity)small++;
-                            smallMax=Mathf.Max(smallMax,small);largeMax=Mathf.Max(largeMax,list.Count-small);
-                        }
+                        var legacy=GrassCapacityPlanner.Choose(lists,rootCounts,s.capacity,lod,s.splitPartialBlocks,false,MaxCarrierVertices);
+                        Debug.Log($"World Grass {label} LOD {lod}: carrier slots {GrassCapacityPlanner.Slots(legacy):N0} -> {GrassCapacityPlanner.Slots(plan):N0}; draws {GrassCapacityPlanner.Draws(legacy,MaxCarrierVertices,7-2*lod)} -> {GrassCapacityPlanner.Draws(plan,MaxCarrierVertices,7-2*lod)}.",parent);
                     }
-                    bool split=smallMax>0 && (long)smallMax*smallCapacity+(long)largeMax*s.capacity <= .85*max*s.capacity;
-                    if(split){Emit(smallCapacity,smallMax,1);Emit(s.capacity,largeMax,2);}
-                    else Emit(s.capacity,max,0);
-                    void Emit(int capacity,int peak,int bucket)
+                    foreach(var bucket in plan)Emit(bucket);
+                    void Emit(GrassCapacityPlanner.Bucket bucket)
                     {
-                        if(peak==0)return;
-                        bool Include(int id)=>bucket==0 || (bucket==1)==(blocks[id].roots.Length<=smallCapacity);
+                        int capacity=bucket.max*stride,peak=bucket.peak;
+                        bool Include(int id)=>bucket.Contains(GrassCapacityPlanner.Required(rootCounts[id],stride));
                         var data=GrassCameraLookup.Encode(lists,Include,s.compactCameraLists,out int storedEntries,out long logicalEntries);
                         if(s.compactCameraLists)Debug.Log($"World Grass {label} LOD {lod} capacity {capacity}: {logicalEntries:N0} logical references, {storedEntries:N0} stream references (singleton IDs inline; identical lists shared).",parent);
                         var lookup=FloatTexture(data,label+"_lookup"+lod+"_c"+capacity);lookupTexels+=lookup.width*(long)lookup.height;

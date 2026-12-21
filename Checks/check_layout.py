@@ -1,4 +1,4 @@
-"""Independent CPU reference tests for the v0.12 data protocol and math.
+"""Independent CPU reference tests for the v0.13 data protocol and math.
 Not a Unity compilation or a GPU benchmark. Standard library only.
 """
 import math, random, struct, unittest
@@ -680,5 +680,92 @@ class PackedDataCheck(unittest.TestCase):
         # Baked geometry uses original quantized attributes, not packed atlas texels.
         self.assertIn('colors.Add(br.r.surface)',b);self.assertIn('uv4.Add((Vector4)(Color)br.r.exposure)',b)
         self.assertIn('surface=v.surface',s);self.assertIn('float4 shelter=v.exposure',s)
+
+def plan_capacity(lists, counts, cap, lod, split=True, adaptive=True, vertex_limit=65535):
+    stride=4**lod; vpb=7-2*lod
+    lists=[[((counts[id]+stride-1)//stride) for id in ids] for ids in lists]
+    peak=max(map(len,lists),default=0)
+    if not peak:return []
+    full=cap//stride; small=cap//4//stride
+    sm=max(sum(n<=small for n in l) for l in lists)
+    lg=max(sum(n>small for n in l) for l in lists)
+    legacy=[(1,full,peak)]
+    if split and cap//4>=16 and sm and 100*(sm*small+lg*full)<=85*peak*full:
+        legacy=[(1,small,sm)]+([(small+1,full,lg)] if lg else [])
+    if not adaptive:return legacy
+    largest=max(max(l,default=0) for l in lists)
+    best=[(1,largest,peak)]
+    if slot_cost(best)>slot_cost(legacy) or draw_cost(best,vpb,vertex_limit)>draw_cost(legacy,vpb,vertex_limit):best=legacy
+    if not split:return best
+    base_draws=draw_cost(legacy,vpb,vertex_limit)
+    ref_draws=draw_cost(best,vpb,vertex_limit);threshold=slot_cost(best)
+    # Independent exhaustive partition reference (no histogram optimization).
+    from itertools import combinations
+    cuts=[];n=1
+    while n<largest:cuts.append(n);n*=2
+    for nc in range(3):
+        for cut in combinations(cuts,nc):
+            candidate=[];lo=1
+            for hi in (*cut,largest):
+                filtered=[[n for n in l if lo<=n<=hi] for l in lists]
+                mx=max(max(l,default=0) for l in filtered);p=max(map(len,filtered))
+                if p:candidate.append((lo,mx,p))
+                lo=hi+1
+            c=slot_cost(candidate);d=draw_cost(candidate,vpb,vertex_limit)
+            if d>base_draws+2 or d>ref_draws+2 or (d>ref_draws and 100*c>85*threshold):continue
+            if (c,d)<(slot_cost(best),draw_cost(best,vpb,vertex_limit)):best=candidate
+    return best
+
+def slot_cost(plan):return sum(hi*p for lo,hi,p in plan)
+def draw_cost(plan,vpb,limit=65535):return sum((p+limit//(vpb*hi)-1)//(limit//(vpb*hi)) for lo,hi,p in plan)
+
+class AdaptiveCapacityCheck(unittest.TestCase):
+    def test_uniform_partial_blocks_shrink_without_extra_draws(self):
+        for lod in range(3):
+            counts=[33]*128; lists=[list(range(128))]
+            old=plan_capacity(lists,counts,256,lod,adaptive=False)
+            new=plan_capacity(lists,counts,256,lod)
+            self.assertEqual(new,[(1,(33+4**lod-1)//4**lod,128)])
+            self.assertLess(slot_cost(new),slot_cost(old))
+            self.assertLessEqual(draw_cost(new,7-2*lod),draw_cost(old,7-2*lod))
+    def test_dense_capacity_unchanged(self):
+        for lod in range(3):
+            lists=[list(range(128))];counts=[256]*128
+            self.assertEqual(plan_capacity(lists,counts,256,lod),plan_capacity(lists,counts,256,lod,adaptive=False))
+    def test_mixed_lists_partition_and_rank_coverage(self):
+        for cap in (16,64,256,1024):
+            for lod in range(3):
+                stride=4**lod
+                for _ in range(12):
+                    counts=[R.choice([1,2,cap//4,cap//2,cap,R.randrange(1,cap+1)]) for i in range(60)]
+                    lists=[R.sample(range(60),R.randrange(0,60)) for i in range(9)]
+                    old=plan_capacity(lists,counts,cap,lod,adaptive=False);new=plan_capacity(lists,counts,cap,lod)
+                    self.assertLessEqual(slot_cost(new),slot_cost(old));self.assertLessEqual(draw_cost(new,7-2*lod),draw_cost(old,7-2*lod)+2)
+                    for ids in lists:
+                        seen=[]
+                        for lo,hi,p in new:
+                            subset=[i for i in ids if lo<=(counts[i]+stride-1)//stride<=hi]
+                            self.assertLessEqual(len(subset),p);seen+=subset
+                            for id in subset:self.assertEqual([r*stride for r in range(hi) if r*stride<counts[id]],list(range(0,counts[id],stride)))
+                        self.assertEqual(sorted(seen),sorted(ids))
+    def test_non_power_of_two_and_low_lod_capacity(self):
+        for n in (1,7,17,49,65,129,255,513,1023):
+            for lod in range(3):
+                plan=plan_capacity([[0]],[n],1024,lod,split=False)
+                self.assertEqual(plan,[(1,(n+4**lod-1)//4**lod,1)])
+    def test_empty_and_disjoint_peak(self):
+        self.assertEqual(plan_capacity([[],[]],[1],256,0),[])
+        counts=[1]*40+[256]*40;lists=[list(range(40)),list(range(40,80))]
+        p=plan_capacity(lists,counts,256,0)
+        self.assertLessEqual(slot_cost(p),slot_cost(plan_capacity(lists,counts,256,0,adaptive=False)))
+    def test_capacity_source_contract(self):
+        from pathlib import Path
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+        planner=(pkg/'Editor/GrassCapacityPlanner.cs').read_text();baker=(pkg/'Editor/WorldGrassBaker.cs').read_text();shader=(pkg/'Shaders/WorldGrass.shader').read_text()
+        self.assertIn('Required(int roots,int stride)=>(roots+stride-1)/stride',planner)
+        self.assertIn('candidate.Count>=3',planner);self.assertIn('draws>baseDraws+2',planner)
+        self.assertIn('100L*cost>85L*threshold',planner)
+        self.assertIn('capacity=bucket.max*stride',baker);self.assertIn('bucket.Contains(GrassCapacityPlanner.Required(rootCounts[id],stride))',baker)
+        self.assertIn('uint slots=(uint)_BlockCapacity / Stride(lod)',shader);self.assertIn('rank=(slot%slots)*Stride(lod)',shader)
 
 if __name__=='__main__':unittest.main(verbosity=2)

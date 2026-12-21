@@ -1,6 +1,6 @@
-# World Grass 0.12.0 — GPU data-access optimisation
+# World Grass 0.13.0 — Adaptive carrier capacity
 
-PC VRChat / Unity 2022.3 Built-in Render Pipeline. Core renderer is script-free; interactive grass is an optional UdonSharp sample. Existing v0.4–0.11 assets remain readable; rebake to obtain the new data layout and regenerate optional Light Volumes variants after updating. v0.1/v0.2 assets remain incompatible. **Experimental: Unity compilation and VRChat rendering are not verified.** Earlier release notes below describe the behaviour at each release; newer entries supersede them.
+PC VRChat / Unity 2022.3 Built-in Render Pipeline. Core renderer is script-free; interactive grass is an optional UdonSharp sample. Existing v0.4–0.12 assets remain readable; rebake to obtain the new capacity allocation and regenerate optional Light Volumes variants after updating. v0.1/v0.2 assets remain incompatible. **Experimental: Unity compilation and VRChat rendering are not verified.** Earlier release notes below describe the behaviour at each release; newer entries supersede them.
 
 ## v0.9: directional environmental wind exposure
 
@@ -227,3 +227,20 @@ Two independently controllable bake-time optimisations are enabled by default (`
 Replace the package. No rebake is required to keep using v0.4–0.11 data; rebake for packed attributes or compact lists. Regenerate optional Light Volumes variants before baking or using packed assets. All four backends and the optional interaction sample remain available. Use the benchmark sample for paired timings with the two bake flags independently toggled; do not change hidden material layout flags on baked textures.
 
 `python Checks/check_layout.py` runs 62 independent CPU reference/source-contract checks, including an exhaustive 65,536-word float32 UNorm16 decode test, trait/normal channel equivalence, randomized list equivalence with filtering, singleton zero-ID and ordering cases, native ID precision, and source wiring. These are not Unity shader compilation, actual graphics-format readback or GPU benchmarking. No Unity executable or VRChat runtime was available. No performance winner has been selected.
+
+## v0.13.0 — Adaptive carrier capacity
+
+The camera-relative and regional backends now fit carrier meshes to the actual LOD-specific block occupancy. This is an editor-only change: no shader, root atlas, root ID, rank ordering, wind, lighting, native carrier or baked control changes. Existing materials and meshes remain valid. Rebake to receive the new carrier sizes.
+
+- `adaptiveCarrierCapacity` (default true) selects the new planner; false reproduces the v0.12 one/two-class allocation. `splitPartialBlocks` still controls splitting; when false the adaptive planner can tighten one class without adding a class.
+- A block with N roots requires ceil(N / 4^LOD) candidate slots. For each capacity class, compute the maximum actual required slots among members and the maximum number of members in any camera-cell list. Their product is the class's fixed submitted slot budget. Class capacities need not be powers of two; the shader receives capacity * stride and the existing integer rank mapping remains valid.
+- The planner considers partitions of occupancy bins (power-of-two boundaries, final actual maximum) into up to three nonempty classes. Each class owns disjoint occupancy ranges. Per-cell list membership is preserved exactly; the partition cannot remove or duplicate a root. Use exact per-bin observed maxima, not rounded bin ceilings, for carrier sizes. Histogram interval maxima avoid scanning all camera lists for each candidate partition.
+- Compare against the legacy allocation and tightened single class. The selected plan never increases fixed slots relative to the legacy plan. Additional carrier draws require at least 15% slot reduction relative to the initial reference plan (best feasible single class or legacy) and are limited to two additional draws versus both reference and legacy, per region and LOD. Draw estimates account for the 65,535-vertex mesh limit. This is a bounded heuristic search, not a global optimum over every possible capacity or a GPU timing model. More capacity classes can increase lookup header memory, materials and CPU submission overhead. Dense or disjoint-peak scenes may not benefit. The baker logs old/new slot and draw counts by region and LOD.
+
+### Synthetic workload model (not GPU benchmark)
+
+For 128 blocks of 33 roots with a nominal 256-root block capacity, near LOD drops from 8,192 to 4,224 submitted slots, one draw in both cases. For a mixed list with 100 blocks of 12 roots, 60 of 48 roots, 20 of 150 roots and 10 of 256 roots, near LOD drops from 17,920 to 11,760 slots, three draws in both cases. Middle LOD drops from 4,480 to 2,940 slots (two to three draws); far LOD from 1,120 to 760 (two to three draws). Fully occupied blocks are unchanged. The counts are fixed carrier capacities before GPU culling, not visible geometry or measured frame times.
+
+### Validation
+
+`python Checks/check_layout.py` runs 68 CPU reference/source-contract tests. Six new tests check exact capacity for partial blocks, dense fallback, mixed cell coverage and rank preservation, non-power-of-two sizing, empty/disjoint peak cases, and integration source contracts. The independent Python reference enumerates candidate partitions, not the compiled C# planner; Unity execution, shader compilation, stereo and GPU timings remain unverified. Use the standalone benchmark to compare identical settings with `adaptiveCarrierCapacity` toggled, rebaking each version.
