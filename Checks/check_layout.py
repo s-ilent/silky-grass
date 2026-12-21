@@ -1,4 +1,4 @@
-"""Independent CPU reference tests for the v0.8 data protocol and math.
+"""Independent CPU reference tests for the v0.9 data protocol and math.
 Not a Unity compilation or a GPU benchmark. Standard library only.
 """
 import math, random, struct, unittest
@@ -417,4 +417,75 @@ class SpeciesCheck(unittest.TestCase):
         self.assertIn('BladeShape Shape(float3 root,uint id,float r2)',common)
         self.assertIn('if(species!=0u) profile=_SpeciesPalette.Load',shader)
         self.assertIn('WG_AGGREGATE_SPECIES',(pkg/'Shaders/WorldGrassAggregate.shader').read_text())
+class WindExposureCheck(unittest.TestCase):
+    @staticmethod
+    def blend(exposure,direction,influence=1):
+        x,z=direction;denom=abs(x)+abs(z)
+        value=(abs(x)*exposure[0 if x>=0 else 1]+abs(z)*exposure[2 if z>=0 else 3])/denom if denom>1e-6 else 1
+        return 1+(value-1)*influence
+    @staticmethod
+    def ray(origin,direction,tri,limit):
+        def sub(a,b):return tuple(x-y for x,y in zip(a,b))
+        def dot(a,b):return sum(x*y for x,y in zip(a,b))
+        def cross(a,b):return (a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0])
+        a,b,c=tri;e=sub(b,a);f=sub(c,a);p=cross(direction,f);det=dot(e,p)
+        if abs(det)<1e-9:return limit
+        v0=sub(origin,a);u=dot(v0,p)/det;q=cross(v0,e);v=dot(direction,q)/det;t=dot(f,q)/det
+        return t if 0<=u<=1 and v>=0 and u+v<=1 and .025<t<limit else limit
+    def test_direction_convention_and_continuity(self):
+        a=(.2,.9,.6,.4)
+        for i,d in enumerate(((1,0),(-1,0),(0,1),(0,-1))):self.assertAlmostEqual(self.blend(a,d),a[i])
+        self.assertAlmostEqual(self.blend(a,(1,1)),.4)
+        self.assertAlmostEqual(self.blend(a,(-1,-1)),.65)
+        for i in range(360):
+            t=i*math.pi/180;d=(math.cos(t),math.sin(t));self.assertTrue(min(a)-1e-12<=self.blend(a,d)<=max(a)+1e-12)
+        self.assertEqual(self.blend(a,(0,0)),1)
+        self.assertEqual(self.blend(a,(1,0),0),1)
+    def test_double_sided_ray_and_distance_limit(self):
+        tri=((-2,-1,-2),(-2,3,-2),(-2,0,3));o=(0,.35,0)
+        self.assertEqual(self.ray(o,(-1,0,0),tri,12),2)
+        self.assertEqual(self.ray(o,(-1,0,0),tri[::-1],12),2)
+        self.assertEqual(self.ray(o,(1,0,0),tri,12),12)
+        self.assertEqual(self.ray(o,(-1,0,0),tri,1),1)
+        self.assertEqual(self.ray((0,5,0),(-1,0,0),tri,12),12)
+        self.assertEqual(self.ray(o,(0,0,1),tri,12),12)
+    def test_distance_weight_and_wall_shelter(self):
+        wall=[((-2,-2,-10),(-2,5,-10),(-2,5,10)),((-2,-2,-10),(-2,5,10),(-2,-2,10))]
+        def exposure(sign):
+            vals=[]
+            for i in (-1,0,1):
+                d=(sign,.12 if i else 0,i*.46630766);length=math.sqrt(sum(a*a for a in d));d=tuple(a/length for a in d)
+                t=min(self.ray((0,.35,0),d,tri,12) for tri in wall)/12
+                vals.append(.15+.85*t*t*(3-2*t))
+            return (vals[0]+2*vals[1]+vals[2])/4
+        self.assertLess(exposure(-1),.25)
+        self.assertEqual(exposure(1),1)
+        for t in (0,.25,.5,.75,1):self.assertTrue(.15<=.15+.85*t*t*(3-2*t)<=1)
+    def test_quantized_exposure_and_baked_equivalence(self):
+        for _ in range(2000):
+            a=[R.random() for _ in range(4)];q=[round(v*255)/255 for v in a];d=(R.uniform(-1,1),R.uniform(-1,1))
+            self.assertLessEqual(abs(self.blend(a,d)-self.blend(q,d)),.5/255+1e-12)
+            self.assertAlmostEqual(self.blend(q,d),self.blend([struct.unpack('f',struct.pack('f',v))[0] for v in q],d),places=6)
+    def test_shelter_cannot_exceed_original_bounds(self):
+        for _ in range(2000):
+            lean=R.uniform(0,.45);wind=R.uniform(-.55,.55);shelter=R.random()
+            self.assertLessEqual(abs(lean+wind*shelter),1.00000001)
+            self.assertLessEqual(abs(wind*shelter),abs(wind))
+    def test_optional_backend_contract(self):
+        from pathlib import Path
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+        baker=(pkg/'Editor/WorldGrassBaker.cs').read_text();shader=(pkg/'Shaders/WorldGrass.shader').read_text();canopy=(pkg/'Shaders/WorldGrassAggregate.shader').read_text();common=(pkg/'Shaders/GrassCommon.cginc').read_text();data=(pkg/'Shaders/GrassData.cginc').read_text();wind=(pkg/'Editor/GrassWindExposure.cs').read_text();agg=(pkg/'Editor/GrassAggregateBuilder.cs').read_text()
+        self.assertIn('exposureData[id]=r.exposure',baker)
+        self.assertIn('Attr(exposureData,"windExposure")',baker)
+        self.assertIn('if(uv4!=null)mesh.SetUVs(4,uv4)',baker)
+        self.assertIn('if(exposures!=null)mesh.SetUVs(4,exposures)',agg)
+        self.assertIn('exposure=(Color32)(exposure/list.Count)',agg)
+        self.assertIn('Fetch(_WindExposure,_WindExposureWidth,id)',shader)
+        self.assertIn('float4 shelter=v.exposure',shader)
+        self.assertIn('gust*=WindExposure(v.exposure,_WindDirection.xy)',canopy)
+        self.assertIn('s.wind*=saturate(exposure)',common)
+        self.assertIn('return Shape(root,angle01,r2,profile,1)',common)
+        self.assertIn('defined(WG_WIND_EXPOSURE) && !defined(WG_BAKED)',data)
+        self.assertIn('Direction(point,Vector3.left),Direction(point,Vector3.right),Direction(point,Vector3.back),Direction(point,Vector3.forward)',wind)
+        self.assertNotIn('Physics.Raycast',wind)
 if __name__=='__main__':unittest.main(verbosity=2)

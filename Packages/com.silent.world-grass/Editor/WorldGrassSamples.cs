@@ -41,6 +41,11 @@ namespace WorldGrass.Editor
             var varied=new Material(shader){color=Color.white,mainTexture=tex};AssetDatabase.CreateAsset(varied,folder+"/gradient.mat");
             Surface("Surface inheritance sample",new Vector3(-16,0,20),new Vector3(12,0,0),new Vector3(0,0,6));
             root.transform.GetChild(root.transform.childCount-1).GetComponent<MeshRenderer>().sharedMaterial=varied;
+            // Separate selectable wall: never part of the planting hierarchy.
+            var wall=GameObject.CreatePrimitive(PrimitiveType.Cube);wall.name="Wind exposure sample occluder (select separately)";
+            wall.transform.position=new Vector3(-4,1.5f,0);wall.transform.localScale=new Vector3(.4f,3,10);
+            UnityEngine.Object.DestroyImmediate(wall.GetComponent<BoxCollider>());
+            Undo.RegisterCreatedObjectUndo(wall,"Create wind exposure sample wall");
             Undo.RegisterCreatedObjectUndo(root,"Create grass comparison surfaces");EditorSceneManager.MarkSceneDirty(root.scene);AssetDatabase.SaveAssets();Selection.activeGameObject=root;
             Debug.Log("Select the comparison root and bake. Camera waypoints: (0, 1.7, -12), (84, 1.7, -28), (84, 1.7, 0), (84, 7.7, 0). LOD strip: move along Z from 40 toward 0, or along X from -96 toward 0. Switch only one backend on at a time.",root);
         }

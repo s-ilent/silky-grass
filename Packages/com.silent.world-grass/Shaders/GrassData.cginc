@@ -6,6 +6,10 @@ float _SurfaceWidth, _NormalsWidth, _BoundsWidthMax;
 Texture2D<float4> _Traits, _SpeciesPalette;
 float _TraitsWidth;
 #endif
+#if defined(WG_WIND_EXPOSURE) && !defined(WG_BAKED)
+Texture2D<float4> _WindExposure;
+float _WindExposureWidth;
+#endif
 float _RootWide;
 float _RootsWidth, _BlocksWidth, _LookupWidth, _NativeMapWidth;
 float4 _Grid; // camera grid origin x,z and cell size, width

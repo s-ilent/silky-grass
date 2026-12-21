@@ -91,8 +91,17 @@ float MorphBladeT(float t,uint lod,float d)
     float f=FadeBefore(d,_Distances[lod])*saturate(_TopologyMorph);
     return lerp(t,lod==0u?.5:1.0,f);
 }
+float _WindExposureInfluence;
+float WindExposure(float4 exposure,float2 direction)
+{
+    // RGBA = flow +X, -X, +Z, -Z; sample rays face upstream.
+    float2 w=abs(direction);float sum=w.x+w.y;
+    float2 cardinal=float2(direction.x>=0?exposure.r:exposure.g,direction.y>=0?exposure.b:exposure.a);
+    float value=sum>1e-6?dot(w,cardinal)/sum:1;
+    return lerp(1,saturate(value),saturate(_WindExposureInfluence));
+}
 struct BladeShape { float2 side, lean, wind; float width; float random; };
-BladeShape Shape(float3 root, float angle01, float r2, float4 profile)
+BladeShape Shape(float3 root, float angle01, float r2, float4 profile,float exposure)
 {
     BladeShape s;
     float r = angle01;
@@ -108,8 +117,13 @@ BladeShape Shape(float3 root, float angle01, float r2, float4 profile)
     float mixWeight=saturate(_WindTurbulence);
     float2 field=lerp(dir*gust,perpendicular*turbulence,mixWeight);
     s.wind=field*clamp(_WindStrength*profile.w,0,.5)+s.side*clamp(_Flutter*profile.w,0,.05)*sin(_Time.y*_WindSpeed*3.1+r2*6.2831853);
+    s.wind*=saturate(exposure);
     s.width=lerp(profile.x,profile.y,r2); s.random=r2;
     return s;
+}
+BladeShape Shape(float3 root,float angle01,float r2,float4 profile)
+{
+    return Shape(root,angle01,r2,profile,1);
 }
 // Compatibility with generated v0.7 Light Volumes shader sources until regenerated.
 BladeShape Shape(float3 root,uint id,float r2)

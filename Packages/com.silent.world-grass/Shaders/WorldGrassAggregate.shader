@@ -16,6 +16,7 @@ Shader "World Grass/Opaque Aggregate"
         _WindSpeed("Wind speed",Range(0,8))=1.7
         _WindFrequency("Wind frequency",Range(.01,3))=.32
         _AggregateWind("Canopy height variation",Range(0,.12))=.08
+        _WindExposureInfluence("Baked wind shelter influence",Range(0,1))=1
     }
     SubShader
     {
@@ -30,6 +31,7 @@ Shader "World Grass/Opaque Aggregate"
             #pragma fragment frag
             #pragma multi_compile_instancing
             #pragma shader_feature_local _ WG_AGGREGATE_SPECIES
+            #pragma shader_feature_local _ WG_WIND_EXPOSURE
             #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
             #pragma multi_compile_fog
             #include "GrassCommon.cginc"
@@ -47,6 +49,9 @@ Shader "World Grass/Opaque Aggregate"
                 #if defined(WG_AGGREGATE_SPECIES)
                 float4 rootTint:TEXCOORD2;
                 float4 tipTint:TEXCOORD3;
+                #endif
+                #if defined(WG_WIND_EXPOSURE)
+                float4 exposure:TEXCOORD4;
                 #endif
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
@@ -76,6 +81,9 @@ Shader "World Grass/Opaque Aggregate"
                 float2 dir=_WindDirection.xy*rsqrt(max(dot(_WindDirection.xy,_WindDirection.xy),1e-6));
                 float phase=dot(anchor.xz,dir)*_WindFrequency-_Time.y*_WindSpeed;
                 float gust=sin(phase+.7*sin(phase*.43+anchor.z*.11));
+                #if defined(WG_WIND_EXPOSURE)
+                gust*=WindExposure(v.exposure,_WindDirection.xy);
+                #endif
                 world.y+=v.height.x*weight*(1+clamp(_AggregateWind,0,.12)*gust);
                 v.vertex=mul(unity_WorldToObject,float4(world,1));
                 o.pos=UnityObjectToClipPos(v.vertex);

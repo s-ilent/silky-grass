@@ -4,6 +4,9 @@ Shader "World Grass/Opaque Comparative"
     {
         // WG_OPTIONAL_LIGHT_VOLUME_PROPERTIES
         [HideInInspector] _Roots("Roots",2D)="black"{}
+        [HideInInspector] _WindExposure("Wind exposure",2D)="white"{}
+        [HideInInspector] _WindExposureWidth("Exposure atlas width",Float)=1
+        _WindExposureInfluence("Baked wind shelter influence",Range(0,1))=1
         [HideInInspector] _Blocks("Blocks",2D)="black"{}
         [HideInInspector] _Lookup("Camera lists",2D)="black"{}
         [HideInInspector] _NativeMap("Native lookup",2D)="black"{}
@@ -73,6 +76,7 @@ Shader "World Grass/Opaque Comparative"
             #pragma shader_feature_local _ WG_SURFACE
             #pragma shader_feature_local _ WG_NORMALS
             #pragma shader_feature_local _ WG_TRAITS
+            #pragma shader_feature_local _ WG_WIND_EXPOSURE
             #pragma multi_compile_instancing
             #pragma instancing_options assumeuniformscaling nolightprobe nolightmap nolodfade
             #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
@@ -94,6 +98,9 @@ Shader "World Grass/Opaque Comparative"
                 #endif
                 #if defined(WG_BAKED) && defined(WG_NORMALS)
                 float2 surfaceNormal:TEXCOORD3;
+                #endif
+                #if defined(WG_BAKED) && defined(WG_WIND_EXPOSURE)
+                float4 exposure:TEXCOORD4;
                 #endif
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
@@ -177,7 +184,16 @@ Shader "World Grass/Opaque Comparative"
                 float projected=ProjectedWidth(lerp(profile.x,profile.y,r2),toCamera);
                 float screenDetail;
                 if(!ApplyProjectedLOD(projected,id,weight,scale,screenDetail)) return o;
-                BladeShape s=Shape(root,angle,r2,profile);
+                float exposure=1;
+                #if defined(WG_WIND_EXPOSURE)
+                    #if defined(WG_BAKED)
+                        float4 shelter=v.exposure;
+                    #else
+                        float4 shelter=Fetch(_WindExposure,_WindExposureWidth,id);
+                    #endif
+                    exposure=WindExposure(shelter,_WindDirection.xy);
+                #endif
+                BladeShape s=Shape(root,angle,r2,profile,exposure);
                 if(_EdgeWidthCompensation>0) scale=CompensateProjectedWidth(projected,toCamera,s.side,scale);
                 float oldT=t;
                 t=MorphBladeT(t,lod,d);
