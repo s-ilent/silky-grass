@@ -3,6 +3,8 @@ Shader "World Grass/Opaque Comparative"
     Properties
     {
         // WG_OPTIONAL_LIGHT_VOLUME_PROPERTIES
+        [Toggle(WG_MIXED_PRECISION)] _MixedPrecision("Mixed precision (experimental, D3D11)",Float)=0
+        [Toggle(WG_RELATIVE_GEOMETRY)] _RelativeGeometry("Camera-relative projection (experimental)",Float)=0
         _InteractionInfluence("Interactive deformation",Range(0,1))=1
         [HideInInspector] _Roots("Roots",2D)="black"{}
         [HideInInspector] _PackedNormalTraits("Packed normals and traits",Float)=0
@@ -82,6 +84,8 @@ Shader "World Grass/Opaque Comparative"
             #pragma shader_feature_local_vertex _ WG_WIND_EXPOSURE
             #pragma shader_feature_local_vertex _ WG_INTERACTION
             #pragma shader_feature_local_vertex _ WG_MODERN_DATA
+            #pragma shader_feature_local_vertex _ WG_MIXED_PRECISION
+            #pragma shader_feature_local_vertex _ WG_RELATIVE_GEOMETRY
             #pragma multi_compile_instancing
             #pragma instancing_options assumeuniformscaling nolightprobe nolightmap nolodfade
             #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
@@ -138,6 +142,9 @@ Shader "World Grass/Opaque Comparative"
                     side=tip?0.0:((vertexCode&1u)!=0u?1.0:-1.0);
                 #endif
                 float3 root=0, rest=0;
+                #if defined(WG_RELATIVE_GEOMETRY) && !defined(WG_BAKED)
+                float3 rootLocal=0, blockOrigin=0;
+                #endif
                 #if defined(WG_BAKED)
                     root=mul(unity_ObjectToWorld,float4(v.root.xyz,1)).xyz;
                     rank=(uint)v.data.x; id=(uint)v.id.x; h=v.root.w;
@@ -172,14 +179,25 @@ Shader "World Grass/Opaque Comparative"
                         if(dot(farOffset,farOffset)<inner*inner-max(1e-4,inner*inner*1e-6)) return o;
                     }
                     if(BlockOutsideView(block)) return o;
+                    #if defined(WG_RELATIVE_GEOMETRY)
+                    LoadRootLocal(block,rank,rootLocal,h,id);
+                    blockOrigin=block.origin;
+                    root=blockOrigin+rootLocal;
+                    #else
                     LoadRoot(block,rank,root,h,id);
+                    #endif
                 #endif
+                #if defined(WG_RELATIVE_GEOMETRY) && !defined(WG_BAKED)
+                float3 toCamera=(camera-blockOrigin)-rootLocal;
+                float d=length(toCamera.xz);
+                #else
+                float3 toCamera=camera-root;
                 float d=length(root.xz-camera.xz);
+                #endif
                 if(!LODWeight(d,lod,rank,weight,density,bandFade)) return o;
                 // The baked annuli still own topology. Projected size only thins within
                 // those lists, so no new root can appear outside its conservative list.
                 float r2=Rand(id^0x9e3779b9u);
-                float3 toCamera=camera-root;
                 float4 profile=float4(_WidthRange.xy,_Bend,1);
                 float angle=Rand(id);
                 uint species=0;
@@ -241,7 +259,12 @@ Shader "World Grass/Opaque Comparative"
                     if(t!=oldT) rest+=RestPosition(root,h,s,t,side)-RestPosition(root,h,s,oldT,side);
                     float3 world=DeformPosition(rest,h,s,t,side,scale*weight);
                 #else
+                    #if defined(WG_RELATIVE_GEOMETRY)
+                    float3 bladeOffset=EvaluateDeformedOffset(h,s,t,side,scale*weight);
+                    float3 world=root+bladeOffset;
+                    #else
                     float3 world=EvaluateDeformedBlade(root,h,s,t,side,scale*weight);
+                    #endif
                 #endif
                 #if defined(WG_BAKED)
                     // Retain the control path: direct projection raised VGPR use in RGA.
@@ -287,8 +310,19 @@ Shader "World Grass/Opaque Comparative"
                 float detail=min(1-saturate(d/_Distances.z)*saturate(_NormalFade),lerp(1,screenDetail,saturate(_NormalFade)));
                 float3 n=BladeNormal(s,t);
                 float3 lightDir=normalize(UnityWorldSpaceLightDir(world));
+                #if defined(WG_USE_HALF_LIGHT)
+                WG_LIGHT3 l=(WG_LIGHT3)lightDir;
+                WG_LIGHT3 g=(WG_LIGHT3)groundNormal*l;
+                WG_LIGHT3 b=(WG_LIGHT3)n*l;
+                WG_LIGHT gDot=(WG_LIGHT)saturate((float)(g.x+g.y+g.z));
+                WG_LIGHT bDot=(WG_LIGHT)abs((float)(b.x+b.y+b.z));
+                WG_LIGHT ndl=gDot+(bDot-gDot)*(WG_LIGHT)detail;
+                WG_LIGHT wrap=(WG_LIGHT)saturate(_Wrap);
+                WG_LIGHT diffuse=(WG_LIGHT)saturate((float)((ndl+wrap)/((WG_LIGHT)(1.0)+wrap)));
+                #else
                 half ndl=lerp(saturate(dot(groundNormal,lightDir)),abs(dot(n,lightDir)),detail);
                 half diffuse=saturate((ndl+_Wrap)/(1+_Wrap));
+                #endif
                 o.direct=_LightColor0.rgb*diffuse;
                 o.ambient=GrassAmbient(root,h,groundNormal,n,detail,surface.a);
                 float3 baseTint=lerp(_RootColor.rgb,_TipColor.rgb,t);
@@ -302,10 +336,24 @@ Shader "World Grass/Opaque Comparative"
                 #if defined(WG_SURFACE)
                 inherit=lerp(saturate(_GroundColorInfluence),saturate(_TipGroundInfluence)*saturate(_GroundColorInfluence),t);
                 #endif
+                #if defined(WG_USE_HALF_LIGHT)
+                WG_LIGHT k=(WG_LIGHT)(1.0)-(WG_LIGHT)t;
+                WG_LIGHT variation=(WG_LIGHT)(1.0)+((WG_LIGHT)s.random*(WG_LIGHT)(2.0)-(WG_LIGHT)(1.0))*(WG_LIGHT)_Variation*((WG_LIGHT)(1.0)-(WG_LIGHT)inherit);
+                WG_LIGHT aoFactor=(WG_LIGHT)(1.0)-(WG_LIGHT)_RootAO*k*k;
+                o.tint=lerp(baseTint,surface.rgb,inherit)*(float)(variation*aoFactor);
+                #else
                 o.tint=lerp(baseTint,surface.rgb,inherit)*(1+(s.random*2-1)*_Variation*(1-inherit))*(1-_RootAO*(1-t)*(1-t));
+                #endif
                 #if !defined(WG_BAKED)
                     // Project the final world position using the actual rendering eye.
+                    #if defined(WG_RELATIVE_GEOMETRY)
+                    // Stable LOD reference is not the rendering eye. Preserve eye residual.
+                    float3 eye=_WorldSpaceCameraPos;
+                    float3 relative=(blockOrigin-eye)+rootLocal+bladeOffset;
+                    o.pos=mul(UNITY_MATRIX_VP,float4(eye,1))+mul(UNITY_MATRIX_VP,float4(relative,0));
+                    #else
                     o.pos=mul(UNITY_MATRIX_VP,float4(world,1));
+                    #endif
                     // AutoLight variants may still consume v.vertex (object space).
                     // The compiler removes this assignment where they do not.
                     v.vertex=mul(unity_WorldToObject,float4(world,1));

@@ -63,6 +63,9 @@ test_disabled_volume_preserves_legacy (__main__.LightingCheck.test_disabled_volu
 test_optional_shader_source_contract (__main__.LightingCheck.test_optional_shader_source_contract) ... ok
 test_replace_and_additive_not_double_counted (__main__.LightingCheck.test_replace_and_additive_not_double_counted) ... ok
 test_two_sided_sh_symmetry (__main__.LightingCheck.test_two_sided_sh_symmetry) ... ok
+test_fp32_lookup_and_phase_contract (__main__.MixedPrecisionContract.test_fp32_lookup_and_phase_contract) ... ok
+test_optional_precision_keywords (__main__.MixedPrecisionContract.test_optional_precision_keywords) ... ok
+test_relative_projection_keeps_eye_residual_and_absolute_shadow (__main__.MixedPrecisionContract.test_relative_projection_keeps_eye_residual_and_absolute_shadow) ... ok
 test_combined_trait_normal_channels (__main__.PackedDataCheck.test_combined_trait_normal_channels) ... ok
 test_compacted_camera_lookup_matches_legacy (__main__.PackedDataCheck.test_compacted_camera_lookup_matches_legacy) ... ok
 test_exact_native_id_and_padded_texture_bytes (__main__.PackedDataCheck.test_exact_native_id_and_padded_texture_bytes) ... ok
@@ -100,6 +103,6 @@ test_quantized_exposure_and_baked_equivalence (__main__.WindExposureCheck.test_q
 test_shelter_cannot_exceed_original_bounds (__main__.WindExposureCheck.test_shelter_cannot_exceed_original_bounds) ... ok
 
 ----------------------------------------------------------------------
-Ran 100 tests in 11.761s
+Ran 103 tests in 4.109s
 
 OK

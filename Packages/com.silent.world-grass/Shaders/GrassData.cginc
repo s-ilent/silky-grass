@@ -32,7 +32,7 @@ Block LoadBlock(uint id)
     block.first=(uint)a.w; block.count=(uint)(a.y-tileY*2048.0); return block;
 }
 uint Decode16(uint a,uint b) { return a | (b<<8); }
-void LoadRoot(Block block,uint rank,out float3 root,out float h,out uint id)
+void LoadRootLocal(Block block,uint rank,out float3 local,out float h,out uint id)
 {
     id=block.first+rank;
     float4 q;
@@ -46,7 +46,11 @@ void LoadRoot(Block block,uint rank,out float3 root,out float h,out uint id)
     q=float4(Decode16(a.x,a.y),Decode16(a.z,a.w),Decode16(b.x,b.y),Decode16(b.z,b.w)) / 65535.0;
     }
     #endif
-    root=block.origin+q.xyz*_TileSize.xyz; h=q.w*_HeightMax;
+    local=q.xyz*_TileSize.xyz; h=q.w*_HeightMax;
+}
+void LoadRoot(Block block,uint rank,out float3 root,out float h,out uint id)
+{
+    float3 local; LoadRootLocal(block,rank,local,h,id); root=block.origin+local;
 }
 bool CameraBlock(float3 camera,uint slot,out uint blockID)
 {

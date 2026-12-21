@@ -842,7 +842,7 @@ class VertexHotPathCheck(unittest.TestCase):
         from pathlib import Path
         import re
         pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders'
-        for name,count in [('WorldGrass.shader',192),('WorldGrassAggregate.shader',8)]:
+        for name,count in [('WorldGrass.shader',768),('WorldGrassAggregate.shader',8)]:
             src=(pkg/name).read_text()
             sets=re.findall(r'^\s*#pragma shader_feature_local_vertex (.+)$',src,re.M)
             self.assertEqual(math.prod(len(x.split()) for x in sets),count)
@@ -1079,5 +1079,34 @@ class LightVolumeModeCheck(unittest.TestCase):
         self.assertIn('if(s.useLightVolumes)GrassLightVolumes.SpecializeMode(mat);',baker)
         for name in ('WorldGrass.shader','WorldGrassAggregate.shader'):
             self.assertNotIn('_LVMODE_', (p/'Shaders'/name).read_text())
+
+class MixedPrecisionContract(unittest.TestCase):
+    def test_optional_precision_keywords(self):
+        from pathlib import Path
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders'
+        blade=(pkg/'WorldGrass.shader').read_text(); precision=(pkg/'GrassPrecision.cginc').read_text()
+        self.assertIn('[Toggle(WG_MIXED_PRECISION)] _MixedPrecision',blade)
+        self.assertIn('[Toggle(WG_RELATIVE_GEOMETRY)] _RelativeGeometry',blade)
+        self.assertIn('defined(SHADER_API_D3D11)',precision)
+        self.assertIn('!defined(WG_BAKED)',precision)
+        self.assertIn('#define WG_SHAPE2 min16float2',precision)
+        self.assertIn('#define WG_CURVE min16float',precision)
+    def test_fp32_lookup_and_phase_contract(self):
+        from pathlib import Path
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders'
+        common=(pkg/'GrassCommon.cginc').read_text(); data=(pkg/'GrassData.cginc').read_text(); light=(pkg/'GrassLighting.cginc').read_text()
+        self.assertIn('float phase=dot(root.xz,dir)*_WindFrequency-_Time.y*_WindSpeed;',common)
+        self.assertIn('Texture2D<float4> _Roots',data)
+        self.assertIn('out float3 local,out float h,out uint id',data)
+        self.assertIn('float3 L0, L1r, L1g, L1b;',light)
+    def test_relative_projection_keeps_eye_residual_and_absolute_shadow(self):
+        from pathlib import Path
+        blade=(Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders/WorldGrass.shader').read_text()
+        self.assertIn('float3 camera=ReferenceCamera();',blade)
+        self.assertIn('float3 eye=_WorldSpaceCameraPos;',blade)
+        self.assertIn('float3 relative=(blockOrigin-eye)+rootLocal+bladeOffset;',blade)
+        self.assertIn('mul(UNITY_MATRIX_VP,float4(eye,1))+mul(UNITY_MATRIX_VP,float4(relative,0))',blade)
+        self.assertIn('v.vertex=mul(unity_WorldToObject,float4(world,1));',blade)
+        self.assertIn('TRANSFER_SHADOW(o);',blade)
 
 if __name__=='__main__':unittest.main(verbosity=2)

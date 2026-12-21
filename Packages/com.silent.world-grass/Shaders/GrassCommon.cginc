@@ -1,6 +1,7 @@
 #ifndef WG_COMMON
 #define WG_COMMON
 #include "UnityCG.cginc"
+#include "GrassPrecision.cginc"
 float3 _VRChatMirrorCameraPos, _VRChatPhotoCameraPos;
 float _VRChatMirrorMode, _VRChatCameraMode;
 float4 _Distances, _WidthRange, _WindDirection;
@@ -148,7 +149,7 @@ float3 SampleGrassInteraction(float3 root)
     return float3(field.xy,saturate(field.z))*fade*saturate(_InteractionInfluence);
 }
 #endif
-struct BladeShape { float2 side, lean, wind; float width; float random; float compression; };
+struct BladeShape { WG_SHAPE2 side, lean, wind; float width; float random; WG_SHAPE compression; };
 #if defined(WG_INTERACTION)
 void ApplyGrassInteraction(inout BladeShape s,float3 root)
 {
@@ -158,8 +159,8 @@ void ApplyGrassInteraction(inout BladeShape s,float3 root)
     // Direction may cancel when stamps overlap; compression is independent.
     float2 direction=field.xy/max(amount,1e-5);
     direction*=rsqrt(max(1,dot(direction,direction)));
-    s.wind=lerp(s.wind,.9*direction-s.lean,amount);
-    s.compression=amount;
+    s.wind=(WG_SHAPE2)lerp((float2)s.wind,.9*direction-(float2)s.lean,amount);
+    s.compression=(WG_SHAPE)amount;
 }
 #endif
 BladeShape Shape(float3 root, float angle01, float r2, float4 profile,float exposure)
@@ -167,8 +168,13 @@ BladeShape Shape(float3 root, float angle01, float r2, float4 profile,float expo
     BladeShape s;
     float r = angle01;
     float sn,cs; sincos(r * 6.28318530718,sn,cs);
+    #if defined(WG_USE_HALF_SHAPE)
+    s.side=(WG_SHAPE2)float2(-sn,cs);
+    s.lean=(WG_SHAPE2)float2(cs,sn)*(WG_SHAPE)(clamp(profile.z,0,.45)*lerp(.4,1,r2));
+    #else
     s.side=float2(-sn,cs);
     s.lean=float2(cs,sn)*clamp(profile.z,0,.45)*lerp(.4,1,r2);
+    #endif
     float2 dir=_WindDirection.xy*rsqrt(max(dot(_WindDirection.xy,_WindDirection.xy),1e-6));
     float phase=dot(root.xz,dir)*_WindFrequency-_Time.y*_WindSpeed;
     float gust=.55+.45*sin(phase+.7*sin(phase*.43+root.z*.11));
@@ -176,10 +182,17 @@ BladeShape Shape(float3 root, float angle01, float r2, float4 profile,float expo
     float turbulence=sin(dot(root.xz,dir*.37+perpendicular*1.7)*_WindFrequency-_Time.y*_WindSpeed*1.31);
     // Convex blend bounds macro displacement to the same .5h budget as v0.3.
     float mixWeight=saturate(_WindTurbulence);
+    #if defined(WG_USE_HALF_SHAPE)
+    WG_SHAPE2 a=(WG_SHAPE2)(dir*gust), b=(WG_SHAPE2)(perpendicular*turbulence);
+    WG_SHAPE2 field=a+(b-a)*(WG_SHAPE)mixWeight;
+    s.wind=field*(WG_SHAPE)clamp(_WindStrength*profile.w,0,.5)+s.side*(WG_SHAPE)(clamp(_Flutter*profile.w,0,.05)*sin(_Time.y*_WindSpeed*3.1+r2*6.2831853));
+    s.wind*=(WG_SHAPE)saturate(exposure);
+    #else
     float2 field=lerp(dir*gust,perpendicular*turbulence,mixWeight);
     s.wind=field*clamp(_WindStrength*profile.w,0,.5)+s.side*clamp(_Flutter*profile.w,0,.05)*sin(_Time.y*_WindSpeed*3.1+r2*6.2831853);
     s.wind*=saturate(exposure);
-    s.width=lerp(profile.x,profile.y,r2); s.random=r2; s.compression=0;
+    #endif
+    s.width=lerp(profile.x,profile.y,r2); s.random=r2; s.compression=(WG_SHAPE)0.0;
     return s;
 }
 BladeShape Shape(float3 root,float angle01,float r2,float4 profile)
@@ -205,25 +218,52 @@ float BladeLengthScale(float2 bend)
 }
 float3 DeformPosition(float3 rest,float h,BladeShape s,float t,float side,float widthScale)
 {
-    float2 bend=s.lean+s.wind;
+    float2 bend=(float2)s.lean+(float2)s.wind;
     float lengthScale=BladeLengthScale(bend);
     float2 xz=h*(lengthScale*bend-s.lean)*t*t+s.side*(side*s.width*.5*(1-t*t)*(widthScale-1));
     return rest+float3(xz.x,h*t*(lengthScale*(1-.55*s.compression)-1),xz.y);
 }
 // Procedural carriers need no rest vertex. Evaluate the final curve directly,
 // rather than adding the rest shape and then subtracting it again.
-float3 EvaluateDeformedBlade(float3 root,float h,BladeShape s,float t,float side,float widthScale)
+float3 EvaluateDeformedOffset(float h,BladeShape s,float t,float side,float widthScale)
 {
-    float2 bend=s.lean+s.wind;
+    #if defined(WG_USE_HALF_CURVE)
+    // Bounded unit-height coefficients; metric height, width and fade stay FP32.
+    WG_CURVE2 bend=(WG_CURVE2)s.lean+(WG_CURVE2)s.wind;
+    WG_CURVE b2=bend.x*bend.x+bend.y*bend.y;
+    WG_CURVE arc=(WG_CURVE)(0.5)*((WG_CURVE)sqrt((float)((WG_CURVE)(1.0)+(WG_CURVE)(0.178632795)*b2))+(WG_CURVE)sqrt((float)((WG_CURVE)(1.0)+(WG_CURVE)(2.488033872)*b2)));
+    WG_CURVE lengthScale=(WG_CURVE)(1.0)+((WG_CURVE)(1.0)/arc-(WG_CURVE)(1.0))*(WG_CURVE)saturate(_LengthPreservation);
+    WG_CURVE2 curve=lengthScale*bend;
+    WG_CURVE rise=lengthScale*((WG_CURVE)(1.0)-(WG_CURVE)(0.55)*(WG_CURVE)s.compression);
+    float t2=t*t;
+    float2 xz=h*(float2)curve*t2+(float2)s.side*(side*s.width*.5*(1-t2)*widthScale);
+    return float3(xz.x,h*t*(float)rise,xz.y);
+    #else
+    float2 bend=(float2)s.lean+(float2)s.wind;
     float lengthScale=BladeLengthScale(bend);
     float t2=t*t;
     float2 xz=h*lengthScale*bend*t2+s.side*(side*s.width*.5*(1-t2)*widthScale);
-    return root+float3(xz.x,h*t*lengthScale*(1-.55*s.compression),xz.y);
+    return float3(xz.x,h*t*lengthScale*(1-.55*s.compression),xz.y);
+    #endif
+}
+float3 EvaluateDeformedBlade(float3 root,float h,BladeShape s,float t,float side,float widthScale)
+{
+    return root+EvaluateDeformedOffset(h,s,t,side,widthScale);
 }
 float3 BladeNormal(BladeShape s,float t)
 {
-    float2 bend=s.lean+s.wind;
+    #if defined(WG_USE_HALF_NORMAL)
+    WG_NORMAL2 bend=(WG_NORMAL2)s.lean+(WG_NORMAL2)s.wind;
+    WG_NORMAL2 axis=(WG_NORMAL2)s.side;
+    WG_NORMAL up=(WG_NORMAL)(1.0)-(WG_NORMAL)(0.55)*(WG_NORMAL)s.compression;
+    WG_NORMAL slope=(WG_NORMAL)(2.0)*(WG_NORMAL)t*(bend.x*axis.y-bend.y*axis.x);
+    WG_NORMAL3 n=WG_NORMAL3(-axis.y*up,slope,axis.x*up);
+    n*=(WG_NORMAL)rsqrt((float)(n.x*n.x+n.y*n.y+n.z*n.z));
+    return (float3)n;
+    #else
+    float2 bend=(float2)s.lean+(float2)s.wind;
     float3 n=normalize(cross(float3(s.side.x,0,s.side.y),float3(2*bend.x*t,1-.55*s.compression,2*bend.y*t)));
     return n;
+    #endif
 }
 #endif
