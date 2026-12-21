@@ -1,0 +1,12 @@
+test_camera_lists (__main__.Check.test_camera_lists) ... ok
+test_deformation_bounds (__main__.Check.test_deformation_bounds) ... ok
+test_lod_ownership_and_fades (__main__.Check.test_lod_ownership_and_fades) ... ok
+test_lookup_pack (__main__.Check.test_lookup_pack) ... ok
+test_native_grid (__main__.Check.test_native_grid) ... ok
+test_packed_roots (__main__.Check.test_packed_roots) ... ok
+test_topology (__main__.Check.test_topology) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.334s
+
+OK

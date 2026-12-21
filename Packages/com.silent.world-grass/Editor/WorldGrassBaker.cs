@@ -9,230 +9,295 @@ using Object = UnityEngine.Object;
 
 namespace WorldGrass.Editor
 {
-    [Serializable]
-    public sealed class GrassSettings
+    [Flags] public enum GrassBackend { Camera=1, Native=2, Regional=4, Baked=8, All=15 }
+    [Serializable] public sealed class GrassSettings
     {
-        public float density = 64, tileSize = 4, heightMin = .15f, heightMax = .40f;
-        public float widthMin = .022f, widthMax = .045f, maxSlope = 45;
-        public float verticalSlice = 4, rootOffset = -.005f;
-        public int capacity = 1024, seed = 1978, maxBlades = 3000000;
-        public string materialFilter = "";
-        public Color rootColor = new Color(.18f, .27f, .07f), tipColor = new Color(.53f, .64f, .22f);
-        public float nearLOD = .22f, midLOD = .09f, farLOD = .04f;
-        public bool castShadows = false;
+        public GrassBackend backends=GrassBackend.Camera;
+        public float density=128, tileSize=2, verticalSlice=2, cameraCellSize=8;
+        public float heightMin=.09f, heightMax=.30f, widthMin=.008f, widthMax=.018f;
+        public float maxSlope=50, rootOffset=-.005f;
+        public float nearDistance=12, midDistance=24, farDistance=48;
+        public int capacity=256, seed=1978, maxBlades=3000000, maxLookupEntries=4000000;
+        public int regionTiles=32;
+        public string materialFilter="";
+        public Color rootColor=new Color(.18f,.27f,.07f), tipColor=new Color(.53f,.64f,.22f);
     }
-
-    // Pure editor pipeline. Generated scene objects contain only built-in Unity components.
     public static class WorldGrassBaker
     {
-        const int RegionSize = 16;
-        const float MaxWind = 1.0f; // shader's maximum lateral displacement in blade heights
-        const string BaseFolder = "Assets/GeneratedGrass";
-        struct Blade { public Vector3 p; public float h; }
-        sealed class Tile { public Vector3Int key; public List<Blade> blades; }
-
-        public static GameObject Bake(IEnumerable<MeshFilter> sources, GrassSettings s)
+        const string Folder="Assets/GeneratedGrass";
+        const int AtlasWidth=1024, MaxCarrierVertices=65535;
+        const float NaturalBend=.22f;
+        struct Root { public Vector3 p; public float h; }
+        sealed class Block { public Vector3Int key; public int page, id, first; public Root[] roots; }
+        sealed class Baker
         {
-            Validate(s);
-            var shader = Shader.Find("World Grass/Opaque Instanced");
-            if (!shader) throw new InvalidOperationException("World Grass shader was not found.");
-            if (!SystemInfo.SupportsTextureFormat(TextureFormat.RGBAHalf))
-                throw new InvalidOperationException("The editor GPU does not support RGBAHalf placement textures.");
-            var filters = sources.Where(f => f && f.sharedMesh && f.GetComponent<MeshRenderer>() && !f.GetComponent<MeshRenderer>().sharedMaterials.Any(m => m && m.shader == shader))
-                .Distinct().OrderBy(f => HierarchyKey(f.transform), StringComparer.Ordinal).ToArray();
-            if (filters.Length == 0) throw new InvalidOperationException("Select ground MeshRenderer objects or their parents.");
-            if (filters.Any(f => f.gameObject.scene != UnityEngine.SceneManagement.SceneManager.GetActiveScene()))
-                throw new InvalidOperationException("All sources must belong to the active scene.");
-            var rng = new System.Random(s.seed);
-            int total = 0;
-            var tiles = new Dictionary<Vector3Int, List<Blade>>();
-            foreach (var f in filters) Scatter(f, s, rng, tiles, ref total);
-            if (total == 0) throw new InvalidOperationException("No blades generated. Check selected surfaces, material filter and slope.");
-            // Shuffle so all LODs use an unbiased, nested subset even when triangles were traversed in strips.
-            foreach (var list in tiles.OrderBy(p => p.Key.x).ThenBy(p => p.Key.y).ThenBy(p => p.Key.z).Select(p => p.Value))
-                for (int i = list.Count - 1; i > 0; --i) { int j = rng.Next(i + 1); var b = list[i]; list[i] = list[j]; list[j] = b; }
-
-            if (!AssetDatabase.IsValidFolder(BaseFolder)) AssetDatabase.CreateFolder("Assets", "GeneratedGrass");
-            string folder = AssetDatabase.GenerateUniqueAssetPath(BaseFolder + "/GrassBake");
-            AssetDatabase.CreateFolder(BaseFolder, folder.Substring(BaseFolder.Length + 1));
-            GameObject root = null;
-            int patches = 0, atlases = 0; long allocatedSlots = 0;
-            try
+            public GrassSettings s; public Shader shader; public string folder; public GameObject root;
+            public List<Block> blocks=new List<Block>(); public Texture2D roots, headers;
+            public readonly Dictionary<string,Mesh> meshes=new Dictionary<string,Mesh>();
+            public int assetID, total; public long lookupTexels, carrierVertices, carrierIndices, rendererCount;
+            public Vector3 Size => new Vector3(s.tileSize,s.verticalSlice,s.tileSize);
+            public Vector3 Origin(Vector3Int k) => Vector3.Scale((Vector3)k,Size);
+            public Bounds BoundsFor(IEnumerable<Block> bs)
             {
-                root = new GameObject("World Grass (baked)");
-                var templates = new Dictionary<int, Mesh[]>();
-                var regions = tiles.Select(p => new Tile { key = p.Key, blades = p.Value })
-                    .GroupBy(t => new Vector3Int(FloorDiv(t.key.x,RegionSize),t.key.y,FloorDiv(t.key.z,RegionSize)))
-                    .OrderBy(g=>g.Key.x).ThenBy(g=>g.Key.y).ThenBy(g=>g.Key.z);
-                foreach (var region in regions)
+                var b=new Bounds(); bool first=true;
+                foreach(var x in bs) { var o=Origin(x.key); if(first){b=new Bounds(o,Vector3.zero);first=false;} b.Encapsulate(o); b.Encapsulate(o+Size); }
+                float lateral=s.heightMax+2*s.widthMax+.025f;
+                b.Expand(new Vector3(2*lateral,2*s.heightMax+.05f,2*lateral)); return b;
+            }
+            public T Save<T>(T a,string name) where T:Object
+            { a.name=name; AssetDatabase.CreateAsset(a,$"{folder}/{assetID++:D5}_{name}.asset");return a; }
+            public Material Mat(string name,string keyword=null)
+            {
+                var m=new Material(shader); m.name=name;
+                if(keyword!=null)m.EnableKeyword(keyword);
+                m.enableInstancing=keyword=="WG_NATIVE";
+                if(keyword!="WG_BAKED") { m.SetTexture("_Roots",roots);m.SetFloat("_RootsWidth",roots.width);m.SetTexture("_Blocks",headers);m.SetFloat("_BlocksWidth",headers.width); }
+                m.SetVector("_TileSize",Size);m.SetFloat("_BlockCapacity",s.capacity);
+                m.SetVector("_Distances",new Vector4(s.nearDistance,s.midDistance,s.farDistance,0));
+                m.SetFloat("_HeightMax",s.heightMax);m.SetVector("_WidthRange",new Vector4(s.widthMin,s.widthMax,0,0));
+                m.SetColor("_RootColor",s.rootColor);m.SetColor("_TipColor",s.tipColor);m.SetFloat("_Bend",NaturalBend);
+                AssetDatabase.CreateAsset(m,$"{folder}/{assetID++:D5}_{name}.mat");return m;
+            }
+            public GameObject Group(string name,Transform parent)
+            { var go=new GameObject(name);go.transform.SetParent(parent,false);return go; }
+            public void Renderer(Transform parent,string name,Mesh mesh,Material mat,Vector3 pivot)
+            {
+                var go=Group(name,parent);go.transform.position=pivot;
+                go.AddComponent<MeshFilter>().sharedMesh=mesh;var r=go.AddComponent<MeshRenderer>();r.sharedMaterial=mat;
+                r.shadowCastingMode=ShadowCastingMode.Off;r.receiveShadows=true;r.lightProbeUsage=LightProbeUsage.Off;
+                r.reflectionProbeUsage=ReflectionProbeUsage.Off;r.motionVectorGenerationMode=MotionVectorGenerationMode.ForceNoMotion;
+                r.allowOcclusionWhenDynamic=false;GameObjectUtility.SetStaticEditorFlags(go,0);rendererCount++;
+            }
+            public void Pack()
+            {
+                var raw=new Color32[checked(total*2)];var metadata=new Color[blocks.Count*2];
+                foreach(var b in blocks)
                 {
-                    var ordered = region.OrderBy(t=>t.key.x).ThenBy(t=>t.key.z).ToArray();
-                    int pages = ordered.Max(t => (t.blades.Count + s.capacity - 1) / s.capacity);
-                    for (int page=0;page<pages;page++)
+                    Vector3 origin=Origin(b.key);metadata[b.id*2]=new Color(origin.x,origin.y,origin.z,b.first);
+                    metadata[b.id*2+1]=new Color(b.roots.Length,0,0,0);
+                    for(int i=0;i<b.roots.Length;i++)
                     {
-                        var active = ordered.Where(t => t.blades.Count > page*s.capacity);
-                        foreach (var bucket in active.GroupBy(t => Bucket(Mathf.Min(s.capacity,t.blades.Count-page*s.capacity),s.capacity)).OrderBy(g=>g.Key))
+                        Root r=b.roots[i];Vector3 p=r.p-origin;
+                        int x=Quant(p.x/Size.x),y=Quant(p.y/Size.y),z=Quant(p.z/Size.z),h=Quant(r.h/s.heightMax);
+                        int j=(b.first+i)*2;
+                        raw[j]=new Color32((byte)x,(byte)(x>>8),(byte)y,(byte)(y>>8));
+                        raw[j+1]=new Color32((byte)z,(byte)(z>>8),(byte)h,(byte)(h>>8));
+                        // Use decoded values for the baked control too.
+                        r.p=origin+Vector3.Scale(new Vector3(x,y,z)/65535f,Size);r.h=h/65535f*s.heightMax;b.roots[i]=r;
+                    }
+                }
+                int w=AtlasWidth,hgt=Height(raw.Length,w);Array.Resize(ref raw,w*hgt);
+                roots=new Texture2D(w,hgt,TextureFormat.RGBA32,false,true);Setup(roots);roots.SetPixels32(raw);roots.Apply(false,false);Save(roots,"roots");
+                headers=FloatTexture(metadata,"blocks");
+            }
+            public Texture2D FloatTexture(Color[] data,string name)
+            {
+                int w=Mathf.Min(AtlasWidth,Mathf.NextPowerOfTwo(Mathf.Max(1,data.Length))),h=Height(data.Length,w);
+                Array.Resize(ref data,w*h);var t=new Texture2D(w,h,TextureFormat.RGBAFloat,false,true);Setup(t);t.SetPixels(data);t.Apply(false,false);return Save(t,name);
+            }
+            static void Setup(Texture2D t){t.filterMode=FilterMode.Point;t.wrapMode=TextureWrapMode.Clamp;t.anisoLevel=0;}
+            static int Height(int count,int width)
+            { int h=Mathf.Max(1,(count+width-1)/width);if(width>SystemInfo.maxTextureSize||h>SystemInfo.maxTextureSize)throw new InvalidOperationException("Data atlas exceeds maximum texture dimensions.");return h; }
+            public Mesh Carrier(int lod,int slots,Bounds bounds,string key)
+            {
+                if(meshes.TryGetValue(key,out var existing))return existing;
+                var m=BuildMesh(lod,slots,bounds,null);meshes.Add(key,Save(m,"carrier_"+key));return m;
+            }
+            Mesh BuildMesh(int lod,int slots,Bounds bounds,List<(Root r,int rank,int id)> baked)
+            {
+                int sections=3-lod,vpb=sections*2+1;
+                var verts=new Vector3[slots*vpb];var uv=new List<Vector4>(verts.Length);
+                var uv1=baked==null?null:new List<Vector4>(verts.Length);var uv2=baked==null?null:new List<Vector2>(verts.Length);
+                var ix=new int[slots*(sections*2-1)*3];int cursor=0;
+                for(int i=0;i<slots;i++)
+                {
+                    var br=baked==null?default:baked[i];Vector2 sideDir=default,lean=default;float width=0;
+                    if(baked!=null){float rnd=Random01((uint)br.id),r2=Random01((uint)br.id^0x9e3779b9u);float angle=rnd*2*Mathf.PI;var dir=new Vector2(Mathf.Cos(angle),Mathf.Sin(angle));sideDir=new Vector2(-dir.y,dir.x);width=Mathf.Lerp(s.widthMin,s.widthMax,r2);lean=dir*NaturalBend*Mathf.Lerp(.4f,1,r2);}
+                    for(int j=0;j<vpb;j++)
+                    {
+                        float t=j==vpb-1?1:(j/2)/(float)sections, side=j==vpb-1?0:(j%2==0?-1:1);
+                        int vi=i*vpb+j;uv.Add(new Vector4(baked==null?i:br.rank,t,side,lod));
+                        if(baked!=null)
                         {
-                            int capacity = bucket.Key;
-                            var rows = bucket.ToArray();
-                            if (!templates.TryGetValue(capacity,out var meshes))
-                            {
-                                meshes = new[] { Template(capacity,3,1,s), Template(capacity/2,2,2,s), Template(capacity/4,1,4,s) };
-                                for(int i=0;i<3;i++) AssetDatabase.CreateAsset(meshes[i],folder+"/Template_"+capacity+"_LOD"+i+".asset");
-                                templates.Add(capacity,meshes);
-                            }
-                            var placement = new Texture2D(capacity, rows.Length, TextureFormat.RGBAHalf, false, true);
-                            placement.name = "Blade placements"; placement.filterMode = FilterMode.Point; placement.wrapMode = TextureWrapMode.Clamp;
-                            var lookup = new Texture2D(RegionSize,RegionSize,TextureFormat.RGBA32,false,true);
-                            lookup.name = "Cell row lookup"; lookup.filterMode = FilterMode.Point; lookup.wrapMode = TextureWrapMode.Clamp;
-                            var records = new ushort[capacity * rows.Length * 4];
-                            var indices = new Color32[RegionSize*RegionSize];
-                            Vector2 origin = new Vector2(region.Key.x*RegionSize*s.tileSize,region.Key.z*RegionSize*s.tileSize);
-                            for (int row=0;row<rows.Length;row++)
-                            {
-                                var tile = rows[row];
-                                int x=tile.key.x-region.Key.x*RegionSize, z=tile.key.z-region.Key.z*RegionSize;
-                                indices[z*RegionSize+x] = new Color32((byte)row,0,0,255);
-                                Vector3 pivot = Pivot(tile.key,s);
-                                int count = Mathf.Min(s.capacity,tile.blades.Count-page*s.capacity);
-                                for (int j=0;j<count;j++)
-                                {
-                                    var b=tile.blades[page*s.capacity+j]; Vector3 p=b.p-pivot;
-                                    int offset=(row*capacity+j)*4;
-                                    records[offset]=Mathf.FloatToHalf(p.x); records[offset+1]=Mathf.FloatToHalf(p.y);
-                                    records[offset+2]=Mathf.FloatToHalf(p.z); records[offset+3]=Mathf.FloatToHalf(b.h);
-                                }
-                            }
-                            placement.SetPixelData(records,0); placement.Apply(false,false);
-                            lookup.SetPixels32(indices); lookup.Apply(false,false);
-                            string prefix=folder+"/Region_"+atlases.ToString("D4");
-                            AssetDatabase.CreateAsset(placement,prefix+"_placements.asset");
-                            AssetDatabase.CreateAsset(lookup,prefix+"_lookup.asset");
-                            var mat=new Material(shader) { name="Grass region "+atlases, enableInstancing=true };
-                            mat.SetTexture("_Placement",placement); mat.SetTexture("_CellLookup",lookup);
-                            mat.SetVector("_Grid",new Vector4(origin.x,origin.y,1/s.tileSize,1f/RegionSize));
-                            mat.SetColor("_RootColor",s.rootColor); mat.SetColor("_TipColor",s.tipColor);
-                            mat.SetVector("_WidthRange",new Vector4(s.widthMin,s.widthMax,0,0));
-                            mat.SetFloat("_MaxWidth",s.widthMax);
-                            AssetDatabase.CreateAsset(mat,prefix+".mat");
-                            var group=new GameObject("Region "+region.Key+" page "+page+" cap "+capacity); group.transform.SetParent(root.transform,false);
-                            foreach (var tile in rows)
-                            {
-                                var go=new GameObject("Patch "+tile.key); go.transform.SetParent(group.transform,false); go.transform.position=Pivot(tile.key,s);
-                                var lodGroup=go.AddComponent<LODGroup>(); var lods=new LOD[3];
-                                for(int i=0;i<3;i++)
-                                {
-                                    var child=new GameObject("LOD "+i); child.transform.SetParent(go.transform,false);
-                                    child.AddComponent<MeshFilter>().sharedMesh=meshes[i];
-                                    var renderer=child.AddComponent<MeshRenderer>(); renderer.sharedMaterial=mat;
-                                    renderer.shadowCastingMode=s.castShadows && i==0 ? ShadowCastingMode.On : ShadowCastingMode.Off;
-                                    renderer.receiveShadows=true; renderer.lightProbeUsage=LightProbeUsage.Off; renderer.reflectionProbeUsage=ReflectionProbeUsage.Off;
-                                    renderer.motionVectorGenerationMode=MotionVectorGenerationMode.ForceNoMotion;
-                                    GameObjectUtility.SetStaticEditorFlags(child,0);
-                                    lods[i]=new LOD(i==0?s.nearLOD:i==1?s.midLOD:s.farLOD,new Renderer[]{renderer});
-                                }
-                                lodGroup.fadeMode=LODFadeMode.None; lodGroup.SetLODs(lods);
-                                float avgY=0; int n=Mathf.Min(s.capacity,tile.blades.Count-page*s.capacity);
-                                for(int j=0;j<n;j++) avgY+=tile.blades[page*s.capacity+j].p.y;
-                                lodGroup.localReferencePoint=new Vector3(0,avgY/n-go.transform.position.y+s.heightMax*.5f,0); lodGroup.size=s.tileSize;
-                                patches++;
-                            }
-                            atlases++; allocatedSlots+=(long)capacity*rows.Length;
+                            Vector2 off=br.r.h*lean*t*t+sideDir*(side*width*.5f*(1-t*t));
+                            verts[vi]=br.r.p+new Vector3(off.x,br.r.h*t,off.y);
+                            uv1.Add(new Vector4(br.r.p.x,br.r.p.y,br.r.p.z,br.r.h));uv2.Add(new Vector2(br.id,0));
+                        }
+                    }
+                    int start=i*vpb;
+                    for(int j=0;j<sections-1;j++){int a=start+j*2;ix[cursor++]=a;ix[cursor++]=a+2;ix[cursor++]=a+1;ix[cursor++]=a+1;ix[cursor++]=a+2;ix[cursor++]=a+3;}
+                    ix[cursor++]=start+vpb-3;ix[cursor++]=start+vpb-1;ix[cursor++]=start+vpb-2;
+                }
+                var mesh=new Mesh {indexFormat=IndexFormat.UInt16};mesh.vertices=verts;mesh.SetUVs(0,uv);
+                if(baked!=null){mesh.SetUVs(1,uv1);mesh.SetUVs(2,uv2);}
+                mesh.SetIndices(ix,MeshTopology.Triangles,0,false);mesh.bounds=bounds;
+                carrierVertices+=verts.Length;carrierIndices+=ix.Length;return mesh;
+            }
+            public void Camera(Transform parent,List<Block> group,string label)
+            {
+                Bounds bounds=BoundsFor(group);Vector3 pivot=bounds.center;Bounds local=bounds;local.center=Vector3.zero;
+                float cs=s.cameraCellSize;
+                int minX=Mathf.FloorToInt((bounds.min.x-s.farDistance)/cs),minZ=Mathf.FloorToInt((bounds.min.z-s.farDistance)/cs);
+                int maxX=Mathf.FloorToInt((bounds.max.x+s.farDistance)/cs),maxZ=Mathf.FloorToInt((bounds.max.z+s.farDistance)/cs);
+                int w=maxX-minX+1,h=maxZ-minZ+1;long cellCount=(long)w*h;
+                if(cellCount>s.maxLookupEntries)throw new InvalidOperationException("Camera grid too large; increase camera cell size or use regional/native backend.");
+                float[] distances={0,s.nearDistance,s.midDistance,s.farDistance};
+                for(int lod=0;lod<3;lod++)
+                {
+                    var lists=new List<int>[(int)cellCount];long entries=0;int max=0;
+                    float inner=distances[lod],outer=distances[lod+1];
+                    foreach(var b in group)
+                    {
+                        Vector3 o=Origin(b.key);float ax=o.x,az=o.z,bx=ax+Size.x,bz=az+Size.z;
+                        int x0=Mathf.Max(minX,Mathf.FloorToInt((ax-outer)/cs)),x1=Mathf.Min(maxX,Mathf.FloorToInt((bx+outer)/cs));
+                        int z0=Mathf.Max(minZ,Mathf.FloorToInt((az-outer)/cs)),z1=Mathf.Min(maxZ,Mathf.FloorToInt((bz+outer)/cs));
+                        for(int z=z0;z<=z1;z++)for(int x=x0;x<=x1;x++)
+                        {
+                            float cx=x*cs,cz=z*cs;
+                            float dx=Mathf.Max(0,Mathf.Max(ax-(cx+cs),cx-bx)),dz=Mathf.Max(0,Mathf.Max(az-(cz+cs),cz-bz));
+                            float fx=Mathf.Max(Mathf.Abs(ax-(cx+cs)),Mathf.Abs(bx-cx)),fz=Mathf.Max(Mathf.Abs(az-(cz+cs)),Mathf.Abs(bz-cz));
+                            if(dx*dx+dz*dz>outer*outer || fx*fx+fz*fz<inner*inner)continue;
+                            int i=(z-minZ)*w+x-minX;if(lists[i]==null)lists[i]=new List<int>();lists[i].Add(b.id);
+                            max=Mathf.Max(max,lists[i].Count);entries++;
+                            if(entries+cellCount>s.maxLookupEntries || entries+cellCount>=16777216)throw new InvalidOperationException("Camera list budget exceeded. Use smaller regions, larger tiles or shorter distances.");
+                        }
+                    }
+                    if(max==0)continue;
+                    var data=new Color[(int)(cellCount+(entries+3)/4)];int offset=0;
+                    for(int i=0;i<lists.Length;i++)
+                    {
+                        var list=lists[i];int n=list?.Count??0;data[i]=new Color(offset,n,0,0);
+                        if(list!=null)foreach(int id in list) { int address=(int)cellCount+offset/4; Color c=data[address];c[offset%4]=id;data[address]=c;offset++; }
+                    }
+                    var lookup=FloatTexture(data,label+"_lookup"+lod);lookupTexels+=lookup.width*(long)lookup.height;
+                    int slots=s.capacity>>(2*lod),maxBlocks=MaxCarrierVertices/((7-2*lod)*slots);
+                    for(int start=0;start<max;start+=maxBlocks)
+                    {
+                        int count=Mathf.Min(maxBlocks,max-start);var m=Mat(label+"_lod"+lod+"_"+start);
+                        m.SetTexture("_Lookup",lookup);m.SetFloat("_LookupWidth",lookup.width);
+                        m.SetVector("_Grid",new Vector4(minX*cs,minZ*cs,cs,w));m.SetVector("_GridInfo",new Vector4(h,cellCount,start,0));
+                        string key=label+"_"+lod+"_"+count;
+                        Renderer(parent,$"LOD {lod} slots {start}–{start+count-1}",Carrier(lod,count*slots,local,key),m,pivot);
+                    }
+                }
+            }
+            public void Native(Transform parent)
+            {
+                Vector3 ext=Size*.5f;float pad=s.heightMax+2*s.widthMax+.025f;
+                Bounds bounds=new Bounds(Vector3.zero,Size+new Vector3(2*pad,2*s.heightMax+.05f,2*pad));
+                var carriers=Enumerable.Range(0,3).Select(l=>Carrier(l,s.capacity>>(2*l),bounds,"native_"+l)).ToArray();
+                foreach(var group in blocks.GroupBy(b=>(region:new Vector3Int(FloorDiv(b.key.x,8),FloorDiv(b.key.y,8),FloorDiv(b.key.z,8)),b.page)))
+                {
+                    var start=group.Key.region*8;var map=new Color[512];
+                    foreach(var b in group){var k=b.key-start;map[k.x+8*(k.z+8*k.y)]=new Color(b.id+1,0,0,0);}
+                    var texture=FloatTexture(map,"nativeMap");var m=Mat("native","WG_NATIVE");
+                    m.SetTexture("_NativeMap",texture);m.SetFloat("_NativeMapWidth",texture.width);m.SetVector("_NativeOrigin",(Vector3)start);
+                    foreach(var b in group)for(int lod=0;lod<3;lod++)Renderer(parent,$"{b.key} p{b.page} L{lod}",carriers[lod],m,Origin(b.key)+ext);
+                }
+            }
+            public void Baked(Transform parent)
+            {
+                var m=Mat("baked","WG_BAKED");
+                foreach(var group in blocks.GroupBy(b=>new Vector2Int(FloorDiv(b.key.x,s.regionTiles),FloorDiv(b.key.z,s.regionTiles))))
+                {
+                    Bounds bounds=BoundsFor(group);Vector3 pivot=bounds.center;
+                    for(int lod=0;lod<3;lod++)
+                    {
+                        var list=new List<(Root r,int rank,int id)>();int limit=MaxCarrierVertices/(7-2*lod),stride=1<<(2*lod);
+                        foreach(var b in group)for(int i=0;i<b.roots.Length;i+=stride)
+                        {
+                            Root r=b.roots[i];r.p-=pivot;list.Add((r,i,b.first+i));
+                            if(list.Count==limit){Emit();list.Clear();}
+                        }
+                        if(list.Count>0)Emit();
+                        void Emit(){var chunkBounds=new Bounds(list[0].r.p,Vector3.zero);foreach(var item in list)chunkBounds.Encapsulate(item.r.p);float pad=s.heightMax+2*s.widthMax+.025f;chunkBounds.Expand(new Vector3(2*pad,2*s.heightMax+.05f,2*pad));var mesh=Save(BuildMesh(lod,list.Count,chunkBounds,list),"bakedMesh");Renderer(parent,$"{group.Key} L{lod}",mesh,m,pivot);}
+                    }
+                }
+            }
+        }
+        static int Quant(float x)=>Mathf.Clamp(Mathf.RoundToInt(x*65535),0,65535);
+        static int FloorDiv(int x,int d)=>(int)Math.Floor((double)x/d);
+        static uint Hash(uint x){unchecked{x^=x>>16;x*=0x7feb352dU;x^=x>>15;x*=0x846ca68bU;return x^(x>>16);}}
+        static float Random01(uint x)=>(Hash(x)&0xffffffU)*(1f/16777216f);
+        static string Key(Transform t)=>t.parent?Key(t.parent)+"/"+t.GetSiblingIndex().ToString("D8"):t.GetSiblingIndex().ToString("D8");
+        public static GameObject Bake(IEnumerable<MeshFilter> sources,GrassSettings s)
+        {
+            if(s==null || !(s.density>0 && s.tileSize>=.25f && s.tileSize<=32 && s.verticalSlice>=.25f && s.verticalSlice<=32 && s.cameraCellSize>=1 && s.cameraCellSize<=128 && s.heightMin>=.01f && s.heightMax>=s.heightMin && s.heightMax<=4 && s.widthMin>0 && s.widthMax>=s.widthMin && s.widthMax<=1 && s.nearDistance>0 && s.midDistance>s.nearDistance && s.farDistance>s.midDistance && s.farDistance<=512 && s.capacity>=16 && s.capacity<=1024 && (s.capacity&(s.capacity-1))==0 && s.regionTiles>=1 && s.maxBlades>0 && s.maxBlades<8000000 && s.maxLookupEntries>0 && s.maxSlope>=0 && s.maxSlope<=89 && Mathf.Abs(s.rootOffset)<=1 && s.backends!=0 && (s.backends&~GrassBackend.All)==0))throw new ArgumentException("Invalid grass settings.");
+            var shader=Shader.Find("World Grass/Opaque Comparative");if(!shader)throw new InvalidOperationException("Grass shader not found.");
+            if(!shader.isSupported)throw new InvalidOperationException("Grass shader is unsupported on the current editor graphics backend.");
+            if(!SystemInfo.SupportsTextureFormat(TextureFormat.RGBAFloat))throw new InvalidOperationException("RGBAFloat data textures unsupported.");
+            var b=new Baker{s=s,shader=shader};var rng=new System.Random(s.seed);var tiles=new Dictionary<Vector3Int,List<Root>>();
+            var filters=sources.Where(f=>f&&f.sharedMesh&&f.GetComponent<MeshRenderer>()&&!f.GetComponent<MeshRenderer>().sharedMaterials.Any(m=>m&&m.shader.name.StartsWith("World Grass/",StringComparison.Ordinal))).Distinct().OrderBy(f=>Key(f.transform),StringComparer.Ordinal).ToArray();
+            if(filters.Any(f=>f.gameObject.scene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene()))throw new InvalidOperationException("All sources must be in the active scene.");
+            var tokens=(s.materialFilter??"").Split(',').Select(x=>x.Trim()).Where(x=>x.Length>0).ToArray();
+            foreach(var f in filters)
+            {
+                var mesh=f.sharedMesh;var verts=mesh.vertices;var matrix=f.transform.localToWorldMatrix;var mats=f.GetComponent<MeshRenderer>().sharedMaterials;
+                for(int i=0;i<verts.Length;i++)verts[i]=matrix.MultiplyPoint3x4(verts[i]);
+                bool flipped=matrix.determinant<0;float slope=Mathf.Cos(s.maxSlope*Mathf.Deg2Rad);
+                for(int sm=0;sm<mesh.subMeshCount;sm++)
+                {
+                    if(mesh.GetTopology(sm)!=MeshTopology.Triangles)continue;
+                    if(tokens.Length>0&&(sm>=mats.Length||!mats[sm]||!tokens.Any(t=>mats[sm].name.IndexOf(t,StringComparison.OrdinalIgnoreCase)>=0)))continue;
+                    int[] ix=mesh.GetTriangles(sm);
+                    for(int i=0;i<ix.Length;i+=3)
+                    {
+                        Vector3 a=verts[ix[i]],e=verts[ix[i+1]]-a,g=verts[ix[i+2]]-a,cross=Vector3.Cross(e,g);float mag=cross.magnitude;
+                        if(!(mag>1e-8f)||(flipped?-cross.y:cross.y)<slope*mag)continue;
+                        double expected=(double)mag*.5*s.density;if(expected>s.maxBlades-b.total+1d)throw new InvalidOperationException("Blade budget exceeded.");
+                        int n=(int)expected;if(rng.NextDouble()<expected-n)n++;if(n>s.maxBlades-b.total)throw new InvalidOperationException("Blade budget exceeded.");
+                        for(int j=0;j<n;j++)
+                        {
+                            float u=(float)rng.NextDouble(),v=(float)rng.NextDouble();if(u+v>1){u=1-u;v=1-v;}
+                            Vector3 p=a+e*u+g*v;p.y+=s.rootOffset;
+                            var k=new Vector3Int(Mathf.FloorToInt(p.x/s.tileSize),Mathf.FloorToInt(p.y/s.verticalSlice),Mathf.FloorToInt(p.z/s.tileSize));
+                            if(!tiles.TryGetValue(k,out var list))tiles.Add(k,list=new List<Root>());
+                            list.Add(new Root{p=p,h=Mathf.Lerp(s.heightMin,s.heightMax,(float)rng.NextDouble())});b.total++;
                         }
                     }
                 }
-                Undo.RegisterCreatedObjectUndo(root,"Bake World Grass");
-                EditorSceneManager.MarkSceneDirty(root.scene); AssetDatabase.SaveAssets();
-                Selection.activeGameObject=root;
-                Debug.Log($"World Grass: {total:N0} blades, {patches:N0} patches, {atlases:N0} atlases, {allocatedSlots*8/1048576.0:F2} MiB placement data, assets: {folder}",root);
-                return root;
             }
-            catch { if(root) Object.DestroyImmediate(root); AssetDatabase.DeleteAsset(folder); throw; }
-        }
-
-        static string HierarchyKey(Transform t) => t.parent ? HierarchyKey(t.parent)+"/"+t.GetSiblingIndex().ToString("D8") : t.GetSiblingIndex().ToString("D8");
-        static int Bucket(int count,int limit) => Mathf.Min(limit,Mathf.Max(4,Mathf.NextPowerOfTwo(count)));
-        static int FloorDiv(int x,int d) => (int)Math.Floor((double)x/d);
-        static Vector3 Pivot(Vector3Int k,GrassSettings s) => new Vector3((k.x+.5f)*s.tileSize,(k.y+.5f)*s.verticalSlice,(k.z+.5f)*s.tileSize);
-        static float Rand(System.Random r) => (float)r.NextDouble();
-        static void Validate(GrassSettings s)
-        {
-            if(s==null || !(s.density>0 && s.tileSize>=.25f && s.tileSize<=32 && s.verticalSlice>=.25f && s.verticalSlice<=32 && s.heightMin>=.01f && s.heightMax>=s.heightMin && s.heightMax<=4 && s.widthMin>0 && s.widthMax>=s.widthMin && s.widthMax<=1 && s.maxSlope>=0 && s.maxSlope<=89 && Mathf.Abs(s.rootOffset)<=1 && s.maxBlades>0 && s.capacity>=64 && s.capacity<=1024 && (s.capacity & (s.capacity-1))==0 && s.nearLOD<1 && s.nearLOD>s.midLOD && s.midLOD>s.farLOD && s.farLOD>0))
-                throw new ArgumentException("Invalid grass settings (check positive ranges, power-of-two capacity 64–1024, and descending LOD thresholds below 1).");
-        }
-        static void Scatter(MeshFilter f,GrassSettings s,System.Random rng,Dictionary<Vector3Int,List<Blade>> tiles,ref int total)
-        {
-            var mesh=f.sharedMesh; var vertices=mesh.vertices; var matrix=f.transform.localToWorldMatrix;
-            for(int i=0;i<vertices.Length;i++) vertices[i]=matrix.MultiplyPoint3x4(vertices[i]);
-            var materials=f.GetComponent<MeshRenderer>().sharedMaterials;
-            var tokens=(s.materialFilter??"").Split(',').Select(x=>x.Trim()).Where(x=>x.Length>0).ToArray();
-            float slope=Mathf.Cos(s.maxSlope*Mathf.Deg2Rad);
-            bool flipped=matrix.determinant<0;
-            for(int sm=0;sm<mesh.subMeshCount;sm++)
+            if(b.total==0)throw new InvalidOperationException("No grass roots. Check selection, material filter, and slopes.");
+            int first=0;
+            foreach(var tile in tiles.OrderBy(t=>t.Key.x).ThenBy(t=>t.Key.y).ThenBy(t=>t.Key.z))
             {
-                if(mesh.GetTopology(sm)!=MeshTopology.Triangles) continue;
-                if(tokens.Length>0 && (sm>=materials.Length || !materials[sm] || !tokens.Any(t=>materials[sm].name.IndexOf(t,StringComparison.OrdinalIgnoreCase)>=0))) continue;
-                int[] idx=mesh.GetTriangles(sm);
-                for(int i=0;i<idx.Length;i+=3)
-                {
-                    Vector3 a=vertices[idx[i]], b=vertices[idx[i+1]], c=vertices[idx[i+2]];
-                    Vector3 cross=Vector3.Cross(b-a,c-a); float mag=cross.magnitude;
-                    if(!(mag>1e-8f) || (flipped?-cross.y:cross.y)<slope*mag) continue;
-                    double expected=(double)mag*.5*s.density;
-                    if(expected>int.MaxValue-1 || expected>s.maxBlades-total+1.0) throw new InvalidOperationException("Blade budget exceeded. Reduce density or increase Max Blades.");
-                    int n=(int)expected; if(rng.NextDouble()<expected-n)n++;
-                    if(n>s.maxBlades-total) throw new InvalidOperationException("Blade budget exceeded. Reduce density or increase Max Blades.");
-                    for(int j=0;j<n;j++)
-                    {
-                        float u=Rand(rng),v=Rand(rng); if(u+v>1){u=1-u;v=1-v;}
-                        Vector3 p=a+(b-a)*u+(c-a)*v; p.y+=s.rootOffset;
-                        var key=new Vector3Int(Mathf.FloorToInt(p.x/s.tileSize),Mathf.FloorToInt(p.y/s.verticalSlice),Mathf.FloorToInt(p.z/s.tileSize));
-                        if(!tiles.TryGetValue(key,out var list)) tiles.Add(key,list=new List<Blade>());
-                        list.Add(new Blade {p=p,h=Mathf.Lerp(s.heightMin,s.heightMax,Rand(rng))}); total++;
-                    }
-                }
+                var list=tile.Value;for(int i=list.Count-1;i>0;i--){int j=rng.Next(i+1);var tmp=list[i];list[i]=list[j];list[j]=tmp;}
+                for(int i=0;i<list.Count;i+=s.capacity)
+                { int n=Mathf.Min(s.capacity,list.Count-i);b.blocks.Add(new Block{key=tile.Key,page=i/s.capacity,id=b.blocks.Count,first=first,roots=list.GetRange(i,n).ToArray()});first+=n; }
             }
-        }
-        static Mesh Template(int count,int segments,int slotStride,GrassSettings s)
-        {
-            int stride=segments*2+1; var verts=new Vector3[count*stride]; var uv=new Vector2[verts.Length];
-            var indices=new int[count*(segments*2-1)*3]; int k=0;
-            for(int blade=0;blade<count;blade++)
+            if(!AssetDatabase.IsValidFolder(Folder))AssetDatabase.CreateFolder("Assets","GeneratedGrass");
+            string name="Grass_"+Guid.NewGuid().ToString("N").Substring(0,10);AssetDatabase.CreateFolder(Folder,name);b.folder=Folder+"/"+name;
+            try
             {
-                int start=blade*stride;
-                for(int j=0;j<segments;j++)
+                b.root=new GameObject("World Grass — select ONE backend");b.Pack();bool active=true;
+                void Build(GrassBackend mode,Action<Transform> build)
                 {
-                    float t=(float)j/segments;
-                    for(int side=0;side<2;side++){int id=start+j*2+side; verts[id]=new Vector3(side==0?-1:1,t,0); uv[id]=new Vector2(blade*slotStride,t);}
-                    if(j<segments-1){int a=start+j*2; indices[k++]=a;indices[k++]=a+2;indices[k++]=a+1;indices[k++]=a+1;indices[k++]=a+2;indices[k++]=a+3;}
+                    if((s.backends&mode)==0)return;var go=b.Group(mode.ToString(),b.root.transform);
+                    long oldV=b.carrierVertices,oldI=b.carrierIndices,oldR=b.rendererCount,oldL=b.lookupTexels;
+                    build(go.transform);go.SetActive(active);active=false;
+                    Debug.Log($"World Grass {mode}: {b.rendererCount-oldR:N0} renderers; {b.carrierVertices-oldV:N0} unique mesh vertices; {b.carrierIndices-oldI:N0} indices; {b.lookupTexels-oldL:N0} camera lookup texels",go);
                 }
-                int tip=start+stride-1; verts[tip]=Vector3.up; uv[tip]=new Vector2(blade*slotStride,1);
-                indices[k++]=tip-2;indices[k++]=tip;indices[k++]=tip-1;
+                Build(GrassBackend.Camera,t=>b.Camera(t,b.blocks,"global"));
+                Build(GrassBackend.Native,b.Native);
+                Build(GrassBackend.Regional,t=>{int region=0;foreach(var g in b.blocks.GroupBy(x=>new Vector2Int(FloorDiv(x.key.x,s.regionTiles),FloorDiv(x.key.z,s.regionTiles))))b.Camera(b.Group(g.Key.ToString(),t).transform,g.ToList(),"region"+region++);});
+                Build(GrassBackend.Baked,b.Baked);
+                Undo.RegisterCreatedObjectUndo(b.root,"Bake World Grass");EditorSceneManager.MarkSceneDirty(b.root.scene);AssetDatabase.SaveAssets();Selection.activeGameObject=b.root;
+                Debug.Log($"World Grass: {b.total:N0} roots, {b.blocks.Count:N0} blocks, raw root payload {b.total*8/1048576.0:F2} MiB, assets {b.folder}",b.root);return b.root;
             }
-            var mesh=new Mesh {name=$"Grass template {count} x {segments}"}; mesh.vertices=verts;mesh.uv=uv;mesh.triangles=indices;
-            mesh.normals=Enumerable.Repeat(Vector3.forward,verts.Length).ToArray();
-            float lateral=s.heightMax*MaxWind+s.widthMax*.5f+.02f;
-            mesh.bounds=new Bounds(new Vector3(0,s.heightMax*.5f,0),new Vector3(s.tileSize+2*lateral,s.verticalSlice+s.heightMax+.04f,s.tileSize+2*lateral));
-            return mesh;
+            catch{if(b.root)Object.DestroyImmediate(b.root);AssetDatabase.DeleteAsset(b.folder);throw;}
         }
     }
-
-    public sealed class WorldGrassWindow : EditorWindow
+    public sealed class WorldGrassWindow:EditorWindow
     {
-        [SerializeField] GrassSettings settings=new GrassSettings();
-        Vector2 scroll;
-        [MenuItem("Tools/World Grass/Bake Selected Surfaces")]
-        static void Open()=>GetWindow<WorldGrassWindow>("World Grass");
+        [SerializeField] GrassSettings settings=new GrassSettings();Vector2 scroll;
+        [MenuItem("Tools/World Grass/Bake Selected Surfaces")] static void Open()=>GetWindow<WorldGrassWindow>("World Grass");
         void OnGUI()
         {
-            var so=new SerializedObject(this); so.Update(); scroll=EditorGUILayout.BeginScrollView(scroll);
-            EditorGUILayout.HelpBox("Select ground mesh objects or parents. Filter submeshes by material name if needed. Output is scene objects + assets under Assets/GeneratedGrass; no Udon. Keep the generated root fixed in world space.",MessageType.Info);
-            EditorGUILayout.PropertyField(so.FindProperty("settings"),true); so.ApplyModifiedProperties();
-            if(GUILayout.Button("Bake selected surfaces"))
-            {
-                try { WorldGrassBaker.Bake(Selection.gameObjects.Where(g=>g.scene.IsValid()).SelectMany(g=>g.GetComponentsInChildren<MeshFilter>(false)),settings); }
-                catch(Exception e){Debug.LogException(e);EditorUtility.DisplayDialog("World Grass",e.Message,"OK");}
-            }
+            var so=new SerializedObject(this);so.Update();scroll=EditorGUILayout.BeginScrollView(scroll);
+            EditorGUILayout.HelpBox("Select ground mesh objects/parents. Bake one or more backends from identical roots. Only one backend is active initially. Do not move generated objects. PC/Built-in Render Pipeline; no Udon.",MessageType.Info);
+            EditorGUILayout.PropertyField(so.FindProperty("settings"),true);so.ApplyModifiedProperties();
+            if(GUILayout.Button("Enable all comparison backends")){settings.backends=GrassBackend.All;Repaint();}
+            if(GUILayout.Button("Bake selected surfaces"))try{WorldGrassBaker.Bake(Selection.gameObjects.Where(g=>g.scene.IsValid()).SelectMany(g=>g.GetComponentsInChildren<MeshFilter>(false)),settings);}catch(Exception ex){Debug.LogException(ex);EditorUtility.DisplayDialog("World Grass",ex.Message,"OK");}
             EditorGUILayout.EndScrollView();
         }
     }
