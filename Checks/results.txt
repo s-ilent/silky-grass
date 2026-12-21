@@ -37,6 +37,13 @@ test_texture_wrap (__main__.Check.test_texture_wrap) ... ok
 test_topology (__main__.Check.test_topology) ... ok
 test_topology_morph_matches_next_lod (__main__.Check.test_topology_morph_matches_next_lod) ... ok
 test_wide_root (__main__.Check.test_wide_root) ... ok
+test_behind_wedge_and_eye_containment (__main__.DirectionalBoundsCheck.test_behind_wedge_and_eye_containment) ... ok
+test_draw_membership_matches_all_filtered_slots (__main__.DirectionalBoundsCheck.test_draw_membership_matches_all_filtered_slots) ... ok
+test_partition_preserves_order_and_membership (__main__.DirectionalBoundsCheck.test_partition_preserves_order_and_membership) ... ok
+test_regional_proxy_example (__main__.DirectionalBoundsCheck.test_regional_proxy_example) ... ok
+test_slot_bounds_include_every_deformed_tile (__main__.DirectionalBoundsCheck.test_slot_bounds_include_every_deformed_tile) ... ok
+test_source_contract (__main__.DirectionalBoundsCheck.test_source_contract) ... ok
+test_wedge_never_rejects_contained_visible_points (__main__.DirectionalBoundsCheck.test_wedge_never_rejects_contained_visible_points) ... ok
 test_decay_is_time_independent (__main__.InteractionCheck.test_decay_is_time_independent) ... ok
 test_interaction_preserves_bound (__main__.InteractionCheck.test_interaction_preserves_bound) ... ok
 test_optional_and_ping_pong_contract (__main__.InteractionCheck.test_optional_and_ping_pong_contract) ... ok
@@ -68,6 +75,6 @@ test_quantized_exposure_and_baked_equivalence (__main__.WindExposureCheck.test_q
 test_shelter_cannot_exceed_original_bounds (__main__.WindExposureCheck.test_shelter_cannot_exceed_original_bounds) ... ok
 
 ----------------------------------------------------------------------
-Ran 68 tests in 3.181s
+Ran 75 tests in 3.663s
 
 OK

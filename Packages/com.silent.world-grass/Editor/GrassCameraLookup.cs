@@ -21,6 +21,21 @@ namespace WorldGrass.Editor
                 unchecked {int h=17;foreach(int id in a)h=h*31+id;return h;}
             }
         }
+        internal static HashSet<int>[] DrawMembership(List<int>[] lists,Func<int,bool> include,int peak,int blocksPerDraw)
+        {
+            var result=new HashSet<int>[(peak+blocksPerDraw-1)/blocksPerDraw];
+            for(int i=0;i<result.Length;i++)result[i]=new HashSet<int>();
+            foreach(var list in lists)if(list!=null)
+            {
+                int slot=0;
+                foreach(int id in list)if(include(id))
+                {
+                    if(slot>=peak)throw new InvalidOperationException("Carrier plan underestimates list capacity.");
+                    result[slot/blocksPerDraw].Add(id);slot++;
+                }
+            }
+            return result;
+        }
         // Header Z is a one-based inline ID; zero retains the legacy stream path.
         public static Color[] Encode(List<int>[] lists,Func<int,bool> include,bool compact,out int stored,out long logical)
         {

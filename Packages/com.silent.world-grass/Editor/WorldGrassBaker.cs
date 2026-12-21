@@ -22,6 +22,8 @@ namespace WorldGrass.Editor
         public int regionTiles=32;
         public bool compactRoots=true, splitPartialBlocks=true, spatialLODOrder=true;
         [Tooltip("Fit per-LOD carrier capacity to actual root counts; compare against legacy allocation with a bounded draw budget.")] public bool adaptiveCarrierCapacity=true;
+        [Tooltip("Split regional carriers by spatial bounds only when sampled view work falls substantially; no runtime FOV assumptions.")] public bool partitionRegionalViews=true;
+        [Tooltip("Bake conservative per-draw bounds from all block IDs referenced by its slot interval.")] public bool tightCarrierBounds=true;
         [Tooltip("Combine compatible optional attributes losslessly; disable for an A/B benchmark.")] public bool packAttributes=true;
         [Tooltip("Share identical camera lists, inline singleton IDs and use compact native maps where supported.")] public bool compactCameraLists=true;
         [Range(0,1)] public float clumpDensity=.35f, clumpHeight=.35f;
@@ -275,9 +277,9 @@ namespace WorldGrass.Editor
                 mesh.SetSubMesh(0,sub,MeshUpdateFlags.DontRecalculateBounds);mesh.bounds=bounds;
                 carrierVertices+=verts.Length;carrierIndices+=ix.Length;return mesh;
             }
-            public void Camera(Transform parent,List<Block> group,string label)
+            public void Camera(Transform parent,List<Block> group,string label,bool allowViewPartition=false)
             {
-                Bounds bounds=BoundsFor(group);Vector3 pivot=bounds.center;Bounds local=bounds;local.center=Vector3.zero;
+                Bounds bounds=BoundsFor(group);
                 float cs=s.cameraCellSize;
                 int minX=Mathf.FloorToInt((bounds.min.x-s.farDistance)/cs),minZ=Mathf.FloorToInt((bounds.min.z-s.farDistance)/cs);
                 int maxX=Mathf.FloorToInt((bounds.max.x+s.farDistance)/cs),maxZ=Mathf.FloorToInt((bounds.max.z+s.farDistance)/cs);
@@ -313,22 +315,101 @@ namespace WorldGrass.Editor
                         var legacy=GrassCapacityPlanner.Choose(lists,rootCounts,s.capacity,lod,s.splitPartialBlocks,false,MaxCarrierVertices);
                         Debug.Log($"World Grass {label} LOD {lod}: carrier slots {GrassCapacityPlanner.Slots(legacy):N0} -> {GrassCapacityPlanner.Slots(plan):N0}; draws {GrassCapacityPlanner.Draws(legacy,MaxCarrierVertices,7-2*lod)} -> {GrassCapacityPlanner.Draws(plan,MaxCarrierVertices,7-2*lod)}.",parent);
                     }
-                    foreach(var bucket in plan)Emit(bucket);
-                    void Emit(GrassCapacityPlanner.Bucket bucket)
+                    // Optional regional subdivision: all blocks still belong to exactly one
+                    // carrier group. Camera lists remain omnidirectional and conservative.
+                    List<Block>[] splitGroups=null;List<int>[][] splitLists=null;
+                    List<GrassCapacityPlanner.Bucket>[] splitPlans=null;
+                    int vpb=7-2*lod;
+                    long baseSlots=GrassCapacityPlanner.Slots(plan);
+                    int baseDraws=GrassCapacityPlanner.Draws(plan,MaxCarrierVertices,vpb);
+                    if(allowViewPartition && s.partitionRegionalViews && group.Count>1 && baseSlots>0)
+                    {
+                        var eyes=GrassViewPartition.SampleCells(lists,w,minX,minZ,cs);
+                        double baseScore=GrassViewPartition.Score(eyes,ViewCarriers(lists,plan,bounds).ToArray());
+                        double bestScore=baseScore*.85;
+                        // Bound duplicated lookup headers and raw references before allocating children.
+                        long parentLookup=cellCount*plan.Count+(entries+3)/4;
+                        for(int axis=0;axis<2;axis++)
+                        {
+                            // Median occupied tile boundary: do not divide pages of the same tile.
+                            var keys=group.Select(x=>axis==0?x.key.x:x.key.z).Distinct().OrderBy(x=>x).ToArray();
+                            if(keys.Length<2)continue;
+                            int cut=keys[keys.Length/2];
+                            var groups=new[]{new List<Block>(),new List<Block>()};
+                            var side=new HashSet<int>();
+                            foreach(var block in group)
+                            {
+                                int child=(axis==0?block.key.x:block.key.z)<cut?0:1;
+                                groups[child].Add(block);if(child==1)side.Add(block.id);
+                            }
+                            // The logical reference count does not increase. Header grids are
+                            // duplicated, so reject huge candidates before creating list arrays.
+                            if(2*cellCount+entries>s.maxLookupEntries)continue;
+                            var children=new[]{new List<int>[lists.Length],new List<int>[lists.Length]};
+                            for(int i=0;i<lists.Length;i++)if(lists[i]!=null)
+                                foreach(int id in lists[i])
+                                {
+                                    int child=side.Contains(id)?1:0;
+                                    if(children[child][i]==null)children[child][i]=new List<int>();
+                                    children[child][i].Add(id);
+                                }
+                            var plans=children.Select(c=>GrassCapacityPlanner.Choose(c,rootCounts,s.capacity,lod,s.splitPartialBlocks,s.adaptiveCarrierCapacity,MaxCarrierVertices)).ToArray();
+                            if(plans.Any(p=>p.Count==0))continue;
+                            long sumSlots=plans.Sum(p=>GrassCapacityPlanner.Slots(p));
+                            int sumDraws=plans.Sum(p=>GrassCapacityPlanner.Draws(p,MaxCarrierVertices,vpb));
+                            long childLookup=cellCount*plans.Sum(p=>p.Count)+(entries+3)/4;
+                            if(sumSlots*100>baseSlots*115 || sumDraws>baseDraws+2 || childLookup>parentLookup*2 || childLookup>s.maxLookupEntries)continue;
+                            double score=GrassViewPartition.Score(eyes,ViewCarriers(children[0],plans[0],BoundsFor(groups[0]))
+                                .Concat(ViewCarriers(children[1],plans[1],BoundsFor(groups[1]))).ToArray());
+                            if(score>=bestScore)continue;
+                            bestScore=score;splitGroups=groups;splitLists=children;splitPlans=plans;
+                        }
+                        if(splitGroups!=null)Debug.Log($"World Grass {label} LOD {lod}: directional view proxy {baseScore:F0} -> {bestScore:F0} slots (not GPU timings); total carrier slots {baseSlots:N0} -> {splitPlans.Sum(p=>GrassCapacityPlanner.Slots(p)):N0}, draws {baseDraws} -> {splitPlans.Sum(p=>GrassCapacityPlanner.Draws(p,MaxCarrierVertices,vpb))}.",parent);
+                    }
+                    if(splitGroups==null)
+                        foreach(var bucket in plan)Emit(bucket,lists,bounds,label);
+                    else for(int child=0;child<2;child++)
+                        foreach(var bucket in splitPlans[child])Emit(bucket,splitLists[child],BoundsFor(splitGroups[child]),label+"_view"+child);
+                    IEnumerable<GrassViewPartition.Carrier> ViewCarriers(List<int>[] selected,List<GrassCapacityPlanner.Bucket> buckets,Bounds worldBounds)
+                    {
+                        foreach(var bucket in buckets)
+                        {
+                            int per=MaxCarrierVertices/(vpb*bucket.max);
+                            bool Include(int id)=>bucket.Contains(GrassCapacityPlanner.Required(rootCounts[id],stride));
+                            var drawIDs=s.tightCarrierBounds?GrassCameraLookup.DrawMembership(selected,Include,bucket.peak,per):null;
+                            for(int start=0;start<bucket.peak;start+=per)
+                            {
+                                var ids=drawIDs==null?null:drawIDs[start/per];
+                                Bounds drawBounds=ids!=null&&ids.Count>0?BoundsFor(ids.Select(id=>blocks[id])):worldBounds;
+                                yield return new GrassViewPartition.Carrier(drawBounds,(long)Mathf.Min(per,bucket.peak-start)*bucket.max);
+                            }
+                        }
+                    }
+                    void Emit(GrassCapacityPlanner.Bucket bucket,List<int>[] selected,Bounds worldBounds,string carrierLabel)
                     {
                         int capacity=bucket.max*stride,peak=bucket.peak;
                         bool Include(int id)=>bucket.Contains(GrassCapacityPlanner.Required(rootCounts[id],stride));
-                        var data=GrassCameraLookup.Encode(lists,Include,s.compactCameraLists,out int storedEntries,out long logicalEntries);
-                        if(s.compactCameraLists)Debug.Log($"World Grass {label} LOD {lod} capacity {capacity}: {logicalEntries:N0} logical references, {storedEntries:N0} stream references (singleton IDs inline; identical lists shared).",parent);
-                        var lookup=FloatTexture(data,label+"_lookup"+lod+"_c"+capacity);lookupTexels+=lookup.width*(long)lookup.height;
+                        var data=GrassCameraLookup.Encode(selected,Include,s.compactCameraLists,out int storedEntries,out long logicalEntries);
+                        if(s.compactCameraLists)Debug.Log($"World Grass {carrierLabel} LOD {lod} capacity {capacity}: {logicalEntries:N0} logical references, {storedEntries:N0} stream references (singleton IDs inline; identical lists shared).",parent);
+                        var lookup=FloatTexture(data,carrierLabel+"_lookup"+lod+"_c"+capacity);lookupTexels+=lookup.width*(long)lookup.height;
                         int slots=capacity>>(2*lod),maxBlocks=MaxCarrierVertices/((7-2*lod)*slots);
+                        // Exact union over every cell, using the same ordered filtering as Encode.
+                        // A draw's slot interval is fixed, even though its block IDs vary by cell.
+                        var drawIDs=s.tightCarrierBounds?GrassCameraLookup.DrawMembership(selected,Include,peak,maxBlocks):null;
+                        var boundedMeshes=new Dictionary<(int count,Vector3 size),Mesh>();
                         for(int start=0;start<peak;start+=maxBlocks)
                         {
-                            int count=Mathf.Min(maxBlocks,peak-start);var m=Mat(label+"_lod"+lod+"_c"+capacity+"_"+start);
+                            var ids=drawIDs==null?null:drawIDs[start/maxBlocks];
+                            Bounds drawBounds=ids!=null&&ids.Count>0?BoundsFor(ids.Select(id=>blocks[id])):worldBounds;
+                            Vector3 carrierPivot=drawBounds.center;Bounds carrierLocal=drawBounds;carrierLocal.center=Vector3.zero;
+                            int count=Mathf.Min(maxBlocks,peak-start);var m=Mat(carrierLabel+"_lod"+lod+"_c"+capacity+"_"+start);
                             m.SetFloat("_BlockCapacity",capacity);m.SetTexture("_Lookup",lookup);m.SetFloat("_LookupWidth",lookup.width);
                             m.SetVector("_Grid",new Vector4(minX*cs,minZ*cs,cs,w));m.SetVector("_GridInfo",new Vector4(h,cellCount,start,0));
-                            string key=label+"_"+lod+"_"+capacity+"_"+count;
-                            Renderer(parent,$"LOD {lod} capacity {capacity} slots {start}–{start+count-1}",Carrier(lod,count*slots,local,key),m,pivot);
+                            // Mesh bounds are asset-level, so differently bounded draws cannot share this mesh.
+                            string key=carrierLabel+"_"+lod+"_"+capacity+"_"+count+(s.tightCarrierBounds?"_draw"+start:"");
+                            var meshKey=(count,carrierLocal.size);
+                            if(!boundedMeshes.TryGetValue(meshKey,out var mesh)){mesh=Carrier(lod,count*slots,carrierLocal,key);boundedMeshes.Add(meshKey,mesh);}
+                            Renderer(parent,$"{carrierLabel} LOD {lod} capacity {capacity} slots {start}–{start+count-1}",mesh,m,carrierPivot);
                         }
                     }
                 }
@@ -535,7 +616,7 @@ namespace WorldGrass.Editor
                 }
                 Build(GrassBackend.Camera,t=>b.Camera(t,b.blocks,"global"));
                 Build(GrassBackend.Native,b.Native);
-                Build(GrassBackend.Regional,t=>{int region=0;foreach(var g in b.blocks.GroupBy(x=>new Vector2Int(FloorDiv(x.key.x,s.regionTiles),FloorDiv(x.key.z,s.regionTiles))))b.Camera(b.Group(g.Key.ToString(),t).transform,g.ToList(),"region"+region++);});
+                Build(GrassBackend.Regional,t=>{int region=0;foreach(var g in b.blocks.GroupBy(x=>new Vector2Int(FloorDiv(x.key.x,s.regionTiles),FloorDiv(x.key.z,s.regionTiles))))b.Camera(b.Group(g.Key.ToString(),t).transform,g.ToList(),"region"+region++,true);});
                 Build(GrassBackend.Baked,b.Baked);
                 if(b.aggregate!=null && b.aggregate.patches.Count>0)b.Aggregate(b.Group("Shared distant aggregate (optional)",b.root.transform).transform);
                 Undo.RegisterCreatedObjectUndo(b.root,"Bake World Grass");EditorSceneManager.MarkSceneDirty(b.root.scene);AssetDatabase.SaveAssets();Selection.activeGameObject=b.root;

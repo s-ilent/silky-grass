@@ -1,4 +1,4 @@
-"""Independent CPU reference tests for the v0.13 data protocol and math.
+"""Independent CPU reference tests for the v0.14 data protocol and math.
 Not a Unity compilation or a GPU benchmark. Standard library only.
 """
 import math, random, struct, unittest
@@ -767,5 +767,74 @@ class AdaptiveCapacityCheck(unittest.TestCase):
         self.assertIn('100L*cost>85L*threshold',planner)
         self.assertIn('capacity=bucket.max*stride',baker);self.assertIn('bucket.Contains(GrassCapacityPlanner.Required(rootCounts[id],stride))',baker)
         self.assertIn('uint slots=(uint)_BlockCapacity / Stride(lod)',shader);self.assertIn('rank=(slot%slots)*Stride(lod)',shader)
+
+def wedge_visible(eye,angle,bounds):
+    x,z,X,Z=bounds; f=(math.cos(angle),math.sin(angle));r=(-f[1],f[0]);c=((x+X)/2-eye[0],(z+Z)/2-eye[1]);e=((X-x)/2,(Z-z)/2)
+    return all(sum(n[j]*c[j]+abs(n[j])*e[j] for j in (0,1))>=0 for n in [tuple(math.sqrt(3)/2*f[j]+sign*.5*r[j] for j in (0,1)) for sign in (-1,1)])
+
+def view_score(eyes,carriers):
+    return sum(slots for eye in eyes for k in range(8) for bounds,slots in carriers if wedge_visible(eye,k*math.pi/4,bounds))/(len(eyes)*8)
+
+def draw_membership(lists,include,peak,per_draw):
+    sets=[set() for _ in range((peak+per_draw-1)//per_draw)]
+    for l in lists:
+        for slot,id in enumerate(filter(include,l)):
+            assert slot<peak
+            sets[slot//per_draw].add(id)
+    return sets
+
+def regional_proxy_example():
+    points=[(x,z) for x in list(range(0,16,2))+list(range(32,48,2)) for z in (0,2)]
+    counts=[128]*len(points);pad=.4
+    def bb(ids):return min(points[i][0] for i in ids)-pad,min(points[i][1] for i in ids)-pad,max(points[i][0] for i in ids)+2+pad,max(points[i][1] for i in ids)+2+pad
+    bounds=bb(range(len(points)));cs=8
+    x0,z0=math.floor((bounds[0]-48)/cs),math.floor((bounds[1]-48)/cs)
+    x1,z1=math.floor((bounds[2]+48)/cs),math.floor((bounds[3]+48)/cs)
+    cells=[(x*cs,z*cs) for z in range(z0,z1+1) for x in range(x0,x1+1)]
+    lists=[]
+    for x,z in cells:
+        lists.append([i for i,(a,b) in enumerate(points) if (lambda d:d[0]<=24**2 and d[1]>=12**2)(bounds_dist((x,z,x+cs,z+cs),(a,b,a+2,b+2)))])
+    eyes=[(x+4,z+4) for (x,z),l in zip(cells,lists) if l];n=min(128,len(eyes));eyes=[eyes[(2*j+1)*len(eyes)//(2*n)] for j in range(n)]
+    groups=[set(i for i,(x,z) in enumerate(points) if (x<32)==(child==0)) for child in (0,1)]
+    children=[[[i for i in l if i in g] for l in lists] for g in groups]
+    parent=plan_capacity(lists,counts,256,1);plans=[plan_capacity(c,counts,256,1) for c in children]
+    a=slot_cost(parent);b=sum(map(slot_cost,plans));d=draw_cost(parent,5);e=sum(draw_cost(p,5) for p in plans)
+    return (a,b,d,e,view_score(eyes,[(bounds,a)]),view_score(eyes,[(bb(g),slot_cost(p)) for g,p in zip(groups,plans)]))
+
+class DirectionalBoundsCheck(unittest.TestCase):
+    def test_wedge_never_rejects_contained_visible_points(self):
+        for _ in range(3000):
+            eye=(R.uniform(-40,40),R.uniform(-40,40));a=R.uniform(-math.pi,math.pi);phi=a+R.uniform(-math.pi/3,math.pi/3);d=R.uniform(.1,60)
+            x,z=eye[0]+d*math.cos(phi),eye[1]+d*math.sin(phi)
+            box=(x-R.random()*5,z-R.random()*5,x+R.random()*5,z+R.random()*5)
+            self.assertTrue(wedge_visible(eye,a,box))
+    def test_behind_wedge_and_eye_containment(self):
+        self.assertFalse(wedge_visible((0,0),0,(-6,-2,-4,2)))
+        for k in range(8):self.assertTrue(wedge_visible((0,0),k*math.pi/4,(-1,-1,1,1)))
+    def test_partition_preserves_order_and_membership(self):
+        for _ in range(100):
+            lists=[R.sample(range(100),R.randrange(101)) for _ in range(20)]
+            side=set(R.sample(range(100),40));left=[[i for i in l if i not in side] for l in lists];right=[[i for i in l if i in side] for l in lists]
+            for l,a,b in zip(lists,left,right):
+                self.assertEqual(set(l),set(a)|set(b));self.assertFalse(set(a)&set(b));self.assertEqual([i for i in l if i in side],b)
+    def test_draw_membership_matches_all_filtered_slots(self):
+        for _ in range(100):
+            lists=[R.sample(range(100),R.randrange(101)) for _ in range(20)];include=lambda i:i%3!=1
+            peak=max(sum(map(include,l)) for l in lists);per=R.randrange(1,17)
+            sets=draw_membership(lists,include,peak,per)
+            for k,ids in enumerate(sets):self.assertEqual(ids,set(i for l in lists for i in list(filter(include,l))[k*per:(k+1)*per]))
+    def test_slot_bounds_include_every_deformed_tile(self):
+        for _ in range(100):
+            points=[(R.randrange(-50,50),R.randrange(-50,50),R.randrange(-50,50)) for i in range(30)];ids=set(R.sample(range(30),12));size=(2,2,2);pad=(.5,.4,.5)
+            lo=[min(points[i][j] for i in ids)-pad[j] for j in range(3)];hi=[max(points[i][j]+size[j] for i in ids)+pad[j] for j in range(3)]
+            for i in ids:
+                for j in range(3):self.assertLessEqual(lo[j],points[i][j]-pad[j]);self.assertGreaterEqual(hi[j],points[i][j]+size[j]+pad[j])
+    def test_regional_proxy_example(self):
+        a,b,d,e,x,y=regional_proxy_example();self.assertEqual((a,b,d,e),(1024,1024,1,2));self.assertLess(y,x*.85)
+    def test_source_contract(self):
+        from pathlib import Path
+        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass';b=(p/'Editor/WorldGrassBaker.cs').read_text();l=(p/'Editor/GrassCameraLookup.cs').read_text();v=(p/'Editor/GrassViewPartition.cs').read_text()
+        self.assertIn('sumSlots*100>baseSlots*115',b);self.assertIn('sumDraws>baseDraws+2',b);self.assertIn('bestScore=baseScore*.85',b);self.assertIn('childLookup>parentLookup*2',b)
+        self.assertIn('GrassCameraLookup.DrawMembership(selected,Include,peak,maxBlocks)',b);self.assertIn('BoundsFor(ids.Select(id=>blocks[id]))',b);self.assertIn('result[slot/blocksPerDraw].Add(id)',l);self.assertIn('used exclusively for scoring a bake choice',v.lower())
 
 if __name__=='__main__':unittest.main(verbosity=2)
