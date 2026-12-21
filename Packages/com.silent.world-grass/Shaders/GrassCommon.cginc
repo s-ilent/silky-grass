@@ -34,18 +34,17 @@ uint Hash(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68
 float Rand(uint x) { return (Hash(x) & 0xffffffu) * (1.0 / 16777216.0); }
 uint Stride(uint lod) { return 1u << (2u * lod); }
 float FadeBefore(float d, float boundary) { return smoothstep(boundary * (1 - clamp(_Transition,.01,.45)), boundary, d); }
-bool LODWeight(float d, uint lod, uint rank, out float weight, out float widthScale)
+bool LODWeight(float d, uint lod, uint rank, out float weight, out float density)
 {
     uint chosen = d < _Distances.x ? 0u : d < _Distances.y ? 1u : 2u;
-    weight = 0; widthScale = 1;
+    weight = 0; density = 1;
     if (d >= _Distances.z || chosen != lod) return false;
     if ((rank % Stride(lod)) != 0u) return false;
     float a = FadeBefore(d,_Distances.x), b = FadeBefore(d,_Distances.y);
     if (lod == 0u) weight = rank % 4u == 0u ? 1 : 1-a;
     if (lod == 1u) weight = rank % 16u == 0u ? 1 : 1-b;
     if (lod == 2u) weight = 1-FadeBefore(d,_Distances.z);
-    float density = lerp(1,.25,a) * lerp(1,.25,b);
-    widthScale = min(clamp(_MaxWidthScale,1,4),pow(rcp(density),saturate(_WidthCompensation)));
+    density = lerp(1,.25,a) * lerp(1,.25,b);
     return weight > 0;
 }
 // Nominal projection, using an eye-independent reference and fixed focal length.
@@ -54,23 +53,23 @@ float ProjectedWidth(float width, float3 toCamera)
 {
     return width * max(1,_ReferenceFocalPixels) * rsqrt(max(dot(toCamera,toCamera),.01));
 }
-bool ApplyProjectedLOD(float projected, uint id, inout float weight, inout float widthScale, out float detail)
+bool ApplyProjectedLOD(float projected, uint id, inout float weight, inout float density, out float detail)
 {
     float low=max(.01,_MinProjectedWidth);
     float high=max(low+.01,_FullProjectedWidth);
     detail=lerp(1,smoothstep(low,high,projected),saturate(_ProjectedLOD));
-    float density=lerp(clamp(_ProjectedDensityFloor,.25,1),1,detail);
+    float projectedDensity=lerp(clamp(_ProjectedDensityFloor,.25,1),1,detail);
     // Stable independent gate, shared across all distance-LOD carriers. Width fade precedes removal.
     // Adapt the fade near the endpoints to keep the transition within [0,1].
     // For uniform hash priorities the expected summed width weight equals density.
-    if(density<1)
+    if(projectedDensity<1)
     {
         float priority=Rand(id^0xa511e9b3u);
-        float fade=max(1e-6,min(.15,2*min(density,1-density)));
-        weight*=saturate((density-priority)/fade+.5);
+        float fade=max(1e-6,min(.15,2*min(projectedDensity,1-projectedDensity)));
+        weight*=saturate((projectedDensity-priority)/fade+.5);
         if(weight<=0) return false;
-        widthScale=min(clamp(_MaxWidthScale,1,4),widthScale*pow(rcp(density),saturate(_WidthCompensation)));
     }
+    density*=projectedDensity;
     return weight>0;
 }
 float CompensateProjectedWidth(float projected,float3 toCamera,float2 side,float widthScale)

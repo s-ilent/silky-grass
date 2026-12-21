@@ -3,6 +3,11 @@ test_aggregate_weight_and_bounds (__main__.AggregateCheck.test_aggregate_weight_
 test_convex_hull_triangle_and_cell_containment (__main__.AggregateCheck.test_convex_hull_triangle_and_cell_containment) ... ok
 test_degenerate_hulls (__main__.AggregateCheck.test_degenerate_hulls) ... ok
 test_hull_density_surface_area (__main__.AggregateCheck.test_hull_density_surface_area) ... ok
+test_audit_source_contract (__main__.AuditCheck.test_audit_source_contract) ... ok
+test_benchmark_summary_missing_and_paired (__main__.AuditCheck.test_benchmark_summary_missing_and_paired) ... ok
+test_combined_width_compensation (__main__.AuditCheck.test_combined_width_compensation) ... ok
+test_quantized_baked_roots (__main__.AuditCheck.test_quantized_baked_roots) ... ok
+test_stamp_early_rejection_is_conservative (__main__.AuditCheck.test_stamp_early_rejection_is_conservative) ... ok
 test_atlas_address (__main__.Check.test_atlas_address) ... ok
 test_camera_lists (__main__.Check.test_camera_lists) ... ok
 test_capacity_split (__main__.Check.test_capacity_split) ... ok
@@ -51,6 +56,6 @@ test_quantized_exposure_and_baked_equivalence (__main__.WindExposureCheck.test_q
 test_shelter_cannot_exceed_original_bounds (__main__.WindExposureCheck.test_shelter_cannot_exceed_original_bounds) ... ok
 
 ----------------------------------------------------------------------
-Ran 51 tests in 2.102s
+Ran 56 tests in 2.145s
 
 OK

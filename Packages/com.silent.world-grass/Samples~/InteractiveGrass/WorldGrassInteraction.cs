@@ -76,6 +76,14 @@ namespace WorldGrass.Interaction
             VRCShader.SetGlobalVector(rectID,rect);
             VRCShader.SetGlobalVector(bandID,new Vector4(minimumY,maximumY,Mathf.Max(.01f,borderFade),1));
         }
+        private void OnEnable()
+        {
+            if(!ready)return;
+            previousCount=0;count=0;rect=GetRect();
+            VRCShader.SetGlobalVector(paramsID,new Vector4(0,0,1,0));
+            VRCGraphics.Blit(front,back,updateMaterial);
+            SwapFields();lastUpdate=Time.time;Publish();
+        }
         private void OnDisable()
         {
             if(ready)VRCShader.SetGlobalVector(bandID,Vector4.zero);

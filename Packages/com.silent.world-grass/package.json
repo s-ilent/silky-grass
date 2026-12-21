@@ -1,7 +1,7 @@
 {
   "name": "com.silent.world-grass",
   "displayName": "World Grass",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "unity": "2022.3",
   "description": "Shader-only opaque procedural grass for PC VRChat worlds; comparative rendering carriers.",
   "samples": [
@@ -9,6 +9,11 @@
       "displayName": "Interactive Grass (VRChat UdonSharp)",
       "description": "Optional local player and vehicle interaction field driver. Requires the VRChat Worlds SDK.",
       "path": "Samples~/InteractiveGrass"
+    },
+    {
+      "displayName": "Standalone Renderer Benchmark (not for VRChat)",
+      "description": "Automated desktop Unity frame-timing comparisons. Do not include in VRChat scenes.",
+      "path": "Samples~/RendererBenchmark"
     }
   ]
 }

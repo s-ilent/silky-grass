@@ -1,4 +1,4 @@
-"""Independent CPU reference tests for the v0.9 data protocol and math.
+"""Independent CPU reference tests for the v0.11 data protocol and math.
 Not a Unity compilation or a GPU benchmark. Standard library only.
 """
 import math, random, struct, unittest
@@ -544,4 +544,58 @@ class InteractionCheck(unittest.TestCase):
         self.assertIn('if(count>=32',driver);self.assertIn('BehaviourSyncMode.None',driver)
         self.assertEqual(json.loads((pkg/'package.json').read_text())['samples'][0]['path'],'Samples~/InteractiveGrass')
         for f in (pkg/'Editor').glob('*.cs'):self.assertNotIn('using UdonSharp;',f.read_text())
+class AuditCheck(unittest.TestCase):
+    def test_combined_width_compensation(self):
+        for _ in range(10000):
+            a=R.uniform(.0625,1);b=R.uniform(.25,1);k=R.random();cap=R.uniform(1,4)
+            old=min(cap,min(cap,a**-k)*b**-k)
+            new=min(cap,(a*b)**-k)
+            self.assertAlmostEqual(old,new,places=12)
+    def test_stamp_early_rejection_is_conservative(self):
+        for _ in range(10000):
+            a=(R.uniform(-4,4),R.uniform(-4,4));b=(R.uniform(-4,4),R.uniform(-4,4))
+            p=(R.uniform(-6,6),R.uniform(-6,6));r=R.uniform(.001,2)
+            old=InteractionCheck.stamp(p,a,b,r,1)
+            outside=any(x<min(i,j)-r or x>max(i,j)+r for x,i,j in zip(p,a,b))
+            if outside:self.assertEqual(old[2],0)
+            else:
+                dx,dz=b[0]-a[0],b[1]-a[1];l2=dx*dx+dz*dz
+                t=max(0,min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dz)/max(l2,1e-8)))
+                radial2=(p[0]-a[0]-dx*t)**2+(p[1]-a[1]-dz*t)**2
+                if radial2>=r*r:self.assertEqual(old[2],0)
+    def test_quantized_baked_roots(self):
+        for _ in range(10000):
+            size=R.uniform(.25,32);origin=R.randrange(-100,100)*size
+            p=origin+R.random()*size;hmax=R.uniform(.01,4);h=R.random()*hmax
+            q=quant((p-origin)/size);qh=quant(h/hmax)
+            encoded=pack((q,0,0,qh));decoded=unpack(encoded)
+            baked=origin+q/65535*size;procedural=origin+decoded[0]/65535*size
+            self.assertEqual(baked,procedural);self.assertEqual(qh/65535*hmax,decoded[3]/65535*hmax)
+            self.assertLessEqual(abs(baked-p),size/131070+1e-10)
+    def test_benchmark_summary_missing_and_paired(self):
+        from summarize_benchmark import summarize
+        rows=[]
+        for backend,repeat,values in [('Baseline',0,['2','3','4']),('Camera',0,['5','6','7','0','','nan']),('Camera',1,['9']),('Native',0,['','0']),('Baseline',2,['4'])]:
+            for i,v in enumerate(values):rows.append(dict(view_id='0',view='meadow',backend=backend,repeat=str(repeat),timestamp=str(i+1),gpu_ms=v))
+        rows.append(rows[0])
+        data={(r[2],r[3]):r for r in summarize(rows)}
+        self.assertEqual(data['Baseline',0][4:7],(3,3,3))
+        self.assertEqual(data['Camera',0][4:7],(6,3,6))
+        self.assertAlmostEqual(data['Camera',0][7],6.9)
+        self.assertEqual(data['Camera',0][8],3)
+        self.assertIsNone(data['Camera',1][8]);self.assertIsNone(data['Native',0][6])
+    def test_audit_source_contract(self):
+        from pathlib import Path
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+        shader=(pkg/'Shaders/WorldGrass.shader').read_text();common=(pkg/'Shaders/GrassCommon.cginc').read_text();baker=(pkg/'Editor/WorldGrassBaker.cs').read_text();update=(pkg/'Shaders/GrassInteractionUpdate.shader').read_text();bench=(pkg/'Samples~/RendererBenchmark/WorldGrassBenchmark.cs').read_text()
+        self.assertNotIn('pow(rcp(density)',common)
+        self.assertLess(shader.index('if(!ApplyProjectedLOD'),shader.index('pow(rcp(density)'))
+        self.assertIn('density*=projectedDensity',common)
+        self.assertIn('r.h=Quant(r.h/HeightMax)/65535f*HeightMax',baker)
+        self.assertLess(update.index('world<min(stamp.xy,end)-radius'),update.index('float t=saturate'))
+        self.assertIn('if(radial2>=radius*radius)continue',update)
+        self.assertIn('warmup+8',bench);self.assertIn('timing.frameStartTimestamp<=lastTimestamp',bench)
+        self.assertIn('mode=(run+repeat)%5-1',bench);self.assertIn('aggregate.gameObject.SetActive(false)',bench)
+        self.assertIn('QualitySettings.vSyncCount=oldVsync',bench)
+
 if __name__=='__main__':unittest.main(verbosity=2)

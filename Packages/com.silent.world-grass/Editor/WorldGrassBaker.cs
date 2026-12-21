@@ -354,7 +354,11 @@ namespace WorldGrass.Editor
                         var list=new List<(Root r,int rank,int id)>();int limit=MaxCarrierVertices/(7-2*lod),stride=1<<(2*lod);
                         foreach(var b in group)for(int i=0;i<b.roots.Length;i+=stride)
                         {
-                            Root r=b.roots[i];r.p-=pivot;list.Add((r,i,b.first+i));
+                            Root r=b.roots[i];
+                            Vector3 origin=Origin(b.key), q=r.p-origin;
+                            r.p=origin+Vector3.Scale(new Vector3(Quant(q.x/Size.x),Quant(q.y/Size.y),Quant(q.z/Size.z))/65535f,Size)-pivot;
+                            r.h=Quant(r.h/HeightMax)/65535f*HeightMax;
+                            list.Add((r,i,b.first+i));
                             if(list.Count==limit){Emit();list.Clear();}
                         }
                         if(list.Count>0)Emit();
@@ -410,7 +414,7 @@ namespace WorldGrass.Editor
             var profiles=new[]{new GrassSpecies{name="Default",weight=s.defaultSpeciesWeight,heightMin=s.heightMin,heightMax=s.heightMax,widthMin=s.widthMin,widthMax=s.widthMax,bend=NaturalBend,windResponse=1,rootColor=s.rootColor,tipColor=s.tipColor}}.Concat(extraSpecies).ToArray();
             if(s.useLightVolumes)GrassLightVolumes.Generate();
             var shader=GrassLightVolumes.GetShader(false,s.useLightVolumes);
-            if(!shader.isSupported)throw new InvalidOperationException("Grass shader is unsupported on the current editor graphics backend.");
+            if(!shader || !shader.isSupported)throw new InvalidOperationException("Grass shader is unsupported on the current editor graphics backend.");
             if(!SystemInfo.SupportsTextureFormat(TextureFormat.RGBAFloat))throw new InvalidOperationException("RGBAFloat data textures unsupported.");
             var b=new Baker{s=s,shader=shader,profiles=profiles,HeightMax=profiles.Max(p=>p.heightMax),WidthMax=profiles.Max(p=>p.widthMax),useTraits=extraSpecies.Length>0||s.clumpOrientation>0,aggregate=s.aggregateLOD?new GrassAggregateBuilder(s):null};var sampler=new GrassSurfaceSampler(s);var rng=new System.Random(s.seed);var tiles=new Dictionary<Vector3Int,List<Root>>();
             var filters=sources.Where(f=>f&&f.sharedMesh&&f.GetComponent<MeshRenderer>()&&!f.GetComponent<MeshRenderer>().sharedMaterials.Any(m=>m&&m.shader.name.StartsWith("World Grass/",StringComparison.Ordinal))).Distinct().OrderBy(f=>Key(f.transform),StringComparer.Ordinal).ToArray();
@@ -505,9 +509,9 @@ namespace WorldGrass.Editor
                 if(b.aggregate!=null && b.aggregate.patches.Count>0)b.Aggregate(b.Group("Shared distant aggregate (optional)",b.root.transform).transform);
                 Undo.RegisterCreatedObjectUndo(b.root,"Bake World Grass");EditorSceneManager.MarkSceneDirty(b.root.scene);AssetDatabase.SaveAssets();Selection.activeGameObject=b.root;
                 Debug.Log($"World Grass: {b.total:N0} roots, {b.blocks.Count:N0} blocks, raw root payload {b.total*8/1048576.0:F2} MiB ({(b.wideRoots?"RGBA16 UNorm":"2x RGBA8")}), assets {b.folder}",b.root);
-                int extra=(b.traits?(b.traits.graphicsFormat==GraphicsFormat.R8G8_UNorm?2:4):0)+(b.surface?4:0)+(b.normals?(b.normals.graphicsFormat==GraphicsFormat.R8G8_UNorm?2:4):0);
+                int extra=(b.traits?(b.traits.graphicsFormat==GraphicsFormat.R8G8_UNorm?2:4):0)+(b.surface?4:0)+(b.normals?(b.normals.graphicsFormat==GraphicsFormat.R8G8_UNorm?2:4):0)+(b.exposure?4:0);
                 if(b.useTraits)Debug.Log("World Grass species counts: "+string.Join(", ",b.blocks.SelectMany(x=>x.roots).GroupBy(r=>r.species).OrderBy(g=>g.Key).Select(g=>$"{profiles[g.Key].name}: {g.Count():N0}")),b.root);
-                Debug.Log($"World Grass surface and trait data: {extra} additional bytes/root, {b.total*extra/1048576.0:F2} MiB raw; color space {QualitySettings.activeColorSpace}.",b.root);return b.root;
+                Debug.Log($"World Grass optional root data: {extra} additional bytes/root, {b.total*extra/1048576.0:F2} MiB raw; color space {QualitySettings.activeColorSpace}.",b.root);return b.root;
             }
             catch{if(b.root)Object.DestroyImmediate(b.root);AssetDatabase.DeleteAsset(b.folder);throw;}
         }

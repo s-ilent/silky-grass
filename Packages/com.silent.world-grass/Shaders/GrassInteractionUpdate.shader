@@ -28,11 +28,16 @@ Shader "World Grass/Interaction Field Update"
                 [loop] for(int n=0;n<(int)_UdonWGUpdateParams.x;n++)
                 {
                     float4 stamp=_UdonWGStampStart[n];
-                    float2 segment=_UdonWGStampEnd[n].xy-stamp.xy;
+                    float2 end=_UdonWGStampEnd[n].xy;
+                    float radius=max(.001,stamp.z);
+                    [branch] if(any(world<min(stamp.xy,end)-radius)||any(world>max(stamp.xy,end)+radius))continue;
+                    float2 segment=end-stamp.xy;
                     float length2=dot(segment,segment);
                     float t=saturate(dot(world-stamp.xy,segment)/max(length2,1e-8));
                     float2 radial=world-stamp.xy-segment*t;
-                    float d=length(radial)/max(.001,stamp.z);
+                    float radial2=dot(radial,radial);
+                    if(radial2>=radius*radius)continue;
+                    float d=sqrt(radial2)/radius;
                     float strength=(1-smoothstep(.25,1,d))*saturate(stamp.w);
                     if(strength<=0||strength<result.z)continue;
                     float2 direction=length2>.0001?segment*rsqrt(length2):radial*rsqrt(max(dot(radial,radial),1e-8));

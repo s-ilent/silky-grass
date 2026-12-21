@@ -123,7 +123,7 @@ Shader "World Grass/Opaque Comparative"
                 o.pos=float4(2,2,2,1);
                 float3 camera=ReferenceCamera();
                 uint rank=0, id=0, lod;
-                float t,side,h=0,weight,scale;
+                float t,side,h=0,weight,density;
                 #if defined(WG_BAKED)
                     lod=(uint)v.data.w; t=v.data.y; side=v.data.z;
                 #else
@@ -165,7 +165,7 @@ Shader "World Grass/Opaque Comparative"
                     LoadRoot(block,rank,root,h,id);
                 #endif
                 float d=length(root.xz-camera.xz);
-                if(!LODWeight(d,lod,rank,weight,scale)) return o;
+                if(!LODWeight(d,lod,rank,weight,density)) return o;
                 // The baked annuli still own topology. Projected size only thins within
                 // those lists, so no new root can appear outside its conservative list.
                 float r2=Rand(id^0x9e3779b9u);
@@ -185,7 +185,8 @@ Shader "World Grass/Opaque Comparative"
                 #endif
                 float projected=ProjectedWidth(lerp(profile.x,profile.y,r2),toCamera);
                 float screenDetail;
-                if(!ApplyProjectedLOD(projected,id,weight,scale,screenDetail)) return o;
+                if(!ApplyProjectedLOD(projected,id,weight,density,screenDetail)) return o;
+                float scale=min(clamp(_MaxWidthScale,1,4),pow(rcp(density),saturate(_WidthCompensation)));
                 float exposure=1;
                 #if defined(WG_WIND_EXPOSURE)
                     #if defined(WG_BAKED)

@@ -1,0 +1,132 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using UnityEngine;
+
+namespace WorldGrass.Benchmark
+{
+    // Standalone desktop test only. Never add this behaviour to a VRChat world.
+    public sealed class WorldGrassBenchmark : MonoBehaviour
+    {
+        [Serializable] public struct View
+        {
+            public string name;
+            public Vector3 position, euler;
+        }
+        public Transform grassRoot;
+        public Camera benchmarkCamera;
+        public View[] views = {
+            new View { name="meadow", position=new Vector3(0,1.7f,-12), euler=new Vector3(8,0,0) },
+            new View { name="verge", position=new Vector3(84,1.7f,-28), euler=new Vector3(5,0,0) },
+            new View { name="elevated", position=new Vector3(84,7.7f,0), euler=new Vector3(15,0,0) },
+            new View { name="lod", position=new Vector3(-48,1.7f,10), euler=new Vector3(2,0,0) }
+        };
+        [Min(16)] public int warmupFrames=120;
+        [Min(16)] public int sampleFrames=240;
+        [Range(1,10)] public int repeats=3;
+        public bool freezeAnimation=true;
+        static readonly string[] Modes={"Camera","Native","Regional","Baked"};
+        readonly FrameTiming[] timings=new FrameTiming[1];
+        struct Sample
+        {
+            public int view, mode, repeat, frame;
+            public FrameTiming timing;
+        }
+        readonly List<Sample> samples=new List<Sample>();
+        static readonly CultureInfo Invariant=CultureInfo.InvariantCulture;
+        static string Csv(string s)=>"\""+(s??"").Replace("\"","\"\"")+"\"";
+        static string Number(double value)=>value.ToString("R",Invariant);
+
+        IEnumerator Start()
+        {
+            if(!grassRoot||!benchmarkCamera||views==null||views.Length==0)
+            { Debug.LogError("World Grass benchmark: assign the baked grass root, a camera and at least one view.");yield break; }
+            var backends=new GameObject[Modes.Length];
+            for(int i=0;i<Modes.Length;i++)
+            {
+                Transform child=grassRoot.Find(Modes[i]);
+                if(!child){Debug.LogError("World Grass benchmark requires a bake with all four backends: missing "+Modes[i]);yield break;}
+                backends[i]=child.gameObject;
+            }
+            if(!grassRoot.gameObject.activeInHierarchy||!benchmarkCamera.isActiveAndEnabled)
+            { Debug.LogError("World Grass benchmark: grass root and camera must be active.");yield break; }
+            if(!FrameTimingManager.IsFeatureEnabled())
+            { Debug.LogError("World Grass benchmark: enable Frame Timing Stats or run a Development Player build.");yield break; }
+            var aggregate=grassRoot.Find("Shared distant aggregate (optional)");
+            bool aggregateActive=aggregate&&aggregate.gameObject.activeSelf;
+            bool[] active=new bool[backends.Length];for(int i=0;i<active.Length;i++)active[i]=backends[i].activeSelf;
+            int oldVsync=QualitySettings.vSyncCount,oldRate=Application.targetFrameRate;
+            float oldScale=Time.timeScale; bool oldDynamic=benchmarkCamera.allowDynamicResolution;
+            Vector3 oldPosition=benchmarkCamera.transform.position;Quaternion oldRotation=benchmarkCamera.transform.rotation;
+            QualitySettings.vSyncCount=0;Application.targetFrameRate=-1;benchmarkCamera.allowDynamicResolution=false;
+            if(freezeAnimation)Time.timeScale=0;
+            if(aggregate)aggregate.gameObject.SetActive(false);
+            int warmup=Mathf.Max(16,warmupFrames),frames=Mathf.Max(16,sampleFrames),rounds=Mathf.Clamp(repeats,1,10);
+            samples.Capacity=checked(views.Length*5*rounds*frames);
+            ulong lastTimestamp=0;
+            try
+            {
+                for(int view=0;view<views.Length;view++)
+                {
+                    benchmarkCamera.transform.SetPositionAndRotation(views[view].position,Quaternion.Euler(views[view].euler));
+                    for(int repeat=0;repeat<rounds;repeat++)
+                    {
+                        // Rotate order, including the no-grass baseline, to reduce order bias.
+                        for(int run=0;run<5;run++)
+                        {
+                            int mode=(run+repeat)%5-1;
+                            for(int i=0;i<backends.Length;i++)backends[i].SetActive(i==mode);
+                            for(int f=0;f<warmup+8;f++){FrameTimingManager.CaptureFrameTimings();yield return null;}
+                            int valid=0;
+                            for(int f=0;f<frames;f++)
+                            {
+                                FrameTimingManager.CaptureFrameTimings();yield return null;
+                                if(FrameTimingManager.GetLatestTimings(1,timings)==0)continue;
+                                FrameTiming timing=timings[0];
+                                if(timing.frameStartTimestamp==0||timing.frameStartTimestamp<=lastTimestamp)continue;
+                                lastTimestamp=timing.frameStartTimestamp;
+                                samples.Add(new Sample{view=view,mode=mode,repeat=repeat,frame=f,timing=timing});valid++;
+                            }
+                            Debug.Log($"World Grass benchmark: {views[view].name}, {ModeName(mode)}, repeat {repeat+1}: {valid}/{frames} timing records.");
+                        }
+                    }
+                }
+                WriteResults();
+            }
+            finally
+            {
+                for(int i=0;i<backends.Length;i++)backends[i].SetActive(active[i]);
+                if(aggregate)aggregate.gameObject.SetActive(aggregateActive);
+                QualitySettings.vSyncCount=oldVsync;Application.targetFrameRate=oldRate;Time.timeScale=oldScale;
+                benchmarkCamera.allowDynamicResolution=oldDynamic;benchmarkCamera.transform.SetPositionAndRotation(oldPosition,oldRotation);
+            }
+        }
+        static string ModeName(int mode)=>mode<0?"Baseline":Modes[mode];
+        void WriteResults()
+        {
+            string dir=Path.Combine(Application.persistentDataPath,"WorldGrassBench_"+DateTime.UtcNow.ToString("yyyyMMdd_HHmmss",Invariant));
+            Directory.CreateDirectory(dir);
+            using(var file=new StreamWriter(Path.Combine(dir,"frames.csv")))
+            {
+                file.WriteLine("view_id,view,backend,repeat,frame,timestamp,gpu_ms,cpu_ms,main_ms,render_ms,present_wait_ms");
+                foreach(var s in samples)
+                {
+                    var t=s.timing;
+                    // Unsupported GPU timing is missing, not a zero-cost renderer.
+                    string gpu=t.gpuFrameTime>0&&!double.IsInfinity(t.gpuFrameTime)&&!double.IsNaN(t.gpuFrameTime)?Number(t.gpuFrameTime):"";
+                    file.WriteLine(string.Join(",",s.view.ToString(Invariant),Csv(views[s.view].name),ModeName(s.mode),s.repeat.ToString(Invariant),s.frame.ToString(Invariant),t.frameStartTimestamp.ToString(Invariant),gpu,Number(t.cpuFrameTime),Number(t.cpuMainThreadFrameTime),Number(t.cpuRenderThreadFrameTime),Number(t.cpuMainThreadPresentWaitTime)));
+                }
+            }
+            File.WriteAllLines(Path.Combine(dir,"environment.txt"),new[]{
+                "Unity="+Application.unityVersion,"GPU="+SystemInfo.graphicsDeviceName,"Graphics API="+SystemInfo.graphicsDeviceType,
+                "Graphics device version="+SystemInfo.graphicsDeviceVersion,"CPU="+SystemInfo.processorType,
+                "Resolution="+benchmarkCamera.pixelWidth+"x"+benchmarkCamera.pixelHeight,"MSAA="+QualitySettings.antiAliasing,
+                "Camera FOV="+Number(benchmarkCamera.fieldOfView),"Quality="+QualitySettings.names[QualitySettings.GetQualityLevel()],
+                "Color space="+QualitySettings.activeColorSpace,"Animation frozen="+freezeAnimation,"Warmup="+warmupFrames,"Samples per run="+sampleFrames,"Repeats="+repeats,
+                "Aggregate disabled; VSync off; dynamic resolution disabled; frame timing overhead included. Whole-frame timings, not isolated grass GPU timings."});
+            Debug.Log("World Grass benchmark results: "+dir);
+        }
+    }
+}

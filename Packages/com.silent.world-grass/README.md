@@ -189,3 +189,19 @@ Existing bend bounds are preserved: total centreline bend is interpolated toward
 - `python Checks/check_layout.py` runs 51 independent CPU reference/source-contract tests. They are not Unity or UdonSharp compilation tests and do not validate graphics API ordering, texture orientation on target devices, or runtime behaviour.
 
 API reference: https://creators.vrchat.com/worlds/udon/vrc-graphics/ and https://creators.vrchat.com/worlds/udon/players/getting-players/ .
+
+## v0.11.0 — Consolidation and measurement
+
+The placement protocol is unchanged. This pass fixes several issues found in the v0.10 source, rather than adding new vegetation features.
+
+- Combine distance and projected-density compensation into one capped power, evaluated only after both LOD rejection gates. For density factors in [0,1] and a nonnegative compensation exponent, `min(cap,min(cap,a^-k)*b^-k) = min(cap,(a*b)^-k)`. Equivalent within normal floating-point rounding; removes one source-level power on projected-thinning survivors and postpones the remaining power past rejection. GPU compiler output and performance are not measured.
+- Bake the control mesh's root position and height using the same UNorm16 quantization as the procedural atlas. Existing baked comparison assets use their original unquantized roots; rebake for the improved comparison. Existing procedural assets remain compatible.
+- Reject interaction pixels outside the swept contact's expanded AABB, then reject squared radial distances beyond the contact radius before taking a square root. The strongest-stamp rule, falloff and recovery remain unchanged. This trades simple comparisons/branches for avoided distance arithmetic; it does not change the fixed 32-contact loop bound or field texture size.
+- Reset stale field history after disabling/re-enabling the optional Udon driver. Add a missing shader null check and include the optional wind-exposure payload in baker memory reporting.
+- Add a standalone benchmark sample and a standard-library CSV summarizer (`Checks/summarize_benchmark.py`). The runner cycles all four backends plus a no-grass baseline for four viewpoints, three repeats, 120 warmup frames plus eight guard frames and 240 sampling frames per case. It records whole-frame timing statistics, not GPU pass timestamps. It is deliberately a separate sample, **not for VRChat scenes**. See `Samples~/RendererBenchmark/README.md`.
+
+Regenerate Light Volumes shader variants after replacing the package: the shared LOD helper signatures retain their types but have changed output semantics from width scale to density. Do not retain a stale generated shader from v0.10. Re-import the optional Udon sample to receive its fixes. No rebake is needed for existing procedural grass, but rebake all four backends before the comparative benchmark.
+
+Validation: `python Checks/check_layout.py` passes 56 CPU reference/source-contract checks (51 previous plus 5 new). Tests cover compensation equivalence, conservative stamp rejection, quantized root equivalence, paired baseline/missing GPU handling, and source contracts. Unity C#, ShaderLab, UdonSharp, GPU timing and visual/stereo correctness remain unverified; there is no Unity executable in the development environment. No backend is declared faster based on these checks.
+
+Timing API reference: https://docs.unity3d.com/2022.3/Documentation/Manual/frame-timing-manager.html and https://docs.unity3d.com/2022.3/Documentation/ScriptReference/FrameTiming.html .
