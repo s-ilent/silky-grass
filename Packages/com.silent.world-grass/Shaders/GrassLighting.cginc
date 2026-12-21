@@ -23,7 +23,16 @@ float3 GrassAmbient(float3 root, float height, float3 groundNormal,
         float3 L0, L1r, L1g, L1b;
         // No extra point-light normal shaping: use the shared vegetation
         // response below instead, including a two-sided blade response.
-        UNITY_BRANCH if (_LVMode > .5)
+        // KeywordEnum specializes the sampling API. Keywordless legacy materials
+        // retain the dynamic mode; no external library internals are used.
+        #if defined(_LVMODE_ADDITIVEONLY)
+        const bool additiveMode = true;
+        #elif defined(_LVMODE_REPLACEAMBIENT)
+        const bool additiveMode = false;
+        #else
+        bool additiveMode = _LVMode > .5;
+        #endif
+        UNITY_BRANCH if (additiveMode)
             LightVolumeAdditiveSH(samplePosition,L0,L1r,L1g,L1b,0,groundNormal,0);
         else
             LightVolumeSH(samplePosition,L0,L1r,L1g,L1b,0,groundNormal,0);
@@ -36,7 +45,7 @@ float3 GrassAmbient(float3 root, float height, float3 groundNormal,
             float3 back = LightVolumeEvaluate(-bladeNormal,L0,L1r,L1g,L1b);
             volume = lerp(volume,max(0,max(front,back)),directionality);
         }
-        irradiance = _LVMode > .5 ? probe + volume*influence : lerp(probe,volume,influence);
+        irradiance = additiveMode ? probe + volume*influence : lerp(probe,volume,influence);
     }
     #endif
     return irradiance*_Ambient*lerp(1,ao,saturate(_BakedAOInfluence));

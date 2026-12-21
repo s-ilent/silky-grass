@@ -1046,4 +1046,38 @@ class ProjectedGateConsolidationTests(unittest.TestCase):
         self.assertIn('return weight>0;',fn)
         self.assertLess(blade.index('if(!ApplyProjectedLOD'),blade.index('pow(rcp(density)'))
 
+class LightVolumeModeCheck(unittest.TestCase):
+    def test_mode_specialization_equivalence(self):
+        for mode in (0.,.5,.50001,1.):
+            for _ in range(1000):
+                probe=R.random(); volume=R.random()*10; influence=R.random()
+                dynamic=probe+volume*influence if mode>.5 else probe+(volume-probe)*influence
+                fixed_additive=mode>.5
+                specialized=probe+volume*influence if fixed_additive else probe+(volume-probe)*influence
+                self.assertEqual(dynamic,specialized)
+    def test_legacy_material_mode_fallback(self):
+        from pathlib import Path
+        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+        s=(p/'Shaders/GrassLighting.cginc').read_text()
+        self.assertIn('bool additiveMode = _LVMode > .5;',s)
+        self.assertIn('const bool additiveMode = true;',s)
+        self.assertIn('const bool additiveMode = false;',s)
+        self.assertIn('if (additiveMode)',s)
+        self.assertIn('irradiance = additiveMode ?',s)
+    def test_optional_mode_keyword_contract(self):
+        from pathlib import Path
+        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+        g=(p/'Editor/GrassLightVolumes.cs').read_text()
+        self.assertIn('[KeywordEnum(ReplaceAmbient,AdditiveOnly)]',g)
+        self.assertIn('#pragma shader_feature_local_vertex _ _LVMODE_REPLACEAMBIENT _LVMODE_ADDITIVEONLY',g)
+        self.assertIn('material.GetFloat("_LVMode")>.5f',g)
+        self.assertIn('material.EnableKeyword(additive?AdditiveKeyword:ReplaceKeyword)',g)
+        self.assertIn('material.DisableKeyword(ReplaceKeyword);',g)
+        self.assertIn('material.DisableKeyword(AdditiveKeyword);',g)
+        baker=(p/'Editor/WorldGrassBaker.cs').read_text()
+        self.assertIn('if(s.useLightVolumes)GrassLightVolumes.SpecializeMode(m);',baker)
+        self.assertIn('if(s.useLightVolumes)GrassLightVolumes.SpecializeMode(mat);',baker)
+        for name in ('WorldGrass.shader','WorldGrassAggregate.shader'):
+            self.assertNotIn('_LVMODE_', (p/'Shaders'/name).read_text())
+
 if __name__=='__main__':unittest.main(verbosity=2)

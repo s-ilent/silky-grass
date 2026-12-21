@@ -90,6 +90,7 @@ namespace WorldGrass.Editor
             public Material Mat(string name,string keyword=null)
             {
                 var m=new Material(shader); m.name=name;
+                if(s.useLightVolumes)GrassLightVolumes.SpecializeMode(m);
                 if(keyword!=null)m.EnableKeyword(keyword);
                 if(s.interactiveDeformation)m.EnableKeyword("WG_INTERACTION");
                 m.enableInstancing=keyword=="WG_NATIVE";
@@ -436,6 +437,7 @@ namespace WorldGrass.Editor
                 var canopyShader=GrassLightVolumes.GetShader(true,s.useLightVolumes);
                 if(!canopyShader || !canopyShader.isSupported)throw new InvalidOperationException("Aggregate grass shader missing or unsupported.");
                 var mat=new Material(canopyShader){name="Distant grass aggregate"};
+                if(s.useLightVolumes)GrassLightVolumes.SpecializeMode(mat);
                 mat.SetVector("_Distances",new Vector4(s.nearDistance,s.midDistance,s.farDistance,s.aggregateDistance));
                 mat.SetColor("_RootColor",s.rootColor);mat.SetColor("_TipColor",s.tipColor);
                 if(profiles.Length>1)mat.EnableKeyword("WG_AGGREGATE_SPECIES");

@@ -55,6 +55,9 @@ test_optional_and_ping_pong_contract (__main__.InteractionCheck.test_optional_an
 test_overlap_and_zero_direction (__main__.InteractionCheck.test_overlap_and_zero_direction) ... ok
 test_scrolled_texel_centres_and_new_area (__main__.InteractionCheck.test_scrolled_texel_centres_and_new_area) ... ok
 test_swept_capsule (__main__.InteractionCheck.test_swept_capsule) ... ok
+test_legacy_material_mode_fallback (__main__.LightVolumeModeCheck.test_legacy_material_mode_fallback) ... ok
+test_mode_specialization_equivalence (__main__.LightVolumeModeCheck.test_mode_specialization_equivalence) ... ok
+test_optional_mode_keyword_contract (__main__.LightVolumeModeCheck.test_optional_mode_keyword_contract) ... ok
 test_ambient_ao_applied_once (__main__.LightingCheck.test_ambient_ao_applied_once) ... ok
 test_disabled_volume_preserves_legacy (__main__.LightingCheck.test_disabled_volume_preserves_legacy) ... ok
 test_optional_shader_source_contract (__main__.LightingCheck.test_optional_shader_source_contract) ... ok
@@ -97,6 +100,6 @@ test_quantized_exposure_and_baked_equivalence (__main__.WindExposureCheck.test_q
 test_shelter_cannot_exceed_original_bounds (__main__.WindExposureCheck.test_shelter_cannot_exceed_original_bounds) ... ok
 
 ----------------------------------------------------------------------
-Ran 97 tests in 5.318s
+Ran 100 tests in 11.761s
 
 OK
