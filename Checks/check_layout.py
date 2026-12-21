@@ -1,4 +1,4 @@
-"""Independent CPU reference tests for the actual v0.2 data protocol and math.
+"""Independent CPU reference tests for the actual v0.3 data protocol and math.
 Not a Unity compilation or a GPU benchmark. Standard library only.
 """
 import math, random, struct, unittest
@@ -100,4 +100,54 @@ class Check(unittest.TestCase):
             x=h*t*t*(lean*math.cos(a)+wind*math.cos(b)+flutter*sx)+sx*side*w*.5*(1-t*t)*4
             z=h*t*t*(lean*math.sin(a)+wind*math.sin(b)+flutter*sz)+sz*side*w*.5*(1-t*t)*4
             self.assertLessEqual(abs(x),h+2*w+1e-8);self.assertLessEqual(abs(z),h+2*w+1e-8)
+    def test_compact_header(self):
+        for y in [-8192,-8191,-100,-1,0,1,100,8191]:
+            for count in [1,16,64,256,1024]:
+                packed=y*2048+count
+                f=struct.unpack('f',struct.pack('f',packed))[0]
+                tile=math.floor(f/2048)
+                self.assertEqual((tile,int(f-tile*2048)),(y,count))
+    def test_wide_root(self):
+        for _ in range(10000):
+            q=tuple(R.randrange(65536) for _ in range(4))
+            wide=struct.unpack('<4H',pack(q))
+            self.assertEqual(q,tuple(round(struct.unpack('f',struct.pack('f',v/65535))[0]*65535) for v in wide))
+    def test_carrier_codes(self):
+        for lod in range(3):
+            sections=3-lod
+            for slot in range(65535//(2*sections+1)):
+                for j in range(2*sections+1):
+                    p=(slot%256/256,slot//256/256,(j+lod*8)/32)
+                    x,y,z=struct.unpack('<3e',struct.pack('<3e',*p))
+                    code=round(z*32)
+                    self.assertEqual((round(x*256)+256*round(y*256),code//8,code%8),(slot,lod,j))
+    def test_capacity_split(self):
+        for capacity in (64,128,256,512,1024):
+            for _ in range(300):
+                counts=[R.randrange(1,capacity+1) for _ in range(200)]
+                lists=[R.sample(range(len(counts)),R.randrange(0,80)) for _ in range(15)]
+                small=[[i for i in l if counts[i]<=capacity//4] for l in lists]
+                large=[[i for i in l if counts[i]>capacity//4] for l in lists]
+                peak=max(map(len,lists));sm=max(map(len,small));lg=max(map(len,large))
+                for l,a,b in zip(lists,small,large):
+                    self.assertEqual(sorted(l),sorted(a+b));self.assertFalse(set(a)&set(b))
+                    for lod in range(3):
+                        stride=4**lod
+                        for i in a:self.assertLessEqual((counts[i]+stride-1)//stride,(capacity//4)//stride)
+                        for i in b:self.assertLessEqual((counts[i]+stride-1)//stride,capacity//stride)
+                if sm and sm*(capacity//4)+lg*capacity<=.85*peak*capacity:
+                    self.assertLessEqual(sm*(capacity//4)+lg*capacity,.85*peak*capacity)
+    def test_stratified_lod(self):
+        for n in range(1,1030):
+            roots=list(range(n));
+            for j in range(0,n,16):
+                group=roots[j:j+16];R.shuffle(group);roots[j:j+16]=group
+            for stride in (4,16):
+                chosen=roots[::stride]
+                for j in range(0,n,16):
+                    self.assertEqual(sum(j<=x<min(n,j+16) for x in chosen),len(range(j,min(j+16,n),stride)))
+    def test_atlas_address(self):
+        for w in (1,2,4,16,64,256,512,1024):
+            for i in (0,w-1,w,w+1,16777215):
+                self.assertEqual((i & (w-1),i >> (w.bit_length()-1)),(i%w,i//w))
 if __name__=='__main__':unittest.main(verbosity=2)

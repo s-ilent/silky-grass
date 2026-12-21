@@ -6,6 +6,7 @@ Shader "World Grass/Opaque Comparative"
         [HideInInspector] _Blocks("Blocks",2D)="black"{}
         [HideInInspector] _Lookup("Camera lists",2D)="black"{}
         [HideInInspector] _NativeMap("Native lookup",2D)="black"{}
+        [HideInInspector] _RootWide("Root format",Float)=0
         [HideInInspector] _RootsWidth("Root width",Float)=1
         [HideInInspector] _BlocksWidth("Block width",Float)=1
         [HideInInspector] _LookupWidth("Lookup width",Float)=1
@@ -79,8 +80,18 @@ Shader "World Grass/Opaque Comparative"
                 // All vertices of rejected blades take the same finite outside-clip position.
                 o.pos=float4(2,2,2,1);
                 float3 camera=ReferenceCamera();
-                uint lod=(uint)v.data.w, rank=0, id=0;
-                float t=v.data.y, side=v.data.z, h=0, weight, scale;
+                uint rank=0, id=0, lod;
+                float t,side,h=0,weight,scale;
+                #if defined(WG_BAKED)
+                    lod=(uint)v.data.w; t=v.data.y; side=v.data.z;
+                #else
+                    uint code=(uint)round(v.vertex.z*32.0);
+                    lod=code/8u;
+                    uint vertexCode=code%8u, sections=3u-lod;
+                    bool tip=vertexCode==sections*2u;
+                    t=tip?1.0:(vertexCode/2u)/(float)sections;
+                    side=tip?0.0:((vertexCode&1u)!=0u?1.0:-1.0);
+                #endif
                 float3 root=0, rest=0;
                 #if defined(WG_BAKED)
                     root=mul(unity_ObjectToWorld,float4(v.root.xyz,1)).xyz;
@@ -89,7 +100,7 @@ Shader "World Grass/Opaque Comparative"
                 #else
                     uint blockID=0;
                     uint slots=(uint)_BlockCapacity / Stride(lod);
-                    uint slot=(uint)v.data.x;
+                    uint slot=(uint)round(v.vertex.x*256.0)+256u*(uint)round(v.vertex.y*256.0);
                     #if defined(WG_NATIVE)
                         if(!NativeBlock(blockID)) return o;
                     #else
@@ -100,7 +111,14 @@ Shader "World Grass/Opaque Comparative"
                     if(rank>=block.count) return o;
                     // Coherent conservative XZ block rejection before root fetch.
                     float2 offset=max(max(block.origin.xz-camera.xz,camera.xz-block.origin.xz-_TileSize.xz),0);
-                    if(dot(offset,offset)>=_Distances.z*_Distances.z) return o;
+                    float outer=_Distances[lod];
+                    if(dot(offset,offset)>outer*outer+max(1e-4,outer*outer*1e-6)) return o;
+                    if(lod>0u)
+                    {
+                        float inner=_Distances[lod-1u];
+                        float2 farOffset=max(abs(block.origin.xz-camera.xz),abs(block.origin.xz+_TileSize.xz-camera.xz));
+                        if(dot(farOffset,farOffset)<inner*inner-max(1e-4,inner*inner*1e-6)) return o;
+                    }
                     if(BlockOutsideView(block)) return o;
                     LoadRoot(block,rank,root,h,id);
                 #endif

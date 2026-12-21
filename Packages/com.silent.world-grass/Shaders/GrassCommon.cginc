@@ -23,14 +23,14 @@ uint Stride(uint lod) { return 1u << (2u * lod); }
 float FadeBefore(float d, float boundary) { return smoothstep(boundary * (1 - clamp(_Transition,.01,.45)), boundary, d); }
 bool LODWeight(float d, uint lod, uint rank, out float weight, out float widthScale)
 {
-    float a = FadeBefore(d,_Distances.x), b = FadeBefore(d,_Distances.y), c = FadeBefore(d,_Distances.z);
     uint chosen = d < _Distances.x ? 0u : d < _Distances.y ? 1u : 2u;
     weight = 0; widthScale = 1;
     if (d >= _Distances.z || chosen != lod) return false;
     if ((rank % Stride(lod)) != 0u) return false;
+    float a = FadeBefore(d,_Distances.x), b = FadeBefore(d,_Distances.y);
     if (lod == 0u) weight = rank % 4u == 0u ? 1 : 1-a;
     if (lod == 1u) weight = rank % 16u == 0u ? 1 : 1-b;
-    if (lod == 2u) weight = 1-c;
+    if (lod == 2u) weight = 1-FadeBefore(d,_Distances.z);
     float density = lerp(1,.25,a) * lerp(1,.25,b);
     widthScale = min(clamp(_MaxWidthScale,1,4),pow(rcp(density),saturate(_WidthCompensation)));
     return weight > 0;

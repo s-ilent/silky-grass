@@ -1,6 +1,7 @@
 #ifndef WG_DATA
 #define WG_DATA
 Texture2D<float4> _Roots, _Blocks, _Lookup, _NativeMap;
+float _RootWide;
 float _RootsWidth, _BlocksWidth, _LookupWidth, _NativeMapWidth;
 float4 _Grid; // camera grid origin x,z and cell size, width
 float4 _GridInfo; // height, header count, slots offset, unused
@@ -9,22 +10,29 @@ float4 _TileSize; // x,y,z, unused
 float4 Fetch(Texture2D<float4> tex,float width,uint index)
 {
     uint w=(uint)width;
-    return tex.Load(int3(index%w,index/w,0));
+    // All baked atlas widths are powers of two; avoid runtime integer division.
+    return tex.Load(int3(index & (w-1u),index >> (uint)firstbithigh(w),0));
 }
 struct Block { float3 origin; uint first; uint count; };
 Block LoadBlock(uint id)
 {
-    float4 a=Fetch(_Blocks,_BlocksWidth,id*2u);
-    float4 b=Fetch(_Blocks,_BlocksWidth,id*2u+1u);
-    Block block; block.origin=a.xyz; block.first=(uint)a.w; block.count=(uint)b.x; return block;
+    float4 a=Fetch(_Blocks,_BlocksWidth,id);
+    // Integer-valued float, including negative tile coordinates; floor is required.
+    float tileY=floor(a.y*(1.0/2048.0));
+    Block block; block.origin=float3(a.x,tileY*_TileSize.y,a.z);
+    block.first=(uint)a.w; block.count=(uint)(a.y-tileY*2048.0); return block;
 }
 uint Decode16(uint a,uint b) { return a | (b<<8); }
 void LoadRoot(Block block,uint rank,out float3 root,out float h,out uint id)
 {
     id=block.first+rank;
+    float4 q;
+    [branch] if(_RootWide>0.5) q=Fetch(_Roots,_RootsWidth,id);
+    else {
     uint4 a=(uint4)round(Fetch(_Roots,_RootsWidth,id*2u)*255);
     uint4 b=(uint4)round(Fetch(_Roots,_RootsWidth,id*2u+1u)*255);
-    float4 q=float4(Decode16(a.x,a.y),Decode16(a.z,a.w),Decode16(b.x,b.y),Decode16(b.z,b.w)) / 65535.0;
+    q=float4(Decode16(a.x,a.y),Decode16(a.z,a.w),Decode16(b.x,b.y),Decode16(b.z,b.w)) / 65535.0;
+    }
     root=block.origin+q.xyz*_TileSize.xyz; h=q.w*_HeightMax;
 }
 bool CameraBlock(float3 camera,uint slot,out uint blockID)
