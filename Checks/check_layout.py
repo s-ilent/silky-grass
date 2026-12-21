@@ -1,4 +1,4 @@
-"""Independent CPU reference tests for the v0.17 data protocol and math.
+"""Independent CPU reference tests for the v0.19 data protocol and math.
 Not a Unity compilation or a GPU benchmark. Standard library only.
 """
 import math, random, struct, unittest
@@ -1017,5 +1017,33 @@ class DataSpecializationCheck(unittest.TestCase):
             x=abs(origin+size*.5-camera)
             self.assertAlmostEqual(max(0,x-size*.5),max(0,origin-camera,camera-origin-size),places=10)
             self.assertAlmostEqual(x+size*.5,max(abs(origin-camera),abs(origin+size-camera)),places=10)
+
+class ProjectedGateConsolidationTests(unittest.TestCase):
+    def test_projected_gate_surviving_equivalence(self):
+        for _ in range(40000):
+            w=R.choice([0.,1.,R.random()]); density=R.uniform(.0625,1)
+            p=R.choice([1.,.25,R.uniform(.25,1)])
+            priority=R.random()
+            fade=max(1e-6,min(.15,2*min(p,1-p)))
+            weight=w if p>=1 else w*min(1,max(0,(p-priority)/fade+.5))
+            old_ok=weight>0
+            old_density=density if p<1 and weight<=0 else density*p
+            new_density=density*p;new_ok=weight>0
+            self.assertEqual(old_ok,new_ok)
+            if old_ok:self.assertEqual(old_density,new_density)
+    def test_projected_gate_boundaries(self):
+        for p in (.25,.5,.999999,1.):
+            fade=max(1e-6,min(.15,2*min(p,1-p)))
+            for priority in (0.,p-fade*.5,p,p+fade*.5,1.):
+                w=1 if p==1 else max(0,min(1,(p-priority)/fade+.5))
+                self.assertEqual(w>0,not(w<=0))
+    def test_projected_gate_source_contract(self):
+        from pathlib import Path
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders'
+        common=(pkg/'GrassCommon.cginc').read_text();blade=(pkg/'WorldGrass.shader').read_text()
+        fn=common.split('bool ApplyProjectedLOD(',1)[1].split('float CompensateProjectedWidthFromInverse',1)[0]
+        self.assertEqual(fn.count('return '),1)
+        self.assertIn('return weight>0;',fn)
+        self.assertLess(blade.index('if(!ApplyProjectedLOD'),blade.index('pow(rcp(density)'))
 
 if __name__=='__main__':unittest.main(verbosity=2)

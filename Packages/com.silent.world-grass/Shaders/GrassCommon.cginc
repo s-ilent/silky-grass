@@ -91,7 +91,7 @@ bool ApplyProjectedLOD(float projected, uint id, inout float weight, inout float
         float priority=Rand(id^0xa511e9b3u);
         float fade=max(1e-6,min(.15,2*min(projectedDensity,1-projectedDensity)));
         weight*=saturate((projectedDensity-priority)/fade+.5);
-        if(weight<=0) return false;
+        // One final rejection gate below; rejected density is never consumed.
     }
     density*=projectedDensity;
     return weight>0;

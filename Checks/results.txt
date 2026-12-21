@@ -66,6 +66,9 @@ test_exact_native_id_and_padded_texture_bytes (__main__.PackedDataCheck.test_exa
 test_exhaustive_surface_exposure_pairs (__main__.PackedDataCheck.test_exhaustive_surface_exposure_pairs) ... ok
 test_inline_zero_and_ordered_list_sharing (__main__.PackedDataCheck.test_inline_zero_and_ordered_list_sharing) ... ok
 test_packed_source_contract (__main__.PackedDataCheck.test_packed_source_contract) ... ok
+test_projected_gate_boundaries (__main__.ProjectedGateConsolidationTests.test_projected_gate_boundaries) ... ok
+test_projected_gate_source_contract (__main__.ProjectedGateConsolidationTests.test_projected_gate_source_contract) ... ok
+test_projected_gate_surviving_equivalence (__main__.ProjectedGateConsolidationTests.test_projected_gate_surviving_equivalence) ... ok
 test_biased_reciprocal_all_valid_capacity_boundaries (__main__.RGARefinementCheck.test_biased_reciprocal_all_valid_capacity_boundaries) ... ok
 test_reciprocal_error_budget (__main__.RGARefinementCheck.test_reciprocal_error_budget) ... ok
 test_shadow_contract (__main__.RGARefinementCheck.test_shadow_contract) ... ok
@@ -94,6 +97,6 @@ test_quantized_exposure_and_baked_equivalence (__main__.WindExposureCheck.test_q
 test_shelter_cannot_exceed_original_bounds (__main__.WindExposureCheck.test_shelter_cannot_exceed_original_bounds) ... ok
 
 ----------------------------------------------------------------------
-Ran 94 tests in 6.966s
+Ran 97 tests in 5.318s
 
 OK
