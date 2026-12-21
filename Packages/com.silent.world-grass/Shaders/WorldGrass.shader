@@ -75,12 +75,12 @@ Shader "World Grass/Opaque Comparative"
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
-            #pragma shader_feature_local _ WG_NATIVE WG_BAKED
-            #pragma shader_feature_local _ WG_SURFACE
-            #pragma shader_feature_local _ WG_NORMALS
-            #pragma shader_feature_local _ WG_TRAITS
-            #pragma shader_feature_local _ WG_WIND_EXPOSURE
-            #pragma shader_feature_local _ WG_INTERACTION
+            #pragma shader_feature_local_vertex _ WG_NATIVE WG_BAKED
+            #pragma shader_feature_local_vertex _ WG_SURFACE
+            #pragma shader_feature_local_vertex _ WG_NORMALS
+            #pragma shader_feature_local_vertex _ WG_TRAITS
+            #pragma shader_feature_local_vertex _ WG_WIND_EXPOSURE
+            #pragma shader_feature_local_vertex _ WG_INTERACTION
             #pragma multi_compile_instancing
             #pragma instancing_options assumeuniformscaling nolightprobe nolightmap nolodfade
             #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
@@ -125,7 +125,7 @@ Shader "World Grass/Opaque Comparative"
                 o.pos=float4(2,2,2,1);
                 float3 camera=ReferenceCamera();
                 uint rank=0, id=0, lod;
-                float t,side,h=0,weight,density;
+                float t,side,h=0,weight,density,bandFade;
                 #if defined(WG_BAKED)
                     lod=(uint)v.data.w; t=v.data.y; side=v.data.z;
                 #else
@@ -143,15 +143,19 @@ Shader "World Grass/Opaque Comparative"
                     rest=mul(unity_ObjectToWorld,v.vertex).xyz;
                 #else
                     uint blockID=0;
-                    uint slots=(uint)_BlockCapacity / Stride(lod);
+                    uint stride=Stride(lod);
                     uint slot=(uint)round(v.vertex.x*256.0)+256u*(uint)round(v.vertex.y*256.0);
                     #if defined(WG_NATIVE)
                         if(!NativeBlock(blockID)) return o;
+                        // Each native mesh is exactly one block. No quotient or modulo.
+                        rank=slot*stride;
                     #else
-                        if(!CameraBlock(camera,slot/slots+(uint)_GridInfo.z,blockID)) return o;
+                        uint slots=(uint)_BlockCapacity >> (2u*lod);
+                        uint blockSlot=slot/slots;
+                        if(!CameraBlock(camera,blockSlot+(uint)_GridInfo.z,blockID)) return o;
+                        rank=(slot-blockSlot*slots)*stride;
                     #endif
                     Block block=LoadBlock(blockID);
-                    rank=(slot%slots)*Stride(lod);
                     if(rank>=block.count) return o;
                     // Coherent conservative XZ block rejection before root fetch.
                     float2 offset=max(max(block.origin.xz-camera.xz,camera.xz-block.origin.xz-_TileSize.xz),0);
@@ -167,7 +171,7 @@ Shader "World Grass/Opaque Comparative"
                     LoadRoot(block,rank,root,h,id);
                 #endif
                 float d=length(root.xz-camera.xz);
-                if(!LODWeight(d,lod,rank,weight,density)) return o;
+                if(!LODWeight(d,lod,rank,weight,density,bandFade)) return o;
                 // The baked annuli still own topology. Projected size only thins within
                 // those lists, so no new root can appear outside its conservative list.
                 float r2=Rand(id^0x9e3779b9u);
@@ -220,16 +224,18 @@ Shader "World Grass/Opaque Comparative"
                 #if defined(WG_INTERACTION)
                 ApplyGrassInteraction(s,root);
                 #endif
-                if(_EdgeWidthCompensation>0) scale=CompensateProjectedWidth(projected,toCamera,s.side,scale);
-                float oldT=t;
-                t=MorphBladeT(t,lod,d);
+                if(_EdgeWidthCompensation>0 && scale<clamp(_MaxWidthScale,1,4)) scale=CompensateProjectedWidth(projected,toCamera,s.side,scale);
+                #if defined(WG_BAKED)
+                    float oldT=t;
+                #endif
+                t=MorphBladeTWithFade(t,lod,bandFade);
                 #if defined(WG_BAKED)
                     // Rest vertex is authored at oldT. Correct only the morph offset.
                     if(t!=oldT) rest+=RestPosition(root,h,s,t,side)-RestPosition(root,h,s,oldT,side);
+                    float3 world=DeformPosition(rest,h,s,t,side,scale*weight);
                 #else
-                    rest=RestPosition(root,h,s,t,side);
+                    float3 world=EvaluateDeformedBlade(root,h,s,t,side,scale*weight);
                 #endif
-                float3 world=DeformPosition(rest,h,s,t,side,scale*weight);
                 v.vertex=mul(unity_WorldToObject,float4(world,1));
                 o.pos=UnityObjectToClipPos(v.vertex);
                 float3 groundNormal=float3(0,1,0);

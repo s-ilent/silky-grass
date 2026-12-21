@@ -67,6 +67,12 @@ test_species_deformation_bound (__main__.SpeciesCheck.test_species_deformation_b
 test_species_shader_and_baker_contract (__main__.SpeciesCheck.test_species_shader_and_baker_contract) ... ok
 test_trait_bytes_and_baked_float (__main__.SpeciesCheck.test_trait_bytes_and_baked_float) ... ok
 test_weighted_selection (__main__.SpeciesCheck.test_weighted_selection) ... ok
+test_direct_curve_equivalence (__main__.VertexHotPathCheck.test_direct_curve_equivalence) ... ok
+test_hot_path_source_contract (__main__.VertexHotPathCheck.test_hot_path_source_contract) ... ok
+test_lod_fade_equivalence_including_overlapping_bands (__main__.VertexHotPathCheck.test_lod_fade_equivalence_including_overlapping_bands) ... ok
+test_saturated_width_early_out (__main__.VertexHotPathCheck.test_saturated_width_early_out) ... ok
+test_slot_division_equivalence (__main__.VertexHotPathCheck.test_slot_division_equivalence) ... ok
+test_stage_specific_keyword_counts (__main__.VertexHotPathCheck.test_stage_specific_keyword_counts) ... ok
 test_direction_convention_and_continuity (__main__.WindExposureCheck.test_direction_convention_and_continuity) ... ok
 test_distance_weight_and_wall_shelter (__main__.WindExposureCheck.test_distance_weight_and_wall_shelter) ... ok
 test_double_sided_ray_and_distance_limit (__main__.WindExposureCheck.test_double_sided_ray_and_distance_limit) ... ok
@@ -75,6 +81,6 @@ test_quantized_exposure_and_baked_equivalence (__main__.WindExposureCheck.test_q
 test_shelter_cannot_exceed_original_bounds (__main__.WindExposureCheck.test_shelter_cannot_exceed_original_bounds) ... ok
 
 ----------------------------------------------------------------------
-Ran 75 tests in 3.663s
+Ran 81 tests in 3.882s
 
 OK

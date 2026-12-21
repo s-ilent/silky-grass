@@ -31,9 +31,9 @@ Shader "World Grass/Opaque Aggregate"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_instancing
-            #pragma shader_feature_local _ WG_AGGREGATE_SPECIES
-            #pragma shader_feature_local _ WG_WIND_EXPOSURE
-            #pragma shader_feature_local _ WG_INTERACTION
+            #pragma shader_feature_local_vertex _ WG_AGGREGATE_SPECIES
+            #pragma shader_feature_local_vertex _ WG_WIND_EXPOSURE
+            #pragma shader_feature_local_vertex _ WG_INTERACTION
             #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
             #pragma multi_compile_fog
             #include "GrassCommon.cginc"

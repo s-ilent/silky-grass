@@ -1,4 +1,4 @@
-"""Independent CPU reference tests for the v0.14 data protocol and math.
+"""Independent CPU reference tests for the v0.15 data protocol and math.
 Not a Unity compilation or a GPU benchmark. Standard library only.
 """
 import math, random, struct, unittest
@@ -535,7 +535,7 @@ class InteractionCheck(unittest.TestCase):
         pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
         common=(pkg/'Shaders/GrassCommon.cginc').read_text();blade=(pkg/'Shaders/WorldGrass.shader').read_text();agg=(pkg/'Shaders/WorldGrassAggregate.shader').read_text();update=(pkg/'Shaders/GrassInteractionUpdate.shader').read_text();driver=(pkg/'Samples~/InteractiveGrass/WorldGrassInteraction.cs').read_text();baker=(pkg/'Editor/WorldGrassBaker.cs').read_text()
         self.assertIn('public bool interactiveDeformation=false;',baker)
-        for shader in (blade,agg):self.assertIn('#pragma shader_feature_local _ WG_INTERACTION',shader)
+        for shader in (blade,agg):self.assertIn('#pragma shader_feature_local_vertex _ WG_INTERACTION',shader)
         self.assertIn('ApplyGrassInteraction(s,root)',blade);self.assertIn('SampleGrassInteraction(anchor).z',agg)
         self.assertIn('VRCGraphics.Blit(front,back,updateMaterial)',driver);self.assertIn('SwapFields();rect=next;Publish()',driver)
         self.assertIn('ZWrite Off ZTest Always',update);self.assertIn('if(_UdonWGUpdateParams.z>.5) return 0',update)
@@ -766,7 +766,7 @@ class AdaptiveCapacityCheck(unittest.TestCase):
         self.assertIn('candidate.Count>=3',planner);self.assertIn('draws>baseDraws+2',planner)
         self.assertIn('100L*cost>85L*threshold',planner)
         self.assertIn('capacity=bucket.max*stride',baker);self.assertIn('bucket.Contains(GrassCapacityPlanner.Required(rootCounts[id],stride))',baker)
-        self.assertIn('uint slots=(uint)_BlockCapacity / Stride(lod)',shader);self.assertIn('rank=(slot%slots)*Stride(lod)',shader)
+        self.assertIn('uint slots=(uint)_BlockCapacity >> (2u*lod)',shader);self.assertIn('rank=(slot-blockSlot*slots)*stride',shader)
 
 def wedge_visible(eye,angle,bounds):
     x,z,X,Z=bounds; f=(math.cos(angle),math.sin(angle));r=(-f[1],f[0]);c=((x+X)/2-eye[0],(z+Z)/2-eye[1]);e=((X-x)/2,(Z-z)/2)
@@ -836,5 +836,68 @@ class DirectionalBoundsCheck(unittest.TestCase):
         p=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass';b=(p/'Editor/WorldGrassBaker.cs').read_text();l=(p/'Editor/GrassCameraLookup.cs').read_text();v=(p/'Editor/GrassViewPartition.cs').read_text()
         self.assertIn('sumSlots*100>baseSlots*115',b);self.assertIn('sumDraws>baseDraws+2',b);self.assertIn('bestScore=baseScore*.85',b);self.assertIn('childLookup>parentLookup*2',b)
         self.assertIn('GrassCameraLookup.DrawMembership(selected,Include,peak,maxBlocks)',b);self.assertIn('BoundsFor(ids.Select(id=>blocks[id]))',b);self.assertIn('result[slot/blocksPerDraw].Add(id)',l);self.assertIn('used exclusively for scoring a bake choice',v.lower())
+
+class VertexHotPathCheck(unittest.TestCase):
+    def test_stage_specific_keyword_counts(self):
+        from pathlib import Path
+        import re
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders'
+        for name,count in [('WorldGrass.shader',96),('WorldGrassAggregate.shader',8)]:
+            src=(pkg/name).read_text()
+            sets=re.findall(r'^\s*#pragma shader_feature_local_vertex (.+)$',src,re.M)
+            self.assertEqual(math.prod(len(x.split()) for x in sets),count)
+            self.assertNotRegex(src,r'#pragma shader_feature_local ')
+            # Grass-specific keywords must not change vertex-to-fragment interface or fragment body.
+            self.assertNotIn('WG_',src.split('struct v2f {',1)[1].split('};',1)[0])
+            self.assertNotIn('WG_',src.split('half4 frag(',1)[1])
+    def test_lod_fade_equivalence_including_overlapping_bands(self):
+        for _ in range(30000):
+            a=R.uniform(.05,100); b=a+R.uniform(.0001,100); c=b+R.uniform(.0001,100)
+            d=R.choice([R.uniform(0,c),a,b,c]); trans=R.uniform(.01,.45)
+            def f(boundary):
+                t=max(0,min(1,(d-boundary*(1-trans))/(boundary*trans)))
+                return t*t*(3-2*t)
+            lod=0 if d<a else 1 if d<b else 2; rank=R.randrange(1024)
+            if d>=c or rank%4**lod:continue
+            x,y=f(a),f(b); old=(1 if rank%4==0 else 1-x) if lod==0 else (1 if rank%16==0 else 1-y) if lod==1 else 1-f(c)
+            band=f((a,b,c)[lod]); w=(1 if rank&3==0 else 1-band) if lod==0 else (1 if rank&15==0 else 1-band) if lod==1 else 1-band
+            density=(1-.75*band)*(1-.75*y) if lod==0 else .25*(1-.75*band) if lod==1 else .0625
+            self.assertAlmostEqual(old,w,places=10); self.assertAlmostEqual((1-.75*x)*(1-.75*y),density,places=10)
+            if lod<2:
+                t=R.random(); m=R.random(); target=.5 if lod==0 else 1
+                self.assertAlmostEqual(t+(target-t)*f((a,b,c)[lod])*m,t+(target-t)*band*m,places=10)
+    def test_slot_division_equivalence(self):
+        for _ in range(20000):
+            lod=R.randrange(3); stride=4**lod; slots=R.randrange(1,1025); slot=R.randrange(65535)
+            q=slot//slots; self.assertEqual((slot-q*slots)*stride,(slot%slots)*stride)
+            self.assertEqual((slots*stride)>>(2*lod),slots)
+            native=slot%slots; self.assertEqual(native*stride,(native%slots)*stride)
+    def test_direct_curve_equivalence(self):
+        for _ in range(20000):
+            h=R.uniform(.01,4); t=R.random(); side=R.choice([-1,0,1]); width=R.uniform(.001,1); scale=R.uniform(0,4)
+            lean=[R.uniform(-.45,.45) for i in range(2)]; wind=[R.uniform(-.55,.55) for i in range(2)]; bend=[a+b for a,b in zip(lean,wind)]
+            theta=R.uniform(0,2*math.pi); axis=[math.cos(theta),math.sin(theta)]; comp=R.random(); preservation=R.random(); b2=sum(x*x for x in bend)
+            arc=.5*(math.sqrt(1+.178632795*b2)+math.sqrt(1+2.488033872*b2)); L=1+(1/arc-1)*preservation
+            for j in range(2):
+                w=axis[j]*side*width*.5*(1-t*t); rest=h*lean[j]*t*t+w
+                old=rest+h*(L*bend[j]-lean[j])*t*t+w*(scale-1)
+                new=h*L*bend[j]*t*t+w*scale
+                self.assertAlmostEqual(old,new,places=12)
+            self.assertAlmostEqual(h*t+h*t*(L*(1-.55*comp)-1),h*t*L*(1-.55*comp),places=12)
+    def test_saturated_width_early_out(self):
+        for _ in range(10000):
+            cap=R.uniform(1,4); desired=R.uniform(cap,1e4); influence=R.random()
+            self.assertEqual(min(cap,cap+(desired-cap)*influence),cap)
+    def test_hot_path_source_contract(self):
+        from pathlib import Path
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders'
+        blade=(pkg/'WorldGrass.shader').read_text(); common=(pkg/'GrassCommon.cginc').read_text()
+        self.assertIn('rank=slot*stride;',blade); self.assertIn('uint blockSlot=slot/slots;',blade)
+        self.assertIn('LODWeight(d,lod,rank,weight,density,bandFade)',blade)
+        self.assertIn('MorphBladeTWithFade(t,lod,bandFade)',blade)
+        self.assertIn('density = .0625;',common)
+        self.assertIn('EvaluateDeformedBlade(root,h,s,t,side,scale*weight)',blade)
+        self.assertIn('DeformPosition(rest,h,s,t,side,scale*weight)',blade)
+        self.assertIn('scale<clamp(_MaxWidthScale,1,4)',blade)
 
 if __name__=='__main__':unittest.main(verbosity=2)

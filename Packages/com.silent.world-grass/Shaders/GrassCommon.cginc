@@ -34,18 +34,38 @@ uint Hash(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68
 float Rand(uint x) { return (Hash(x) & 0xffffffu) * (1.0 / 16777216.0); }
 uint Stride(uint lod) { return 1u << (2u * lod); }
 float FadeBefore(float d, float boundary) { return smoothstep(boundary * (1 - clamp(_Transition,.01,.45)), boundary, d); }
-bool LODWeight(float d, uint lod, uint rank, out float weight, out float density)
+// The active annulus owns its topology. Prior boundaries are fully faded;
+// a future boundary can overlap the near fade when distances are tightly spaced.
+bool LODWeight(float d, uint lod, uint rank, out float weight, out float density, out float bandFade)
 {
     uint chosen = d < _Distances.x ? 0u : d < _Distances.y ? 1u : 2u;
-    weight = 0; density = 1;
+    weight = 0; density = 1; bandFade = 0;
     if (d >= _Distances.z || chosen != lod) return false;
-    if ((rank % Stride(lod)) != 0u) return false;
-    float a = FadeBefore(d,_Distances.x), b = FadeBefore(d,_Distances.y);
-    if (lod == 0u) weight = rank % 4u == 0u ? 1 : 1-a;
-    if (lod == 1u) weight = rank % 16u == 0u ? 1 : 1-b;
-    if (lod == 2u) weight = 1-FadeBefore(d,_Distances.z);
-    density = lerp(1,.25,a) * lerp(1,.25,b);
+    if ((rank & (Stride(lod)-1u)) != 0u) return false;
+    bandFade = FadeBefore(d,_Distances[lod]);
+    if (lod == 0u)
+    {
+        weight = (rank & 3u) == 0u ? 1 : 1-bandFade;
+        // Preserve the original overlapping-transition behavior.
+        density = lerp(1,.25,bandFade) * lerp(1,.25,FadeBefore(d,_Distances.y));
+    }
+    else if (lod == 1u)
+    {
+        weight = (rank & 15u) == 0u ? 1 : 1-bandFade;
+        density = .25 * lerp(1,.25,bandFade);
+    }
+    else
+    {
+        weight = 1-bandFade;
+        density = .0625;
+    }
     return weight > 0;
+}
+// Legacy generated shader compatibility. Regenerate Light Volumes to use the new path.
+bool LODWeight(float d, uint lod, uint rank, out float weight, out float density)
+{
+    float bandFade;
+    return LODWeight(d,lod,rank,weight,density,bandFade);
 }
 // Nominal projection, using an eye-independent reference and fixed focal length.
 // This is deliberately not a per-eye raster-space measurement (or a dynamic-resolution signal).
@@ -82,13 +102,15 @@ float CompensateProjectedWidth(float projected,float3 toCamera,float2 side,float
     float target=max(widthScale,max(.01,_MinProjectedWidth)/max(projected*facing,.01));
     return min(clamp(_MaxWidthScale,1,4),lerp(widthScale,target,saturate(_EdgeWidthCompensation)));
 }
+float MorphBladeTWithFade(float t,uint lod,float bandFade)
+{
+    if(lod>=2u || t<=0 || t>=1) return t;
+    return lerp(t,lod==0u?.5:1.0,bandFade*saturate(_TopologyMorph));
+}
 float MorphBladeT(float t,uint lod,float d)
 {
-    // At the band edge duplicate rows coincide, leaving precisely the next LOD's
-    // nondegenerate triangles. Root and tip never move due to this morph.
     if(lod>=2u || t<=0 || t>=1) return t;
-    float f=FadeBefore(d,_Distances[lod])*saturate(_TopologyMorph);
-    return lerp(t,lod==0u?.5:1.0,f);
+    return MorphBladeTWithFade(t,lod,FadeBefore(d,_Distances[lod]));
 }
 float _WindExposureInfluence;
 float WindExposure(float4 exposure,float2 direction)
@@ -167,16 +189,29 @@ float3 RestPosition(float3 root,float h,BladeShape s,float t,float side)
     float2 xz=h*s.lean*t*t+s.side*(side*s.width*.5*(1-t*t));
     return root+float3(xz.x,h*t,xz.y);
 }
+float BladeLengthScale(float2 bend)
+{
+    // Two-point Gauss-Legendre estimate of integral sqrt(1+4*|bend|^2*t^2) dt.
+    float b2=dot(bend,bend);
+    float arc=.5*(sqrt(1+.178632795*b2)+sqrt(1+2.488033872*b2));
+    return lerp(1,rcp(arc),saturate(_LengthPreservation));
+}
 float3 DeformPosition(float3 rest,float h,BladeShape s,float t,float side,float widthScale)
 {
     float2 bend=s.lean+s.wind;
-    // Two-point Gauss-Legendre estimate of integral sqrt(1+4*|bend|^2*t^2) dt.
-    // Scale the centreline, not the width. Root and rest-control equivalence are preserved.
-    float b2=dot(bend,bend);
-    float arc=.5*(sqrt(1+.178632795*b2)+sqrt(1+2.488033872*b2));
-    float lengthScale=lerp(1,rcp(arc),saturate(_LengthPreservation));
+    float lengthScale=BladeLengthScale(bend);
     float2 xz=h*(lengthScale*bend-s.lean)*t*t+s.side*(side*s.width*.5*(1-t*t)*(widthScale-1));
     return rest+float3(xz.x,h*t*(lengthScale*(1-.55*s.compression)-1),xz.y);
+}
+// Procedural carriers need no rest vertex. Evaluate the final curve directly,
+// rather than adding the rest shape and then subtracting it again.
+float3 EvaluateDeformedBlade(float3 root,float h,BladeShape s,float t,float side,float widthScale)
+{
+    float2 bend=s.lean+s.wind;
+    float lengthScale=BladeLengthScale(bend);
+    float t2=t*t;
+    float2 xz=h*lengthScale*bend*t2+s.side*(side*s.width*.5*(1-t2)*widthScale);
+    return root+float3(xz.x,h*t*lengthScale*(1-.55*s.compression),xz.y);
 }
 float3 BladeNormal(BladeShape s,float t)
 {
