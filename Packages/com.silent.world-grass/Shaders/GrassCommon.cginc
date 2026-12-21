@@ -9,6 +9,8 @@ float4 _RootColor, _TipColor;
 float _Variation, _Wrap, _Ambient, _RootAO, _NormalFade;
 float _GroundColorInfluence, _TipGroundInfluence, _BakedAOInfluence, _SurfaceNormalInfluence;
 float _WindTurbulence, _LengthPreservation;
+float _ProjectedLOD, _ReferenceFocalPixels, _MinProjectedWidth, _FullProjectedWidth;
+float _ProjectedDensityFloor, _EdgeWidthCompensation, _TopologyMorph;
 float3 DecodeSurfaceNormal(float2 encoded)
 {
     float2 p=encoded*2-1;
@@ -46,11 +48,54 @@ bool LODWeight(float d, uint lod, uint rank, out float weight, out float widthSc
     widthScale = min(clamp(_MaxWidthScale,1,4),pow(rcp(density),saturate(_WidthCompensation)));
     return weight > 0;
 }
+// Nominal projection, using an eye-independent reference and fixed focal length.
+// This is deliberately not a per-eye raster-space measurement (or a dynamic-resolution signal).
+float ProjectedWidth(float width, float3 toCamera)
+{
+    return width * max(1,_ReferenceFocalPixels) * rsqrt(max(dot(toCamera,toCamera),.01));
+}
+bool ApplyProjectedLOD(float projected, uint id, inout float weight, inout float widthScale, out float detail)
+{
+    float low=max(.01,_MinProjectedWidth);
+    float high=max(low+.01,_FullProjectedWidth);
+    detail=lerp(1,smoothstep(low,high,projected),saturate(_ProjectedLOD));
+    float density=lerp(clamp(_ProjectedDensityFloor,.25,1),1,detail);
+    // Stable independent gate, shared across all distance-LOD carriers. Width fade precedes removal.
+    // Adapt the fade near the endpoints to keep the transition within [0,1].
+    // For uniform hash priorities the expected summed width weight equals density.
+    if(density<1)
+    {
+        float priority=Rand(id^0xa511e9b3u);
+        float fade=max(1e-6,min(.15,2*min(density,1-density)));
+        weight*=saturate((density-priority)/fade+.5);
+        if(weight<=0) return false;
+        widthScale=min(clamp(_MaxWidthScale,1,4),widthScale*pow(rcp(density),saturate(_WidthCompensation)));
+    }
+    return weight>0;
+}
+float CompensateProjectedWidth(float projected,float3 toCamera,float2 side,float widthScale)
+{
+    // Project the width axis perpendicular to the reference viewing ray. This is a
+    // cheap silhouette-width proxy, not exact projected area for a curved blade.
+    float3 view=toCamera*rsqrt(max(dot(toCamera,toCamera),1e-6));
+    float axisDot=dot(view.xz,side);
+    float facing=sqrt(max(0,1-axisDot*axisDot));
+    float target=max(widthScale,max(.01,_MinProjectedWidth)/max(projected*facing,.01));
+    return min(clamp(_MaxWidthScale,1,4),lerp(widthScale,target,saturate(_EdgeWidthCompensation)));
+}
+float MorphBladeT(float t,uint lod,float d)
+{
+    // At the band edge duplicate rows coincide, leaving precisely the next LOD's
+    // nondegenerate triangles. Root and tip never move due to this morph.
+    if(lod>=2u || t<=0 || t>=1) return t;
+    float f=FadeBefore(d,_Distances[lod])*saturate(_TopologyMorph);
+    return lerp(t,lod==0u?.5:1.0,f);
+}
 struct BladeShape { float2 side, lean, wind; float width; float random; };
-BladeShape Shape(float3 root, uint id)
+BladeShape Shape(float3 root, uint id, float r2)
 {
     BladeShape s;
-    float r = Rand(id), r2 = Rand(id ^ 0x9e3779b9u);
+    float r = Rand(id);
     float sn,cs; sincos(r * 6.28318530718,sn,cs);
     s.side=float2(-sn,cs);
     s.lean=float2(cs,sn)*clamp(_Bend,0,.45)*lerp(.4,1,r2);

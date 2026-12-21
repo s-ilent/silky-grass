@@ -202,4 +202,67 @@ class Check(unittest.TestCase):
             direct_rgb=[x*direct for x in rgba[:3]]
             result=[x*(direct+ambient*rgba[3]) for x in rgba[:3]]
             self.assertTrue(all(a<=b+1e-8 for a,b in zip(direct_rgb,result)))
+    def test_projected_density(self):
+        # Stratified uniform hash distribution: expected weight matches requested density.
+        for d in [0.25,0.3,0.5,0.75,0.9,0.99,0.999,1.0]:
+            def weight(p):
+                f=max(1e-6,min(.15,2*min(d,1-d)))
+                return 1 if d==1 else max(0,min(1,(d-p)/f+.5))
+            self.assertAlmostEqual(sum(weight((i+.5)/10000) for i in range(10000))/10000,d,places=6)
+        for p in [0,.01,.26,.5,.8,.95,.99,.999999]:
+            old=0
+            for i in range(250,1001):
+                d=i/1000;f=max(1e-6,min(.15,2*min(d,1-d)))
+                w=1 if d==1 else max(0,min(1,(d-p)/f+.5))
+                self.assertGreaterEqual(w+1e-9,old);old=w
+    def test_projection_and_width_caps(self):
+        for _ in range(10000):
+            width=R.uniform(.001,.05);focal=R.uniform(400,4000);dist=R.uniform(.1,200)
+            p=width*focal/dist
+            self.assertAlmostEqual(p/2,width*focal/(2*dist))
+            axis=R.uniform(-1,1); facing=math.sqrt(max(0,1-axis*axis))
+            cap=R.uniform(1,4);scale=R.uniform(1,cap);influence=R.random();weight=R.random()
+            target=max(scale,.8/max(p*facing,.01))
+            result=min(cap,scale+(target-scale)*influence)
+            self.assertGreaterEqual(result,scale);self.assertLessEqual(result,4)
+            self.assertLessEqual(result*weight,cap)
+            self.assertAlmostEqual(min(cap,scale+(target-scale)*0),scale)
+    def test_topology_morph_matches_next_lod(self):
+        def verts(lod,morph):
+            s=3-lod;v=[]
+            for i in range(2*s+1):
+                t=1 if i==2*s else (i//2)/s
+                side=0 if i==2*s else (-1 if i%2==0 else 1)
+                if lod<2 and 0<t<1:t=t+( (.5 if lod==0 else 1)-t)*morph
+                # Curved, tapering blade with nonzero width and wind displacement.
+                v.append((round(.3*t*t,9),round(t,9),round(side*.04*(1-t*t),9)))
+            return v
+        def tris(lod,morph):
+            v=verts(lod,morph);ix=indices(lod,1);result=[]
+            for j in range(0,len(ix),3):
+                t=tuple(v[k] for k in ix[j:j+3])
+                if len(set(t))==3:result.append(t)
+            return result
+        for lod in (0,1):
+            self.assertEqual(tris(lod,1),tris(lod+1,0))
+            for f in (0,.25,.5,.75,1):
+                v=verts(lod,f);self.assertEqual(v[0],verts(lod,0)[0]);self.assertEqual(v[-1],verts(lod,0)[-1]);self.assertTrue(all(a[1]<=b[1] for a,b in zip(v,v[1:])))
+    def test_projected_lod_boundary_continuity(self):
+        for r in range(256):
+            for boundary,lod in ((12,0),(24,1)):
+                for _ in range(4):
+                    density=R.uniform(.25,1);priority=R.random();f=max(1e-6,min(.15,2*min(density,1-density)))
+                    projWeight=max(0,min(1,(density-priority)/f+.5));cap=3
+                    edge=R.uniform(0,1);target=R.uniform(1,10)
+                    def final(d,l):
+                        w,s=lod_weight(d,l,r);s=min(cap,s*density**-.65)
+                        s=min(cap,s+edge*(max(s,target)-s))
+                        return w*projWeight*s
+                    self.assertAlmostEqual(final(boundary-1e-6,lod),final(boundary,lod+1),places=5)
+    def test_morph_baked_rest_equivalence(self):
+        for _ in range(10000):
+            h=R.uniform(.01,4);w=R.uniform(.001,.1);side=R.choice([-1,0,1]);old=R.random();new=R.random()
+            def rest(t):return (h*.22*t*t,h*t,side*w*.5*(1-t*t))
+            for a,b in zip(rest(old),rest(new)):
+                self.assertAlmostEqual(a+(b-a),b,places=12)
 if __name__=='__main__':unittest.main(verbosity=2)

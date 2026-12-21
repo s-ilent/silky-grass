@@ -41,6 +41,13 @@ Shader "World Grass/Opaque Comparative"
         _WidthCompensation("Width compensation",Range(0,1))=.65
         _MaxWidthScale("Maximum width compensation",Range(1,4))=3
         _Transition("Density transition fraction",Range(.01,.45))=.2
+        _ProjectedLOD("Projected size LOD influence",Range(0,1))=1
+        _ReferenceFocalPixels("Reference focal length (pixels)",Range(400,4000))=1600
+        _MinProjectedWidth("Target minimum blade width (pixels)",Range(.1,2))=.8
+        _FullProjectedWidth("Full detail width (pixels)",Range(.2,4))=1.6
+        _ProjectedDensityFloor("Minimum projected density multiplier",Range(.25,1))=.5
+        _EdgeWidthCompensation("View-dependent width compensation",Range(0,1))=.65
+        _TopologyMorph("Topology transition morph",Range(0,1))=1
         _Wrap("Diffuse wrap",Range(0,1))=.35
         _Ambient("Ambient intensity",Range(0,2))=1
         _RootAO("Root occlusion",Range(0,1))=.25
@@ -142,8 +149,21 @@ Shader "World Grass/Opaque Comparative"
                 #endif
                 float d=length(root.xz-camera.xz);
                 if(!LODWeight(d,lod,rank,weight,scale)) return o;
-                BladeShape s=Shape(root,id);
-                #if !defined(WG_BAKED)
+                // The baked annuli still own topology. Projected size only thins within
+                // those lists, so no new root can appear outside its conservative list.
+                float r2=Rand(id^0x9e3779b9u);
+                float3 toCamera=camera-root;
+                float projected=ProjectedWidth(lerp(_WidthRange.x,_WidthRange.y,r2),toCamera);
+                float screenDetail;
+                if(!ApplyProjectedLOD(projected,id,weight,scale,screenDetail)) return o;
+                BladeShape s=Shape(root,id,r2);
+                if(_EdgeWidthCompensation>0) scale=CompensateProjectedWidth(projected,toCamera,s.side,scale);
+                float oldT=t;
+                t=MorphBladeT(t,lod,d);
+                #if defined(WG_BAKED)
+                    // Rest vertex is authored at oldT. Correct only the morph offset.
+                    if(t!=oldT) rest+=RestPosition(root,h,s,t,side)-RestPosition(root,h,s,oldT,side);
+                #else
                     rest=RestPosition(root,h,s,t,side);
                 #endif
                 float3 world=DeformPosition(rest,h,s,t,side,scale*weight);
@@ -166,7 +186,7 @@ Shader "World Grass/Opaque Comparative"
                     #endif
                     groundNormal=normalize(lerp(groundNormal,DecodeSurfaceNormal(encodedNormal),saturate(_SurfaceNormalInfluence)));
                 #endif
-                float detail=1-saturate(d/_Distances.z)*saturate(_NormalFade);
+                float detail=min(1-saturate(d/_Distances.z)*saturate(_NormalFade),lerp(1,screenDetail,saturate(_NormalFade)));
                 float3 n=BladeNormal(s,t);
                 float3 lightDir=normalize(UnityWorldSpaceLightDir(world));
                 half ndl=lerp(saturate(dot(groundNormal,lightDir)),abs(dot(n,lightDir)),detail);
