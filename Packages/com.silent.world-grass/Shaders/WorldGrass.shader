@@ -2,6 +2,7 @@ Shader "World Grass/Opaque Comparative"
 {
     Properties
     {
+        // WG_OPTIONAL_LIGHT_VOLUME_PROPERTIES
         [HideInInspector] _Roots("Roots",2D)="black"{}
         [HideInInspector] _Blocks("Blocks",2D)="black"{}
         [HideInInspector] _Lookup("Camera lists",2D)="black"{}
@@ -72,6 +73,8 @@ Shader "World Grass/Opaque Comparative"
             #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
             #pragma multi_compile_fog
             #include "GrassCommon.cginc"
+            // WG_OPTIONAL_LIGHT_VOLUME_DEFINE
+            #include "GrassLighting.cginc"
             #include "GrassData.cginc"
             #include "Lighting.cginc"
             #include "AutoLight.cginc"
@@ -192,7 +195,7 @@ Shader "World Grass/Opaque Comparative"
                 half ndl=lerp(saturate(dot(groundNormal,lightDir)),abs(dot(n,lightDir)),detail);
                 half diffuse=saturate((ndl+_Wrap)/(1+_Wrap));
                 o.direct=_LightColor0.rgb*diffuse;
-                o.ambient=max(0,ShadeSH9(half4(groundNormal,1)))*_Ambient*lerp(1,surface.a,saturate(_BakedAOInfluence));
+                o.ambient=GrassAmbient(root,h,groundNormal,n,detail,surface.a);
                 float3 baseTint=lerp(_RootColor.rgb,_TipColor.rgb,t);
                 float inherit=0;
                 #if defined(WG_SURFACE)

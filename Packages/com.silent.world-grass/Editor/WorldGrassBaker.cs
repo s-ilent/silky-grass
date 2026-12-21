@@ -25,6 +25,7 @@ namespace WorldGrass.Editor
         public float clumpSize=1.2f;
         // Optional distant canopy; disabled by default until visual validation.
         public bool aggregateLOD=false;
+        public bool useLightVolumes=false;
         public float aggregateDistance=96, aggregateCellSize=1.5f, aggregateMinDensity=48;
         public int aggregateMinRoots=12;
         [Range(.1f,1)] public float aggregateHeight=.55f;
@@ -271,7 +272,7 @@ namespace WorldGrass.Editor
             public void Aggregate(Transform parent)
             {
                 if(aggregate==null || aggregate.patches.Count==0)return;
-                var canopyShader=Shader.Find("World Grass/Opaque Aggregate");
+                var canopyShader=GrassLightVolumes.GetShader(true,s.useLightVolumes);
                 if(!canopyShader || !canopyShader.isSupported)throw new InvalidOperationException("Aggregate grass shader missing or unsupported.");
                 var mat=new Material(canopyShader){name="Distant grass aggregate"};
                 mat.SetVector("_Distances",new Vector4(s.nearDistance,s.midDistance,s.farDistance,s.aggregateDistance));
@@ -333,7 +334,8 @@ namespace WorldGrass.Editor
         {
             if(s==null || s.surfaceTextureLimit<16 || s.surfaceTextureLimit>4096 || !(s.density>0 && s.tileSize>=.25f && s.tileSize<=32 && s.verticalSlice>=.25f && s.verticalSlice<=32 && s.cameraCellSize>=1 && s.cameraCellSize<=128 && s.heightMin>=.01f && s.heightMax>=s.heightMin && s.heightMax<=4 && s.widthMin>0 && s.widthMax>=s.widthMin && s.widthMax<=1 && s.nearDistance>0 && s.midDistance>s.nearDistance && s.farDistance>s.midDistance && s.farDistance<=512 && s.capacity>=16 && s.capacity<=1024 && (s.capacity&(s.capacity-1))==0 && s.regionTiles>=1 && s.clumpSize>=.1f && s.clumpSize<=128 && s.clumpDensity>=0 && s.clumpDensity<=1 && s.clumpHeight>=0 && s.clumpHeight<=1 && s.maxBlades>0 && s.maxBlades<8000000 && s.maxLookupEntries>0 && s.maxSlope>=0 && s.maxSlope<=89 && Mathf.Abs(s.rootOffset)<=1 && s.backends!=0 && (s.backends&~GrassBackend.All)==0))throw new ArgumentException("Invalid grass settings.");
             if(s.aggregateLOD && !(s.aggregateDistance>s.farDistance && s.aggregateDistance<=1024 && s.aggregateCellSize>=.25f && s.aggregateCellSize<=8 && s.aggregateMinDensity>0 && s.aggregateMinDensity<=4096 && s.aggregateMinRoots>=3 && s.aggregateMinRoots<=4096 && s.aggregateHeight>=.1f && s.aggregateHeight<=1))throw new ArgumentException("Invalid aggregate grass settings.");
-            var shader=Shader.Find("World Grass/Opaque Comparative");if(!shader)throw new InvalidOperationException("Grass shader not found.");
+            if(s.useLightVolumes)GrassLightVolumes.Generate();
+            var shader=GrassLightVolumes.GetShader(false,s.useLightVolumes);
             if(!shader.isSupported)throw new InvalidOperationException("Grass shader is unsupported on the current editor graphics backend.");
             if(!SystemInfo.SupportsTextureFormat(TextureFormat.RGBAFloat))throw new InvalidOperationException("RGBAFloat data textures unsupported.");
             var b=new Baker{s=s,shader=shader,aggregate=s.aggregateLOD?new GrassAggregateBuilder(s):null};var sampler=new GrassSurfaceSampler(s);var rng=new System.Random(s.seed);var tiles=new Dictionary<Vector3Int,List<Root>>();

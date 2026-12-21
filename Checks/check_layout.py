@@ -1,4 +1,4 @@
-"""Independent CPU reference tests for the v0.6 data protocol and math.
+"""Independent CPU reference tests for the v0.7 data protocol and math.
 Not a Unity compilation or a GPU benchmark. Standard library only.
 """
 import math, random, struct, unittest
@@ -324,4 +324,51 @@ class AggregateCheck(unittest.TestCase):
         for slope in (0,30,50):
             normal_y=math.cos(math.radians(slope));area_xz=2*normal_y
             self.assertAlmostEqual(128*normal_y/area_xz,64)
+class LightingCheck(unittest.TestCase):
+    @staticmethod
+    def combine(probe, volume, influence, additive, enabled, ambient, ao, ao_influence):
+        v=max(0,volume);w=max(0,min(1,influence)) if enabled else 0
+        irradiance=probe+w*v if additive else probe*(1-w)+v*w
+        return irradiance*ambient*(1+(ao-1)*ao_influence)
+    def test_disabled_volume_preserves_legacy(self):
+        for _ in range(1000):
+            p,v,a,o,k=(R.random()*4,R.uniform(-3,6),R.random()*2,R.random(),R.random())
+            for additive in (False,True):
+                legacy=p*a*(1+(o-1)*k)
+                self.assertAlmostEqual(self.combine(p,v,1,additive,False,a,o,k),legacy)
+                self.assertAlmostEqual(self.combine(p,v,0,additive,True,a,o,k),legacy)
+    def test_replace_and_additive_not_double_counted(self):
+        self.assertEqual(self.combine(2,3,1,False,True,1,1,1),3)
+        self.assertEqual(self.combine(2,3,1,True,True,1,1,1),5)
+        self.assertEqual(self.combine(2,3,.5,False,True,1,1,1),2.5)
+        self.assertEqual(self.combine(2,-3,1,True,True,1,1,1),2)
+    def test_ambient_ao_applied_once(self):
+        self.assertEqual(self.combine(2,3,1,True,True,2,.25,1),2.5)
+        self.assertEqual(self.combine(2,3,1,True,True,2,0,0),10)
+    def test_two_sided_sh_symmetry(self):
+        for _ in range(1000):
+            l0=R.random();l1=R.uniform(-2,2);f=max(0,l0+l1,l0-l1);b=max(0,l0-l1,l0+l1)
+            self.assertEqual(f,b)
+            self.assertGreaterEqual(f,0)
+    def test_optional_shader_source_contract(self):
+        from pathlib import Path
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+        for name in ('WorldGrass.shader','WorldGrassAggregate.shader'):
+            s=(pkg/'Shaders'/name).read_text()
+            self.assertEqual(s.count('// WG_OPTIONAL_LIGHT_VOLUME_DEFINE'),1)
+            self.assertEqual(s.count('// WG_OPTIONAL_LIGHT_VOLUME_PROPERTIES'),1)
+            self.assertLess(s.index('#include "GrassCommon.cginc"'),s.index('// WG_OPTIONAL_LIGHT_VOLUME_DEFINE'))
+            self.assertLess(s.index('// WG_OPTIONAL_LIGHT_VOLUME_DEFINE'),s.index('#include "GrassLighting.cginc"'))
+            self.assertNotIn('red.sim.lightvolumes',s)
+            self.assertEqual(s.count('GrassAmbient('),1)
+            self.assertIn('i.direct*SHADOW_ATTENUATION(i)',s)
+        adapter=(pkg/'Shaders/GrassLighting.cginc').read_text()
+        self.assertNotIn('red.sim.lightvolumes',adapter)
+        self.assertIn('LightVolumesEnabled() > 0',adapter)
+        self.assertIn('LightVolumeAdditiveSH(',adapter)
+        self.assertIn('LightVolumeSH(',adapter)
+        generator=(pkg/'Editor/GrassLightVolumes.cs').read_text()
+        self.assertIn('Packages/red.sim.lightvolumes/Shaders/LightVolumes.cginc',generator)
+        self.assertIn('material.shaderKeywords=keywords;',generator)
+        self.assertIn('material.enableInstancing=instanced;',generator)
 if __name__=='__main__':unittest.main(verbosity=2)

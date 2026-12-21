@@ -26,8 +26,13 @@ test_texture_wrap (__main__.Check.test_texture_wrap) ... ok
 test_topology (__main__.Check.test_topology) ... ok
 test_topology_morph_matches_next_lod (__main__.Check.test_topology_morph_matches_next_lod) ... ok
 test_wide_root (__main__.Check.test_wide_root) ... ok
+test_ambient_ao_applied_once (__main__.LightingCheck.test_ambient_ao_applied_once) ... ok
+test_disabled_volume_preserves_legacy (__main__.LightingCheck.test_disabled_volume_preserves_legacy) ... ok
+test_optional_shader_source_contract (__main__.LightingCheck.test_optional_shader_source_contract) ... ok
+test_replace_and_additive_not_double_counted (__main__.LightingCheck.test_replace_and_additive_not_double_counted) ... ok
+test_two_sided_sh_symmetry (__main__.LightingCheck.test_two_sided_sh_symmetry) ... ok
 
 ----------------------------------------------------------------------
-Ran 28 tests in 2.103s
+Ran 33 tests in 1.916s
 
 OK

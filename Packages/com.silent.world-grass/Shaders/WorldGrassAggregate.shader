@@ -2,6 +2,7 @@ Shader "World Grass/Opaque Aggregate"
 {
     Properties
     {
+        // WG_OPTIONAL_LIGHT_VOLUME_PROPERTIES
         [HideInInspector] _Distances("Baked distances",Vector)=(12,24,48,96)
         _Transition("Blade transition fraction (match blade material)",Range(.01,.45))=.2
         _AggregateEndFade("Outer fade fraction",Range(.01,.45))=.2
@@ -31,6 +32,8 @@ Shader "World Grass/Opaque Aggregate"
             #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
             #pragma multi_compile_fog
             #include "GrassCommon.cginc"
+            // WG_OPTIONAL_LIGHT_VOLUME_DEFINE
+            #include "GrassLighting.cginc"
             #include "Lighting.cginc"
             #include "AutoLight.cginc"
             float _AggregateEndFade, _AggregateWind;
@@ -75,7 +78,7 @@ Shader "World Grass/Opaque Aggregate"
                 float3 lightDir=normalize(UnityWorldSpaceLightDir(world));
                 float ndl=saturate(dot(normal,lightDir));
                 o.direct=_LightColor0.rgb*saturate((ndl+_Wrap)/(1+_Wrap));
-                o.ambient=max(0,ShadeSH9(half4(normal,1)))*_Ambient*lerp(1,v.color.a,saturate(_BakedAOInfluence));
+                o.ambient=GrassAmbient(anchor,v.height.y,normal,normal,0,v.color.a);
                 float tip=saturate(v.height.x/max(v.height.y,.001));
                 float3 baseTint=lerp(_RootColor.rgb,_TipColor.rgb,lerp(.25,.7,tip));
                 o.tint=lerp(baseTint,v.color.rgb,saturate(_GroundColorInfluence)*lerp(1,.55,tip));
