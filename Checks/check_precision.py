@@ -16,19 +16,19 @@ strength=rng.uniform(0,.5,(N,1)).astype(f); flutter=rng.uniform(-.05,.05,(N,1)).
 lean=direction*leanScale;wind=(a+(b-a)*mix)*strength+axis*flutter;wind*=exposure
 leanH=direction.astype(h16)*leanScale.astype(h16); axisH=axis.astype(h16)
 windH=((a.astype(h16)+(b.astype(h16)-a.astype(h16))*mix.astype(h16))*strength.astype(h16)+axisH*flutter.astype(h16))*exposure.astype(h16)
-# Interaction uses FP32 interpolation with quantized shape inputs; cast output.
+# Direction is normalized in FP32, then the bounded interaction blend uses FP16.
 compression=rng.random((N,1)).astype(f);compression[:N//2]=0
 interactionDir=rng.normal(size=(N,2)).astype(f);interactionDir/=np.maximum(1,np.linalg.norm(interactionDir,axis=1,keepdims=True));interactionDir*=.9
 wind=wind+(interactionDir-lean-wind)*compression
-windH=(windH.astype(f)+(interactionDir-leanH.astype(f)-windH.astype(f))*compression).astype(h16)
+windH=windH+((interactionDir.astype(h16)-leanH)-windH)*compression.astype(h16)
 bend=lean+wind;bendH=leanH+windH
 t=rng.random((N,1)).astype(f);t[:N//5]=1; preservation=rng.random((N,1)).astype(f)
 height=rng.uniform(.01,4,(N,1)).astype(f); width=np.exp(rng.uniform(np.log(.00001),np.log(1),(N,1))).astype(f);side=rng.choice([-1,0,1],size=(N,1)).astype(f);scale=rng.uniform(0,4,(N,1)).astype(f)
-# Half ops follow the shader's explicit casts, including FP32 sqrt then half result.
+# Half ops follow the shader's explicit casts; the length fit uses Horner form.
 b2=np.sum(bend*bend,axis=1,keepdims=True);b2H=(bendH[:,0:1]*bendH[:,0:1]+bendH[:,1:2]*bendH[:,1:2])
 arc=.5*(np.sqrt(1+.178632795*b2)+np.sqrt(1+2.488033872*b2));L=1+(1/arc-1)*preservation
-arcH=h16(.5)*(np.sqrt((h16(1)+h16(.178632795)*b2H).astype(f)).astype(h16)+np.sqrt((h16(1)+h16(2.488033872)*b2H).astype(f)).astype(h16))
-LH=h16(1)+(h16(1)/arcH-h16(1))*preservation.astype(h16)
+inverseH=h16(1)+b2H*(h16(-.65122171)+b2H*(h16(.64974720)+b2H*(h16(-.47921715)+b2H*h16(.15712820))))
+LH=h16(1)+(inverseH-h16(1))*preservation.astype(h16)
 curve=L*bend;curveH=(LH*bendH).astype(f);rise=L*(1-.55*compression);riseH=(LH*(h16(1)-h16(.55)*compression.astype(h16))).astype(f)
 widthTerm=side*width*.5*(1-t*t)*scale
 p=np.concatenate((height*curve*t*t+axis*widthTerm,height*t*rise),axis=1)
@@ -75,4 +75,22 @@ assert report['homogeneous_projection_identity_max_abs_fp64']<1e-10
 assert report['position_error_metres_height_under_0_85']['max']<.006
 assert report['normal_error_degrees']['max']<1
 assert report['diffuse_absolute_error']['max']<.01
+# Enumerate every nonnegative finite FP16 squared bend up to 1.01,
+# including a conservative margin for rounded input vectors.
+x=np.arange(0,0x7c00,dtype=np.uint16).view(np.float16);x=x[x<=1.01];xd=x.astype(np.float64)
+exact=np.ones_like(xd);mask=xd>0;u=2*np.sqrt(xd[mask]);exact[mask]=.5*(np.sqrt(1+u*u)+np.arcsinh(u)/u)
+poly=h16(1)+x*(h16(-.65122171)+x*(h16(.64974720)+x*(h16(-.47921715)+x*h16(.15712820))))
+old=h16(1)/(h16(.5)*(np.sqrt((h16(1)+h16(.178632795)*x).astype(f)).astype(h16)+np.sqrt((h16(1)+h16(2.488033872)*x).astype(f)).astype(h16)))
+report['half_arc_exhaustive']={'cases':int(len(x)), 'max_b2':float(x.max()), 'old_relative_arc_error':stats(np.abs(old.astype(np.float64)*exact-1)), 'poly_relative_arc_error':stats(np.abs(poly.astype(np.float64)*exact-1))}
+assert np.all(poly>0) and np.all(poly<=1)
+assert report['half_arc_exhaustive']['poly_relative_arc_error']['max']<.003
+# Conservative FP32 relative AABB test, camera near the block and large world shifts.
+# Compare against the same *decoded* FP32 origin, reference camera and tile size in FP64.
+origin=rng.uniform(-1e6,1e6,(N,2)).astype(f);camera=(origin+rng.uniform(-96,96,(N,2)).astype(f)).astype(f);size=rng.uniform(.5,8,(N,2)).astype(f)
+r=origin-camera;near=np.maximum(np.maximum(r,-r-size),0);far=np.maximum(np.abs(r),np.abs(r+size));ref=origin.astype(np.float64)-camera.astype(np.float64);nd=np.maximum(np.maximum(ref,-ref-size),0);fd=np.maximum(np.abs(ref),np.abs(ref+size));
+near2=np.sum(near*near,axis=1);far2=np.sum(far*far,axis=1);nref=np.sum(nd*nd,axis=1);fref=np.sum(fd*fd,axis=1)
+# At the exact reference boundary, with shader's conservative margin, no false rejection.
+outer=np.sqrt(nref).astype(f);inner=np.sqrt(fref).astype(f);outer2=outer*outer;inner2=inner*inner
+assert not np.any(near2>outer2+np.maximum(1e-4,outer2*1e-6));assert not np.any(far2<inner2-np.maximum(1e-4,inner2*1e-6))
+report['relative_bounds']={'cases':N,'max_near_squared_error':float(np.max(np.abs(near2-nref))),'max_far_squared_error':float(np.max(np.abs(far2-fref))), 'false_reject_at_exact_boundary':0}
 print(json.dumps(report,indent=2))

@@ -159,7 +159,12 @@ void ApplyGrassInteraction(inout BladeShape s,float3 root)
     // Direction may cancel when stamps overlap; compression is independent.
     float2 direction=field.xy/max(amount,1e-5);
     direction*=rsqrt(max(1,dot(direction,direction)));
+    #if defined(WG_USE_HALF_SHAPE)
+    WG_SHAPE2 target=(WG_SHAPE2)(.9*direction)-s.lean;
+    s.wind=s.wind+(target-s.wind)*(WG_SHAPE)amount;
+    #else
     s.wind=(WG_SHAPE2)lerp((float2)s.wind,.9*direction-(float2)s.lean,amount);
+    #endif
     s.compression=(WG_SHAPE)amount;
 }
 #endif
@@ -231,8 +236,10 @@ float3 EvaluateDeformedOffset(float h,BladeShape s,float t,float side,float widt
     // Bounded unit-height coefficients; metric height, width and fade stay FP32.
     WG_CURVE2 bend=(WG_CURVE2)s.lean+(WG_CURVE2)s.wind;
     WG_CURVE b2=bend.x*bend.x+bend.y*bend.y;
-    WG_CURVE arc=(WG_CURVE)(0.5)*((WG_CURVE)sqrt((float)((WG_CURVE)(1.0)+(WG_CURVE)(0.178632795)*b2))+(WG_CURVE)sqrt((float)((WG_CURVE)(1.0)+(WG_CURVE)(2.488033872)*b2)));
-    WG_CURVE lengthScale=(WG_CURVE)(1.0)+((WG_CURVE)(1.0)/arc-(WG_CURVE)(1.0))*(WG_CURVE)saturate(_LengthPreservation);
+    // Fit to inverse analytic arc length for squared bend in [0,1].
+    // Half rounding may slightly exceed 1; sampled bound includes that margin.
+    WG_CURVE inverseArc=(WG_CURVE)(1.0)+b2*((WG_CURVE)(-.65122171)+b2*((WG_CURVE)(.64974720)+b2*((WG_CURVE)(-.47921715)+b2*(WG_CURVE)(.15712820))));
+    WG_CURVE lengthScale=(WG_CURVE)(1.0)+(inverseArc-(WG_CURVE)(1.0))*(WG_CURVE)saturate(_LengthPreservation);
     WG_CURVE2 curve=lengthScale*bend;
     WG_CURVE rise=lengthScale*((WG_CURVE)(1.0)-(WG_CURVE)(0.55)*(WG_CURVE)s.compression);
     float t2=t*t;

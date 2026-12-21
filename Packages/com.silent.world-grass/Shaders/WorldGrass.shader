@@ -169,13 +169,22 @@ Shader "World Grass/Opaque Comparative"
                     Block block=LoadBlock(blockID);
                     if(rank>=block.count) return o;
                     // Coherent conservative XZ block rejection before root fetch.
+                    #if defined(WG_RELATIVE_GEOMETRY)
+                    float2 relBlock=block.origin.xz-camera.xz;
+                    float2 offset=max(max(relBlock,-relBlock-_TileSize.xz),0);
+                    #else
                     float2 offset=max(max(block.origin.xz-camera.xz,camera.xz-block.origin.xz-_TileSize.xz),0);
+                    #endif
                     float outer=_Distances[lod];
                     if(dot(offset,offset)>outer*outer+max(1e-4,outer*outer*1e-6)) return o;
                     if(lod>0u)
                     {
                         float inner=_Distances[lod-1u];
+                        #if defined(WG_RELATIVE_GEOMETRY)
+                        float2 farOffset=max(abs(relBlock),abs(relBlock+_TileSize.xz));
+                        #else
                         float2 farOffset=max(abs(block.origin.xz-camera.xz),abs(block.origin.xz+_TileSize.xz-camera.xz));
+                        #endif
                         if(dot(farOffset,farOffset)<inner*inner-max(1e-4,inner*inner*1e-6)) return o;
                     }
                     if(BlockOutsideView(block)) return o;

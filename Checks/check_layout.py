@@ -1109,4 +1109,26 @@ class MixedPrecisionContract(unittest.TestCase):
         self.assertIn('v.vertex=mul(unity_WorldToObject,float4(world,1));',blade)
         self.assertIn('TRANSFER_SHADOW(o);',blade)
 
+from pathlib import Path
+
+class ContiguousPrecisionContract(unittest.TestCase):
+    def test_half_polynomial_isolated(self):
+        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders/GrassCommon.cginc'
+        s=p.read_text(); fn=s.split('float3 EvaluateDeformedOffset(',1)[1].split('float3 EvaluateDeformedBlade(',1)[0]
+        half,full=fn.split('#else',1)
+        self.assertIn('WG_CURVE inverseArc=',half)
+        self.assertNotIn('sqrt(',half)
+        self.assertIn('BladeLengthScale(bend)',full)
+    def test_half_interaction_direction_stays_full(self):
+        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders/GrassCommon.cginc'
+        s=p.read_text().split('void ApplyGrassInteraction(',1)[1].split('BladeShape Shape(',1)[0]
+        self.assertLess(s.index('direction*=rsqrt'),s.index('WG_SHAPE2 target='))
+        self.assertIn('s.wind=s.wind+(target-s.wind)*(WG_SHAPE)amount;',s)
+    def test_relative_cull_keeps_local_tile_extent(self):
+        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders/WorldGrass.shader'
+        s=p.read_text();self.assertIn('float2 relBlock=block.origin.xz-camera.xz;',s)
+        self.assertIn('max(abs(relBlock),abs(relBlock+_TileSize.xz))',s)
+        self.assertIn('outer*outer+max(1e-4,outer*outer*1e-6)',s)
+        self.assertIn('inner*inner-max(1e-4,inner*inner*1e-6)',s)
+
 if __name__=='__main__':unittest.main(verbosity=2)
