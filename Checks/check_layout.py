@@ -1,4 +1,4 @@
-"""Independent CPU reference tests for the actual v0.3 data protocol and math.
+"""Independent CPU reference tests for the v0.4 data protocol and math.
 Not a Unity compilation or a GPU benchmark. Standard library only.
 """
 import math, random, struct, unittest
@@ -150,4 +150,56 @@ class Check(unittest.TestCase):
         for w in (1,2,4,16,64,256,512,1024):
             for i in (0,w-1,w,w+1,16777215):
                 self.assertEqual((i & (w-1),i >> (w.bit_length()-1)),(i%w,i//w))
+    def test_surface_normal_codec(self):
+        max_error=0
+        for _ in range(30000):
+            y=R.uniform(-1,1); a=R.uniform(0,2*math.pi); r=math.sqrt(1-y*y)
+            x,z=r*math.cos(a),r*math.sin(a)
+            den=abs(x)+abs(y)+abs(z); u,v=x/den,z/den
+            if y<0:u,v=(1-abs(v))*(-1 if u<0 else 1),(1-abs(u))*(-1 if v<0 else 1)
+            u,v=[round((q*.5+.5)*255)/255*2-1 for q in (u,v)]
+            yy=1-abs(u)-abs(v); k=max(0,-yy)
+            xx=u+(-k if u>=0 else k); zz=v+(-k if v>=0 else k)
+            norm=math.sqrt(xx*xx+yy*yy+zz*zz)
+            cosine=(x*xx+y*yy+z*zz)/norm
+            err=math.degrees(math.acos(max(-1,min(1,cosine))))
+            max_error=max(max_error,err)
+        self.assertLess(max_error,1.0)
+    def test_length_preservation(self):
+        for i in range(1001):
+            b=i/1000
+            estimate=.5*(math.sqrt(1+.178632795*b*b)+math.sqrt(1+2.488033872*b*b))
+            exact=1 if b==0 else .5*math.sqrt(1+4*b*b)+math.asinh(2*b)/(4*b)
+            self.assertLess(abs(exact/estimate-1),.005)
+    def test_deformation_equivalence_and_bounds(self):
+        for _ in range(10000):
+            h=R.uniform(.01,4); t=R.random(); side=R.choice([-1,0,1]); w=R.uniform(.001,1); widthScale=R.uniform(0,4)
+            a=R.random()*math.tau; b=R.random()*math.tau
+            lean=[.45*math.cos(a),.45*math.sin(a)]; wind=[.55*math.cos(b),.55*math.sin(b)]; s=[-math.sin(a),math.cos(a)]
+            bend=[x+y for x,y in zip(lean,wind)]; b2=sum(x*x for x in bend)
+            f=2/(math.sqrt(1+.178632795*b2)+math.sqrt(1+2.488033872*b2))
+            rest=[h*x*t*t+sd*side*w*.5*(1-t*t) for x,sd in zip(lean,s)]
+            delta=[h*(f*x-l)*t*t+sd*side*w*.5*(1-t*t)*(widthScale-1) for x,l,sd in zip(bend,lean,s)]
+            expected=[h*f*x*t*t+sd*side*w*.5*(1-t*t)*widthScale for x,sd in zip(bend,s)]
+            for a,b,c in zip(rest,delta,expected):
+                self.assertAlmostEqual(a+b,c,places=9);self.assertLessEqual(abs(c),h+2*w+1e-8)
+            self.assertGreaterEqual(h*t*f,0);self.assertLessEqual(h*t*f,h)
+    def test_texture_wrap(self):
+        def wrap(i,n,mode):
+            if mode=='repeat':return i%n
+            if mode=='mirror':
+                p=i%(2*n);return p if p<n else 2*n-1-p
+            if mode=='mirrorOnce' and i<0:i=-i-1
+            return min(n-1,max(0,i))
+        self.assertEqual([wrap(i,3,'repeat') for i in range(-3,6)],[0,1,2]*3)
+        self.assertEqual([wrap(i,3,'mirror') for i in range(-3,6)],[2,1,0,0,1,2,2,1,0])
+        self.assertEqual([wrap(i,3,'mirrorOnce') for i in range(-5,5)],[2,2,2,1,0,0,1,2,2,2])
+    def test_surface_alpha_independent(self):
+        for _ in range(1000):
+            rgb=[R.random() for _ in range(3)]; ao=R.random(); direct=R.random(); ambient=R.random()
+            rgba=[round(x*255)/255 for x in (*rgb,ao)]
+            # Direct lighting independent of baked AO; ambient weighted only once.
+            direct_rgb=[x*direct for x in rgba[:3]]
+            result=[x*(direct+ambient*rgba[3]) for x in rgba[:3]]
+            self.assertTrue(all(a<=b+1e-8 for a,b in zip(direct_rgb,result)))
 if __name__=='__main__':unittest.main(verbosity=2)

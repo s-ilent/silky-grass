@@ -1,6 +1,7 @@
 #ifndef WG_DATA
 #define WG_DATA
-Texture2D<float4> _Roots, _Blocks, _Lookup, _NativeMap;
+Texture2D<float4> _Roots, _Blocks, _Lookup, _NativeMap, _Surface, _Normals;
+float _SurfaceWidth, _NormalsWidth;
 float _RootWide;
 float _RootsWidth, _BlocksWidth, _LookupWidth, _NativeMapWidth;
 float4 _Grid; // camera grid origin x,z and cell size, width

@@ -21,6 +21,8 @@ namespace WorldGrass.Editor
             void Surface(string name,Vector3 origin,Vector3 alongX,Vector3 alongZ)
             {
                 var mesh=new Mesh{name=name};mesh.vertices=new[]{Vector3.zero,alongX,alongZ,alongX+alongZ};
+                mesh.uv=new[]{Vector2.zero,Vector2.right,Vector2.up,Vector2.one};
+                mesh.colors=new[]{new Color(1,1,1,.35f),new Color(.7f,.9f,.6f,1),new Color(.6f,.7f,.9f,.35f),Color.white};
                 mesh.triangles=new[]{0,2,1,1,2,3};mesh.RecalculateNormals();mesh.RecalculateBounds();
                 AssetDatabase.CreateAsset(mesh,$"{folder}/surface{number++}.asset");
                 var go=new GameObject(name);go.transform.SetParent(root.transform,false);go.transform.position=origin;
@@ -31,6 +33,13 @@ namespace WorldGrass.Editor
             Surface("Roadside verge B",new Vector3(88,0,-32),new Vector3(2,0,0),new Vector3(0,0,64));
             Surface("Sloped bank",new Vector3(91,0,-32),new Vector3(6,3,0),new Vector3(0,0,64));
             Surface("Elevated planting surface",new Vector3(80,6,-8),new Vector3(2,0,0),new Vector3(0,0,16));
+            // Distinct material tint and UV texture make surface inheritance visible in a simple sample.
+            var tex=new Texture2D(64,64,TextureFormat.RGBA32,false,false){name="Planting color gradient",wrapMode=TextureWrapMode.Clamp};
+            var pixels=new Color32[64*64];for(int y=0;y<64;y++)for(int x=0;x<64;x++)pixels[y*64+x]=(Color32)Color.Lerp(new Color(.25f,.42f,.13f),new Color(.65f,.62f,.29f),x/63f);
+            tex.SetPixels32(pixels);tex.Apply();AssetDatabase.CreateAsset(tex,folder+"/gradient.asset");
+            var varied=new Material(shader){color=Color.white,mainTexture=tex};AssetDatabase.CreateAsset(varied,folder+"/gradient.mat");
+            Surface("Surface inheritance sample",new Vector3(-16,0,20),new Vector3(12,0,0),new Vector3(0,0,6));
+            root.transform.GetChild(root.transform.childCount-1).GetComponent<MeshRenderer>().sharedMaterial=varied;
             Undo.RegisterCreatedObjectUndo(root,"Create grass comparison surfaces");EditorSceneManager.MarkSceneDirty(root.scene);AssetDatabase.SaveAssets();Selection.activeGameObject=root;
             Debug.Log("Select the comparison root and bake. Camera waypoints: (0, 1.7, -12), (84, 1.7, -28), (84, 1.7, 0), (84, 7.7, 0). Switch only one backend on at a time.",root);
         }

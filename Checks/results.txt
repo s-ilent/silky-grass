@@ -4,15 +4,20 @@ test_capacity_split (__main__.Check.test_capacity_split) ... ok
 test_carrier_codes (__main__.Check.test_carrier_codes) ... ok
 test_compact_header (__main__.Check.test_compact_header) ... ok
 test_deformation_bounds (__main__.Check.test_deformation_bounds) ... ok
+test_deformation_equivalence_and_bounds (__main__.Check.test_deformation_equivalence_and_bounds) ... ok
+test_length_preservation (__main__.Check.test_length_preservation) ... ok
 test_lod_ownership_and_fades (__main__.Check.test_lod_ownership_and_fades) ... ok
 test_lookup_pack (__main__.Check.test_lookup_pack) ... ok
 test_native_grid (__main__.Check.test_native_grid) ... ok
 test_packed_roots (__main__.Check.test_packed_roots) ... ok
 test_stratified_lod (__main__.Check.test_stratified_lod) ... ok
+test_surface_alpha_independent (__main__.Check.test_surface_alpha_independent) ... ok
+test_surface_normal_codec (__main__.Check.test_surface_normal_codec) ... ok
+test_texture_wrap (__main__.Check.test_texture_wrap) ... ok
 test_topology (__main__.Check.test_topology) ... ok
 test_wide_root (__main__.Check.test_wide_root) ... ok
 
 ----------------------------------------------------------------------
-Ran 13 tests in 1.778s
+Ran 18 tests in 1.854s
 
 OK

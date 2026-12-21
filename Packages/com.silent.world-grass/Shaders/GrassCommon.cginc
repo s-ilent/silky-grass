@@ -7,6 +7,17 @@ float4 _Distances, _WidthRange, _WindDirection;
 float _HeightMax, _Bend, _WindStrength, _WindFrequency, _WindSpeed, _Flutter, _WidthCompensation, _MaxWidthScale, _Transition;
 float4 _RootColor, _TipColor;
 float _Variation, _Wrap, _Ambient, _RootAO, _NormalFade;
+float _GroundColorInfluence, _TipGroundInfluence, _BakedAOInfluence, _SurfaceNormalInfluence;
+float _WindTurbulence, _LengthPreservation;
+float3 DecodeSurfaceNormal(float2 encoded)
+{
+    float2 p=encoded*2-1;
+    float3 n=float3(p.x,1-abs(p.x)-abs(p.y),p.y);
+    float k=saturate(-n.y);
+    n.x += n.x>=0 ? -k : k;
+    n.z += n.z>=0 ? -k : k;
+    return normalize(n);
+}
 float3 ReferenceCamera()
 {
     if (_VRChatMirrorMode > 0.5) return _VRChatMirrorCameraPos;
@@ -46,7 +57,12 @@ BladeShape Shape(float3 root, uint id)
     float2 dir=_WindDirection.xy*rsqrt(max(dot(_WindDirection.xy,_WindDirection.xy),1e-6));
     float phase=dot(root.xz,dir)*_WindFrequency-_Time.y*_WindSpeed;
     float gust=.55+.45*sin(phase+.7*sin(phase*.43+root.z*.11));
-    s.wind=dir*clamp(_WindStrength,0,.5)*gust+s.side*clamp(_Flutter,0,.05)*sin(_Time.y*_WindSpeed*3.1+r2*6.2831853);
+    float2 perpendicular=float2(-dir.y,dir.x);
+    float turbulence=sin(dot(root.xz,dir*.37+perpendicular*1.7)*_WindFrequency-_Time.y*_WindSpeed*1.31);
+    // Convex blend bounds macro displacement to the same .5h budget as v0.3.
+    float mixWeight=saturate(_WindTurbulence);
+    float2 field=lerp(dir*gust,perpendicular*turbulence,mixWeight);
+    s.wind=field*clamp(_WindStrength,0,.5)+s.side*clamp(_Flutter,0,.05)*sin(_Time.y*_WindSpeed*3.1+r2*6.2831853);
     s.width=lerp(_WidthRange.x,_WidthRange.y,r2); s.random=r2;
     return s;
 }
@@ -57,8 +73,14 @@ float3 RestPosition(float3 root,float h,BladeShape s,float t,float side)
 }
 float3 DeformPosition(float3 rest,float h,BladeShape s,float t,float side,float widthScale)
 {
-    float2 xz=h*s.wind*t*t+s.side*(side*s.width*.5*(1-t*t)*(widthScale-1));
-    return rest+float3(xz.x,0,xz.y);
+    float2 bend=s.lean+s.wind;
+    // Two-point Gauss-Legendre estimate of integral sqrt(1+4*|bend|^2*t^2) dt.
+    // Scale the centreline, not the width. Root and rest-control equivalence are preserved.
+    float b2=dot(bend,bend);
+    float arc=.5*(sqrt(1+.178632795*b2)+sqrt(1+2.488033872*b2));
+    float lengthScale=lerp(1,rcp(arc),saturate(_LengthPreservation));
+    float2 xz=h*(lengthScale*bend-s.lean)*t*t+s.side*(side*s.width*.5*(1-t*t)*(widthScale-1));
+    return rest+float3(xz.x,h*t*(lengthScale-1),xz.y);
 }
 float3 BladeNormal(BladeShape s,float t)
 {

@@ -6,6 +6,10 @@ Shader "World Grass/Opaque Comparative"
         [HideInInspector] _Blocks("Blocks",2D)="black"{}
         [HideInInspector] _Lookup("Camera lists",2D)="black"{}
         [HideInInspector] _NativeMap("Native lookup",2D)="black"{}
+        [HideInInspector] _Surface("Surface albedo and AO",2D)="white"{}
+        [HideInInspector] _Normals("Surface normals",2D)="gray"{}
+        [HideInInspector] _SurfaceWidth("Surface width",Float)=1
+        [HideInInspector] _NormalsWidth("Normals width",Float)=1
         [HideInInspector] _RootWide("Root format",Float)=0
         [HideInInspector] _RootsWidth("Root width",Float)=1
         [HideInInspector] _BlocksWidth("Block width",Float)=1
@@ -21,12 +25,18 @@ Shader "World Grass/Opaque Comparative"
         [HideInInspector] _WidthRange("Baked width range",Vector)=(.008,.02,0,0)
         _RootColor("Root color",Color)=(.18,.27,.07,1)
         _TipColor("Tip color",Color)=(.53,.64,.22,1)
+        _GroundColorInfluence("Ground color at roots",Range(0,1))=.85
+        _TipGroundInfluence("Ground color at tips",Range(0,1))=.15
+        _BakedAOInfluence("Baked ambient occlusion",Range(0,1))=1
+        _SurfaceNormalInfluence("Surface normal influence",Range(0,1))=1
         _Variation("Color variation",Range(0,.5))=.18
         [HideInInspector] _Bend("Natural lean",Float)=.22
         _WindDirection("Wind direction XZ",Vector)=(1,.35,0,0)
         _WindStrength("Wind strength",Range(0,.5))=.24
         _WindSpeed("Wind speed",Range(0,8))=1.7
         _WindFrequency("Wind frequency",Range(.01,3))=.32
+        _WindTurbulence("Crosswind turbulence",Range(0,1))=.2
+        _LengthPreservation("Preserve blade length",Range(0,1))=1
         _Flutter("Flutter",Range(0,.05))=.018
         _WidthCompensation("Width compensation",Range(0,1))=.65
         _MaxWidthScale("Maximum width compensation",Range(1,4))=3
@@ -48,6 +58,8 @@ Shader "World Grass/Opaque Comparative"
             #pragma vertex vert
             #pragma fragment frag
             #pragma shader_feature_local _ WG_NATIVE WG_BAKED
+            #pragma shader_feature_local _ WG_SURFACE
+            #pragma shader_feature_local _ WG_NORMALS
             #pragma multi_compile_instancing
             #pragma instancing_options assumeuniformscaling nolightprobe nolightmap nolodfade
             #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
@@ -62,6 +74,12 @@ Shader "World Grass/Opaque Comparative"
                 float4 data:TEXCOORD0; // slot or rank, t, side, lod
                 float4 root:TEXCOORD1; // baked local xyz, height
                 float2 id:TEXCOORD2; // baked global id
+                #if defined(WG_BAKED) && defined(WG_SURFACE)
+                float4 surface:COLOR;
+                #endif
+                #if defined(WG_BAKED) && defined(WG_NORMALS)
+                float2 surfaceNormal:TEXCOORD3;
+                #endif
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
             struct v2f {
@@ -131,14 +149,36 @@ Shader "World Grass/Opaque Comparative"
                 float3 world=DeformPosition(rest,h,s,t,side,scale*weight);
                 v.vertex=mul(unity_WorldToObject,float4(world,1));
                 o.pos=UnityObjectToClipPos(v.vertex);
+                float3 groundNormal=float3(0,1,0);
+                float4 surface=float4(_RootColor.rgb,1);
+                #if defined(WG_SURFACE)
+                    #if defined(WG_BAKED)
+                    surface=v.surface;
+                    #else
+                    surface=Fetch(_Surface,_SurfaceWidth,id);
+                    #endif
+                #endif
+                #if defined(WG_NORMALS)
+                    #if defined(WG_BAKED)
+                    float2 encodedNormal=v.surfaceNormal;
+                    #else
+                    float2 encodedNormal=Fetch(_Normals,_NormalsWidth,id).rg;
+                    #endif
+                    groundNormal=normalize(lerp(groundNormal,DecodeSurfaceNormal(encodedNormal),saturate(_SurfaceNormalInfluence)));
+                #endif
                 float detail=1-saturate(d/_Distances.z)*saturate(_NormalFade);
                 float3 n=BladeNormal(s,t);
                 float3 lightDir=normalize(UnityWorldSpaceLightDir(world));
-                half ndl=lerp(saturate(lightDir.y),abs(dot(n,lightDir)),detail);
+                half ndl=lerp(saturate(dot(groundNormal,lightDir)),abs(dot(n,lightDir)),detail);
                 half diffuse=saturate((ndl+_Wrap)/(1+_Wrap));
                 o.direct=_LightColor0.rgb*diffuse;
-                o.ambient=max(0,ShadeSH9(half4(0,1,0,1)))*_Ambient;
-                o.tint=lerp(_RootColor.rgb,_TipColor.rgb,t)*(1+(s.random*2-1)*_Variation)*(1-_RootAO*(1-t)*(1-t));
+                o.ambient=max(0,ShadeSH9(half4(groundNormal,1)))*_Ambient*lerp(1,surface.a,saturate(_BakedAOInfluence));
+                float3 baseTint=lerp(_RootColor.rgb,_TipColor.rgb,t);
+                float inherit=0;
+                #if defined(WG_SURFACE)
+                inherit=lerp(saturate(_GroundColorInfluence),saturate(_TipGroundInfluence)*saturate(_GroundColorInfluence),t);
+                #endif
+                o.tint=lerp(baseTint,surface.rgb,inherit)*(1+(s.random*2-1)*_Variation*(1-inherit))*(1-_RootAO*(1-t)*(1-t));
                 TRANSFER_SHADOW(o);
                 UNITY_TRANSFER_FOG(o,o.pos);
                 return o;

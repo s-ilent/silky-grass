@@ -24,6 +24,11 @@ namespace WorldGrass.Editor
         [Range(0,1)] public float clumpDensity=.35f, clumpHeight=.35f;
         public float clumpSize=1.2f;
         public string materialFilter="";
+        public bool inheritGroundColor=true, inheritSurfaceNormal=true, sampleAlbedoTexture=true;
+        public GrassVertexColorMode vertexColors=GrassVertexColorMode.Ignore;
+        public bool vertexColorsAreSRGB=false;
+        public string albedoTextureProperty="";
+        public int surfaceTextureLimit=1024;
         public Color rootColor=new Color(.18f,.27f,.07f), tipColor=new Color(.53f,.64f,.22f);
     }
     public static class WorldGrassBaker
@@ -31,12 +36,12 @@ namespace WorldGrass.Editor
         const string Folder="Assets/GeneratedGrass";
         const int AtlasWidth=1024, MaxCarrierVertices=65535;
         const float NaturalBend=.22f;
-        struct Root { public Vector3 p; public float h; }
+        struct Root { public Vector3 p; public float h; public Color32 surface, normal; }
         sealed class Block { public Vector3Int key; public int page, id, first; public Root[] roots; }
         sealed class Baker
         {
             public GrassSettings s; public Shader shader; public string folder; public GameObject root;
-            public List<Block> blocks=new List<Block>(); public Texture2D roots, headers;
+            public List<Block> blocks=new List<Block>(); public Texture2D roots, headers, surface, normals;
             public readonly Dictionary<string,Mesh> meshes=new Dictionary<string,Mesh>();
             public int assetID, total; public bool wideRoots; public long lookupTexels, carrierVertices, carrierIndices, rendererCount, submittedSlots;
             public Vector3 Size => new Vector3(s.tileSize,s.verticalSlice,s.tileSize);
@@ -55,6 +60,9 @@ namespace WorldGrass.Editor
                 var m=new Material(shader); m.name=name;
                 if(keyword!=null)m.EnableKeyword(keyword);
                 m.enableInstancing=keyword=="WG_NATIVE";
+                if(surface){m.EnableKeyword("WG_SURFACE");if(keyword!="WG_BAKED"){m.SetTexture("_Surface",surface);m.SetFloat("_SurfaceWidth",surface.width);}}
+                if(normals){m.EnableKeyword("WG_NORMALS");if(keyword!="WG_BAKED"){m.SetTexture("_Normals",normals);m.SetFloat("_NormalsWidth",normals.width);}}
+                m.SetFloat("_GroundColorInfluence",s.inheritGroundColor ? .85f : 0f);
                 if(keyword!="WG_BAKED") { m.SetTexture("_Roots",roots);m.SetFloat("_RootsWidth",roots.width);m.SetFloat("_RootWide",wideRoots?1:0);m.SetTexture("_Blocks",headers);m.SetFloat("_BlocksWidth",headers.width); }
                 m.SetVector("_TileSize",Size);m.SetFloat("_BlockCapacity",s.capacity);
                 m.SetVector("_Distances",new Vector4(s.nearDistance,s.midDistance,s.farDistance,0));
@@ -79,6 +87,10 @@ namespace WorldGrass.Editor
                 var wide=wideRoots?new ushort[checked(w*hgt*4)]:null;
                 var raw=wideRoots?null:new Color32[checked(w*hgt)];
                 var metadata=new Color[blocks.Count];
+                bool useSurface=s.inheritGroundColor || s.vertexColors==GrassVertexColorMode.AmbientOcclusionRGB || s.vertexColors==GrassVertexColorMode.AmbientOcclusionAlpha || s.vertexColors==GrassVertexColorMode.AlbedoAndAmbientOcclusionAlpha;
+                int attrHeight=Height(total,w);
+                var surfaceData=useSurface?new Color32[w*attrHeight]:null;
+                var normalData=s.inheritSurfaceNormal?new Color32[w*attrHeight]:null;
                 foreach(var b in blocks)
                 {
                     Vector3 origin=Origin(b.key);
@@ -91,6 +103,8 @@ namespace WorldGrass.Editor
                         Root r=b.roots[i];Vector3 p=r.p-origin;
                         int x=Quant(p.x/Size.x),y=Quant(p.y/Size.y),z=Quant(p.z/Size.z),h=Quant(r.h/s.heightMax);
                         int id=b.first+i;
+                        if(surfaceData!=null)surfaceData[id]=r.surface;
+                        if(normalData!=null)normalData[id]=r.normal;
                         if(wideRoots){int j=id*4;wide[j]=(ushort)x;wide[j+1]=(ushort)y;wide[j+2]=(ushort)z;wide[j+3]=(ushort)h;}
                         else {int j=id*2;raw[j]=new Color32((byte)x,(byte)(x>>8),(byte)y,(byte)(y>>8));raw[j+1]=new Color32((byte)z,(byte)(z>>8),(byte)h,(byte)(h>>8));}
                         r.p=origin+Vector3.Scale(new Vector3(x,y,z)/65535f,Size);r.h=h/65535f*s.heightMax;b.roots[i]=r;
@@ -100,6 +114,19 @@ namespace WorldGrass.Editor
                 Setup(roots);if(wideRoots)roots.SetPixelData(wide,0);else roots.SetPixels32(raw);
                 roots.Apply(false,false);Save(roots,"roots");
                 headers=FloatTexture(metadata,"blocks");
+                Texture2D Attr(Color32[] pixels,string name){var tex=new Texture2D(w,attrHeight,TextureFormat.RGBA32,false,true);Setup(tex);tex.SetPixels32(pixels);tex.Apply(false,false);return Save(tex,name);}
+                if(surfaceData!=null)surface=Attr(surfaceData,"surfaceAlbedoAO");
+                if(normalData!=null)
+                {
+                    if(SystemInfo.IsFormatSupported(GraphicsFormat.R8G8_UNorm,FormatUsage.Sample))
+                    {
+                        var bytes=new byte[normalData.Length*2];
+                        for(int i=0;i<normalData.Length;i++){bytes[2*i]=normalData[i].r;bytes[2*i+1]=normalData[i].g;}
+                        normals=new Texture2D(w,attrHeight,GraphicsFormat.R8G8_UNorm,TextureCreationFlags.None);
+                        Setup(normals);normals.SetPixelData(bytes,0);normals.Apply(false,false);Save(normals,"surfaceNormals");
+                    }
+                    else normals=Attr(normalData,"surfaceNormals");
+                }
             }
             public Texture2D FloatTexture(Color[] data,string name)
             {
@@ -119,6 +146,8 @@ namespace WorldGrass.Editor
                 int sections=3-lod,vpb=sections*2+1;
                 var verts=new Vector3[slots*vpb];var uv=baked==null?null:new List<Vector4>(verts.Length);
                 var uv1=baked==null?null:new List<Vector4>(verts.Length);var uv2=baked==null?null:new List<Vector2>(verts.Length);
+                var colors=baked!=null&&surface?new List<Color32>(verts.Length):null;
+                var uv3=baked!=null&&normals?new List<Vector2>(verts.Length):null;
                 var ix=new int[slots*(sections*2-1)*3];int cursor=0;
                 for(int i=0;i<slots;i++)
                 {
@@ -136,6 +165,8 @@ namespace WorldGrass.Editor
                             Vector2 off=br.r.h*lean*t*t+sideDir*(side*width*.5f*(1-t*t));
                             verts[vi]=br.r.p+new Vector3(off.x,br.r.h*t,off.y);
                             uv1.Add(new Vector4(br.r.p.x,br.r.p.y,br.r.p.z,br.r.h));uv2.Add(new Vector2(br.id,0));
+                            if(colors!=null)colors.Add(br.r.surface);
+                            if(uv3!=null)uv3.Add(new Vector2(br.r.normal.r/255f,br.r.normal.g/255f));
                         }
                     }
                     int start=i*vpb;
@@ -143,7 +174,7 @@ namespace WorldGrass.Editor
                     ix[cursor++]=start+vpb-3;ix[cursor++]=start+vpb-1;ix[cursor++]=start+vpb-2;
                 }
                 var mesh=new Mesh {indexFormat=IndexFormat.UInt16};mesh.vertices=verts;if(baked!=null)mesh.SetUVs(0,uv);
-                if(baked!=null){mesh.SetUVs(1,uv1);mesh.SetUVs(2,uv2);}
+                if(baked!=null){mesh.SetUVs(1,uv1);mesh.SetUVs(2,uv2);if(colors!=null)mesh.SetColors(colors);if(uv3!=null)mesh.SetUVs(3,uv3);}
                 mesh.SetIndices(ix,MeshTopology.Triangles,0,false);
                 var sub=mesh.GetSubMesh(0);sub.bounds=bounds;sub.firstVertex=0;sub.vertexCount=verts.Length;
                 mesh.SetSubMesh(0,sub,MeshUpdateFlags.DontRecalculateBounds);mesh.bounds=bounds;
@@ -270,11 +301,11 @@ namespace WorldGrass.Editor
         static string Key(Transform t)=>t.parent?Key(t.parent)+"/"+t.GetSiblingIndex().ToString("D8"):t.GetSiblingIndex().ToString("D8");
         public static GameObject Bake(IEnumerable<MeshFilter> sources,GrassSettings s)
         {
-            if(s==null || !(s.density>0 && s.tileSize>=.25f && s.tileSize<=32 && s.verticalSlice>=.25f && s.verticalSlice<=32 && s.cameraCellSize>=1 && s.cameraCellSize<=128 && s.heightMin>=.01f && s.heightMax>=s.heightMin && s.heightMax<=4 && s.widthMin>0 && s.widthMax>=s.widthMin && s.widthMax<=1 && s.nearDistance>0 && s.midDistance>s.nearDistance && s.farDistance>s.midDistance && s.farDistance<=512 && s.capacity>=16 && s.capacity<=1024 && (s.capacity&(s.capacity-1))==0 && s.regionTiles>=1 && s.clumpSize>=.1f && s.clumpSize<=128 && s.clumpDensity>=0 && s.clumpDensity<=1 && s.clumpHeight>=0 && s.clumpHeight<=1 && s.maxBlades>0 && s.maxBlades<8000000 && s.maxLookupEntries>0 && s.maxSlope>=0 && s.maxSlope<=89 && Mathf.Abs(s.rootOffset)<=1 && s.backends!=0 && (s.backends&~GrassBackend.All)==0))throw new ArgumentException("Invalid grass settings.");
+            if(s==null || s.surfaceTextureLimit<16 || s.surfaceTextureLimit>4096 || !(s.density>0 && s.tileSize>=.25f && s.tileSize<=32 && s.verticalSlice>=.25f && s.verticalSlice<=32 && s.cameraCellSize>=1 && s.cameraCellSize<=128 && s.heightMin>=.01f && s.heightMax>=s.heightMin && s.heightMax<=4 && s.widthMin>0 && s.widthMax>=s.widthMin && s.widthMax<=1 && s.nearDistance>0 && s.midDistance>s.nearDistance && s.farDistance>s.midDistance && s.farDistance<=512 && s.capacity>=16 && s.capacity<=1024 && (s.capacity&(s.capacity-1))==0 && s.regionTiles>=1 && s.clumpSize>=.1f && s.clumpSize<=128 && s.clumpDensity>=0 && s.clumpDensity<=1 && s.clumpHeight>=0 && s.clumpHeight<=1 && s.maxBlades>0 && s.maxBlades<8000000 && s.maxLookupEntries>0 && s.maxSlope>=0 && s.maxSlope<=89 && Mathf.Abs(s.rootOffset)<=1 && s.backends!=0 && (s.backends&~GrassBackend.All)==0))throw new ArgumentException("Invalid grass settings.");
             var shader=Shader.Find("World Grass/Opaque Comparative");if(!shader)throw new InvalidOperationException("Grass shader not found.");
             if(!shader.isSupported)throw new InvalidOperationException("Grass shader is unsupported on the current editor graphics backend.");
             if(!SystemInfo.SupportsTextureFormat(TextureFormat.RGBAFloat))throw new InvalidOperationException("RGBAFloat data textures unsupported.");
-            var b=new Baker{s=s,shader=shader};var rng=new System.Random(s.seed);var tiles=new Dictionary<Vector3Int,List<Root>>();
+            var b=new Baker{s=s,shader=shader};var sampler=new GrassSurfaceSampler(s);var rng=new System.Random(s.seed);var tiles=new Dictionary<Vector3Int,List<Root>>();
             var filters=sources.Where(f=>f&&f.sharedMesh&&f.GetComponent<MeshRenderer>()&&!f.GetComponent<MeshRenderer>().sharedMaterials.Any(m=>m&&m.shader.name.StartsWith("World Grass/",StringComparison.Ordinal))).Distinct().OrderBy(f=>Key(f.transform),StringComparer.Ordinal).ToArray();
             if(filters.Any(f=>f.gameObject.scene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene()))throw new InvalidOperationException("All sources must be in the active scene.");
             var tokens=(s.materialFilter??"").Split(',').Select(x=>x.Trim()).Where(x=>x.Length>0).ToArray();
@@ -282,11 +313,16 @@ namespace WorldGrass.Editor
             {
                 var mesh=f.sharedMesh;var verts=mesh.vertices;var matrix=f.transform.localToWorldMatrix;var mats=f.GetComponent<MeshRenderer>().sharedMaterials;
                 for(int i=0;i<verts.Length;i++)verts[i]=matrix.MultiplyPoint3x4(verts[i]);
+                var uv=mesh.uv;var colors=mesh.colors;var normals=mesh.normals;
+                bool hasUV=uv.Length==verts.Length,hasColors=colors.Length==verts.Length,hasNormals=normals.Length==verts.Length;
+                var normalMatrix=matrix.inverse.transpose;
+                if(s.inheritSurfaceNormal && hasNormals)for(int i=0;i<normals.Length;i++)normals[i]=normalMatrix.MultiplyVector(normals[i]).normalized;
                 bool flipped=matrix.determinant<0;float slope=Mathf.Cos(s.maxSlope*Mathf.Deg2Rad);
                 for(int sm=0;sm<mesh.subMeshCount;sm++)
                 {
                     if(mesh.GetTopology(sm)!=MeshTopology.Triangles)continue;
                     if(tokens.Length>0&&(sm>=mats.Length||!mats[sm]||!tokens.Any(t=>mats[sm].name.IndexOf(t,StringComparison.OrdinalIgnoreCase)>=0)))continue;
+                    var source=sampler.GetSource(sm<mats.Length?mats[sm]:null,hasUV);
                     int[] ix=mesh.GetTriangles(sm);
                     for(int i=0;i<ix.Length;i+=3)
                     {
@@ -304,7 +340,13 @@ namespace WorldGrass.Editor
                             float height01=Mathf.Lerp((float)rng.NextDouble(),clump,s.clumpHeight);
                             var k=new Vector3Int(Mathf.FloorToInt(p.x/s.tileSize),Mathf.FloorToInt(p.y/s.verticalSlice),Mathf.FloorToInt(p.z/s.tileSize));
                             if(!tiles.TryGetValue(k,out var list))tiles.Add(k,list=new List<Root>());
-                            list.Add(new Root{p=p,h=Mathf.Lerp(s.heightMin,s.heightMax,height01)});b.total++;
+                            int i0=ix[i],i1=ix[i+1],i2=ix[i+2];float w0=1-u-v;
+                            Vector2 texUV=hasUV?uv[i0]*w0+uv[i1]*u+uv[i2]*v:Vector2.zero;
+                            Color vc=hasColors?colors[i0]*w0+colors[i1]*u+colors[i2]*v:Color.white;
+                            Vector3 face=(flipped?-cross:cross)/mag;
+                            Vector3 n=s.inheritSurfaceNormal&&hasNormals?(normals[i0]*w0+normals[i1]*u+normals[i2]*v).normalized:face;
+                            if(n.sqrMagnitude<.5f)n=face;else if(Vector3.Dot(n,face)<0)n=-n;
+                            list.Add(new Root{p=p,h=Mathf.Lerp(s.heightMin,s.heightMax,height01),surface=sampler.Sample(source,texUV,vc),normal=GrassSurfaceSampler.EncodeNormal(n)});b.total++;
                         }
                     }
                 }
@@ -342,7 +384,9 @@ namespace WorldGrass.Editor
                 Build(GrassBackend.Regional,t=>{int region=0;foreach(var g in b.blocks.GroupBy(x=>new Vector2Int(FloorDiv(x.key.x,s.regionTiles),FloorDiv(x.key.z,s.regionTiles))))b.Camera(b.Group(g.Key.ToString(),t).transform,g.ToList(),"region"+region++);});
                 Build(GrassBackend.Baked,b.Baked);
                 Undo.RegisterCreatedObjectUndo(b.root,"Bake World Grass");EditorSceneManager.MarkSceneDirty(b.root.scene);AssetDatabase.SaveAssets();Selection.activeGameObject=b.root;
-                Debug.Log($"World Grass: {b.total:N0} roots, {b.blocks.Count:N0} blocks, raw root payload {b.total*8/1048576.0:F2} MiB ({(b.wideRoots?"RGBA16 UNorm":"2x RGBA8")}), assets {b.folder}",b.root);return b.root;
+                Debug.Log($"World Grass: {b.total:N0} roots, {b.blocks.Count:N0} blocks, raw root payload {b.total*8/1048576.0:F2} MiB ({(b.wideRoots?"RGBA16 UNorm":"2x RGBA8")}), assets {b.folder}",b.root);
+                int extra=(b.surface?4:0)+(b.normals?(b.normals.graphicsFormat==GraphicsFormat.R8G8_UNorm?2:4):0);
+                Debug.Log($"World Grass surface data: {extra} additional bytes/root, {b.total*extra/1048576.0:F2} MiB raw; color space {QualitySettings.activeColorSpace}.",b.root);return b.root;
             }
             catch{if(b.root)Object.DestroyImmediate(b.root);AssetDatabase.DeleteAsset(b.folder);throw;}
         }
