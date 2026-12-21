@@ -73,6 +73,10 @@ float ProjectedWidth(float width, float3 toCamera)
 {
     return width * max(1,_ReferenceFocalPixels) * rsqrt(max(dot(toCamera,toCamera),.01));
 }
+float ProjectedWidthFromInverse(float width, float invDistance)
+{
+    return width * max(1,_ReferenceFocalPixels) * min(10.0,invDistance);
+}
 bool ApplyProjectedLOD(float projected, uint id, inout float weight, inout float density, out float detail)
 {
     float low=max(.01,_MinProjectedWidth);
@@ -92,15 +96,18 @@ bool ApplyProjectedLOD(float projected, uint id, inout float weight, inout float
     density*=projectedDensity;
     return weight>0;
 }
-float CompensateProjectedWidth(float projected,float3 toCamera,float2 side,float widthScale)
+float CompensateProjectedWidthFromInverse(float projected,float3 toCamera,float2 side,float widthScale,float invDistance)
 {
     // Project the width axis perpendicular to the reference viewing ray. This is a
     // cheap silhouette-width proxy, not exact projected area for a curved blade.
-    float3 view=toCamera*rsqrt(max(dot(toCamera,toCamera),1e-6));
-    float axisDot=dot(view.xz,side);
+    float axisDot=dot(toCamera.xz,side)*invDistance;
     float facing=sqrt(max(0,1-axisDot*axisDot));
     float target=max(widthScale,max(.01,_MinProjectedWidth)/max(projected*facing,.01));
     return min(clamp(_MaxWidthScale,1,4),lerp(widthScale,target,saturate(_EdgeWidthCompensation)));
+}
+float CompensateProjectedWidth(float projected,float3 toCamera,float2 side,float widthScale)
+{
+    return CompensateProjectedWidthFromInverse(projected,toCamera,side,widthScale,rsqrt(max(dot(toCamera,toCamera),1e-6)));
 }
 float MorphBladeTWithFade(float t,uint lod,float bandFade)
 {

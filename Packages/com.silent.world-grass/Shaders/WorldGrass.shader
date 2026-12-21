@@ -199,7 +199,8 @@ Shader "World Grass/Opaque Comparative"
                     #endif
                     [branch] if(species!=0u) profile=_SpeciesPalette.Load(int3(0,species,0));
                 #endif
-                float projected=ProjectedWidth(lerp(profile.x,profile.y,r2),toCamera);
+                float invDistance=rsqrt(max(dot(toCamera,toCamera),1e-6));
+                float projected=ProjectedWidthFromInverse(lerp(profile.x,profile.y,r2),invDistance);
                 float screenDetail;
                 if(!ApplyProjectedLOD(projected,id,weight,density,screenDetail)) return o;
                 float scale=min(clamp(_MaxWidthScale,1,4),pow(rcp(density),saturate(_WidthCompensation)));
@@ -227,7 +228,7 @@ Shader "World Grass/Opaque Comparative"
                 #if defined(WG_INTERACTION)
                 ApplyGrassInteraction(s,root);
                 #endif
-                if(_EdgeWidthCompensation>0 && scale<clamp(_MaxWidthScale,1,4)) scale=CompensateProjectedWidth(projected,toCamera,s.side,scale);
+                if(_EdgeWidthCompensation>0 && scale<clamp(_MaxWidthScale,1,4)) scale=CompensateProjectedWidthFromInverse(projected,toCamera,s.side,scale,invDistance);
                 #if defined(WG_BAKED)
                     float oldT=t;
                 #endif

@@ -64,6 +64,11 @@ test_packed_source_contract (__main__.PackedDataCheck.test_packed_source_contrac
 test_biased_reciprocal_all_valid_capacity_boundaries (__main__.RGARefinementCheck.test_biased_reciprocal_all_valid_capacity_boundaries) ... ok
 test_reciprocal_error_budget (__main__.RGARefinementCheck.test_reciprocal_error_budget) ... ok
 test_shadow_contract (__main__.RGARefinementCheck.test_shadow_contract) ... ok
+test_axis_projection_equivalence (__main__.SharedProjectionCheck.test_axis_projection_equivalence) ... ok
+test_candidate_arc_approximation_errors (__main__.SharedProjectionCheck.test_candidate_arc_approximation_errors) ... ok
+test_projection_source_contract (__main__.SharedProjectionCheck.test_projection_source_contract) ... ok
+test_shared_inverse_distance_clamps (__main__.SharedProjectionCheck.test_shared_inverse_distance_clamps) ... ok
+test_shared_projection_float32 (__main__.SharedProjectionCheck.test_shared_projection_float32) ... ok
 test_cyclic_angle_precision (__main__.SpeciesCheck.test_cyclic_angle_precision) ... ok
 test_profile_height_quantization (__main__.SpeciesCheck.test_profile_height_quantization) ... ok
 test_species_deformation_bound (__main__.SpeciesCheck.test_species_deformation_bound) ... ok
@@ -84,6 +89,6 @@ test_quantized_exposure_and_baked_equivalence (__main__.WindExposureCheck.test_q
 test_shelter_cannot_exceed_original_bounds (__main__.WindExposureCheck.test_shelter_cannot_exceed_original_bounds) ... ok
 
 ----------------------------------------------------------------------
-Ran 84 tests in 4.224s
+Ran 89 tests in 4.466s
 
 OK

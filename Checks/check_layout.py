@@ -1,4 +1,4 @@
-"""Independent CPU reference tests for the v0.16 data protocol and math.
+"""Independent CPU reference tests for the v0.17 data protocol and math.
 Not a Unity compilation or a GPU benchmark. Standard library only.
 """
 import math, random, struct, unittest
@@ -927,5 +927,47 @@ class RGARefinementCheck(unittest.TestCase):
         self.assertLess(tail.index('v.vertex=mul(unity_WorldToObject,float4(world,1));'),tail.index('TRANSFER_SHADOW(o);'))
         self.assertIn('o.pos=UnityObjectToClipPos(v.vertex);',s)
         self.assertIn('UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o)',s)
+
+class SharedProjectionCheck(unittest.TestCase):
+    def test_shared_inverse_distance_clamps(self):
+        # Keep both prior floors: 0.1 m for projected detail, 1 mm for facing.
+        for i in range(30001):
+            d2=10**(-12+i/30000*24)
+            shared=1/math.sqrt(max(d2,1e-6))
+            self.assertAlmostEqual(min(10,shared),1/math.sqrt(max(d2,.01)),places=12)
+            self.assertAlmostEqual(shared,1/math.sqrt(max(d2,1e-6)),places=12)
+        self.assertEqual(min(10,1/math.sqrt(1e-6)),10)
+    def test_axis_projection_equivalence(self):
+        for _ in range(30000):
+            a=R.random()*math.tau; side=(math.cos(a),math.sin(a)); scale=10**R.uniform(-5,5)
+            x,y,z=[R.uniform(-1,1)*scale for j in range(3)]
+            inv=1/math.sqrt(max(x*x+y*y+z*z,1e-6)); old=x*inv*side[0]+z*inv*side[1]; new=(x*side[0]+z*side[1])*inv
+            self.assertAlmostEqual(old,new,places=12)
+            self.assertAlmostEqual(math.sqrt(max(0,1-old*old)),math.sqrt(max(0,1-new*new)),places=10)
+    def test_shared_projection_float32(self):
+        f=lambda x:struct.unpack('<f',struct.pack('<f',x))[0]
+        for _ in range(20000):
+            d2=f(10**R.uniform(-12,12)); old=f(1/math.sqrt(max(d2,f(.01)))); new=min(10,f(1/math.sqrt(max(d2,f(1e-6)))))
+            self.assertLessEqual(abs(old-new),max(1e-7,abs(old)*2**-22))
+    def test_candidate_arc_approximation_errors(self):
+        # Offline experiments only; keep quadrature in production.
+        for i in range(10001):
+            x=i/10000; b=math.sqrt(x); old=2/(math.sqrt(1+.178632795*x)+math.sqrt(1+2.488033872*x))
+            p=1+x*(-.65084459+x*(.64897044+x*(-.47732271+x*.15695574)))
+            q=(1+.86051082*x)/(1+x*(1.5230878+.22462998*x))
+            exact=1 if x==0 else 1/(.5*math.sqrt(1+4*x)+math.asinh(2*b)/(4*b))
+            fitted=1+x*(-.65122171+x*(.64974720+x*(-.47921715+x*.15712820)))
+            self.assertLess(abs(p/old-1),.00082); self.assertLess(abs(q/old-1),.00016)
+            self.assertLess(abs(fitted/exact-1),.00042)
+    def test_projection_source_contract(self):
+        from pathlib import Path
+        s=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders'
+        blade=(s/'WorldGrass.shader').read_text(); common=(s/'GrassCommon.cginc').read_text()
+        self.assertIn('float invDistance=rsqrt(max(dot(toCamera,toCamera),1e-6));',blade)
+        self.assertIn('ProjectedWidthFromInverse(lerp(profile.x,profile.y,r2),invDistance)',blade)
+        self.assertIn('CompensateProjectedWidthFromInverse(projected,toCamera,s.side,scale,invDistance)',blade)
+        self.assertIn('min(10.0,invDistance)',common)
+        self.assertIn('float CompensateProjectedWidth(float projected,float3 toCamera,float2 side,float widthScale)',common)
+        self.assertIn('sqrt(1+.178632795*b2)+sqrt(1+2.488033872*b2)',common)
 
 if __name__=='__main__':unittest.main(verbosity=2)
