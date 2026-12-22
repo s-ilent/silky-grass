@@ -1,4 +1,4 @@
-# Editor acceptance checklist — 0.28.1
+# Editor acceptance checklist — 0.29.0
 
 Run in a disposable Unity 2022.3 Built-in project first. The new inspector has not been rendered or compiled in Unity in the offline development environment.
 
@@ -48,3 +48,10 @@ Run in a disposable Unity 2022.3 Built-in project first. The new inspector has n
 
 - Tools > World Grass > Utilities > Test generated asset storage runs a small real Unity API check, including the root texture format, mesh/material sub-assets, reimport, and stored texture reference and payload. It creates and deletes a uniquely named test asset, not a real patch. Inspect the Console for the result.
 - Retry the scene build that previously reported `Could not store generated asset: roots`. Verify the old hierarchy survives any failure, the new output appears only after the asset is saved, and the root texture is a sub-asset. Save and reopen. Test both compact root formats. If storage still fails, the new exception reports the destination, type, asset path, persistence and sub-asset state.
+
+## Flat material controls, fixed header and bundled species (0.29.0)
+
+- Build and save a patch and then type a multi-digit density value without clicking away, drag a clumping slider, and edit species dimensions using the keyboard. Repeat on a previously dirty recipe. The status should change to Rebuild needed without moving the Build/Rebuild button or any controls in the active tab. Values must not lose keyboard focus or revert. Test both scene and standalone patch inspectors at narrow and wide Inspector widths, and after Undo/Redo. The action remains above the tabs in normal Inspector scrolling; it is not a floating toolbar.
+- Test a blocked build (unsaved scene, missing source), then correct the blocker; the button becomes enabled without relocating. Test a failed bake and cancellation; the error/cleanup notices must not move the header. Save after rebuilding and confirm old resources retire as before.
+- Select a grass material directly and via Appearance. All applicable public controls appear under Colour, Lighting, Wind and Detail with no material tabs. Toggle transmission and specular on/off, including multiple materials with mixed values. Their related properties remain in place, enabled only when applicable. Verify Light Volumes mode changes still update its shader keywords. Rebuild and confirm live settings persist.
+- Add each built-in preset through Species > Add built-in preset…; verify it is independently editable and adds no project files. Undo the insertion, redo it, save/reopen the scene, and build again. Test with default grass weight zero and one positive preset weight; check material filters and mixtures. Test user-created Species assets using the existing copy button as well. Preset appearance and performance need artistic testing.

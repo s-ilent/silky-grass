@@ -1,0 +1,61 @@
+"""0.29 source contracts: no IMGUI execution or visual validation."""
+import re, unittest
+from pathlib import Path
+P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+I=(P/'Editor/GrassPatchEditor.cs').read_text()
+M=(P/'Editor/GrassMaterialGUI.cs').read_text()
+L=(P/'Editor/GrassSpeciesLibrary.cs').read_text()
+class InspectorRefinement(unittest.TestCase):
+    def test_header_stable_when_settings_changed(self):
+        header=I.split('            // Fixed header layout.',1)[1].split('tab=GUILayout.SelectionGrid',1)[0]
+        self.assertNotIn('EditorGUILayout.HelpBox(', '\n'.join(l for l in header.splitlines() if not l.strip().startswith('//')))
+        self.assertIn('bool settingsChanged=hasBake &&',header)
+        self.assertIn('EditorGUILayout.LabelField(new GUIContent("Status",statusTip),new GUIContent(status,statusTip))',header)
+        self.assertIn('hasBake?"Rebuild Grass":"Build Grass"',header)
+        self.assertIn('GUILayout.Height(27)',header)
+        self.assertNotRegex(header,r'if\s*\(\s*settingsChanged\s*\)')
+        self.assertIn('DisabledScope(blocker!=null)',header)
+    def test_notices_follow_editable_fields(self):
+        gui=I.split('public override void OnInspectorGUI()',1)[1].split('void Objects(',1)[0]
+        self.assertLess(gui.index('switch(tab)'),gui.index('if(blocker!=null)EditorGUILayout.HelpBox'))
+        self.assertLess(gui.index('switch(tab)'),gui.index('if(!string.IsNullOrEmpty(error))EditorGUILayout.HelpBox'))
+        self.assertIn('GUIUtility.ExitGUI();',gui)
+    def test_flat_sections_shared(self):
+        draw=M.split('internal static void Draw(',1)[1].split('internal static void CopyTransmission',1)[0]
+        self.assertNotIn('GUILayout.Toolbar',draw)
+        self.assertIn('for(int group=0;group<Groups.Length;group++)',draw)
+        self.assertIn('EditorGUILayout.LabelField(Headings[group],EditorStyles.boldLabel)',draw)
+        self.assertIn('EditorGUILayout.LabelField("Other",EditorStyles.boldLabel)',draw)
+        self.assertIn('GrassMaterialGUI.Draw((MaterialEditor)materialEditor,MaterialEditor.GetMaterialProperties(mats),true)',I)
+        self.assertNotIn('materialTab',I)
+    def test_feature_toggles_do_not_remove_control_rows(self):
+        draw=M.split('internal static void Draw(',1)[1].split('internal static void CopyTransmission',1)[0]
+        for keyword in ['WG_SPECULAR','WG_TRANSMISSION','WG_WIND_EXPOSURE','WG_INTERACTION','WG_NORMALS']:
+            self.assertIn('!AnyKeyword("'+keyword+'")',draw)
+            self.assertNotRegex(draw,r'[^\n]*'+keyword+r'[^\n]*continue;')
+        self.assertIn('using(new EditorGUI.DisabledScope(inactive))',draw)
+        self.assertIn('GrassLightVolumes.SpecializeMode(m)',draw)
+    def test_bundled_profile_values(self):
+        rows=re.findall(r'Profile\("([^\"]+)",([^\n]+?)new Color\(([^)]+)\),new Color\(([^)]+)\)\)',L)
+        self.assertEqual(len(rows),6)
+        self.assertEqual(len({r[0] for r in rows}),6)
+        for name,values,root,tip in rows:
+            vals=[float(v.strip().rstrip('f')) for v in values.strip().rstrip(',').split(',')]
+            weight,h0,h1,w0,w1,bend,wind=vals
+            self.assertTrue(0<weight<=10000 and .01<=h0<=h1<=4 and 0<w0<=w1<=1 and 0<=bend<=.45 and 0<=wind<=2,name)
+            self.assertTrue(all(0<=float(v.strip().rstrip('f'))<=1 for v in (root+','+tip).split(',')),name)
+        self.assertIn('Profiles()=>new[]{',L)
+        self.assertIn('return new GrassSpecies{',L)
+        self.assertNotIn('AssetDatabase',L)
+    def test_menu_copies_without_creating_assets(self):
+        self.assertIn('GrassSpeciesLibrary.Profiles()',I)
+        self.assertIn('Run(()=>AddSpecies(selected))',I)
+        self.assertIn('menu.DropDown(presetRect)',I)
+        add=I.split('void AddSpecies(GrassSpecies profile)',1)[1].split('void Wind()',1)[0]
+        self.assertIn('Undo.RecordObject(target',add)
+        self.assertIn('JsonUtility.FromJson<GrassSpecies>(JsonUtility.ToJson(profile))',add)
+        self.assertIn('current.Length>=255',add)
+        self.assertNotIn('AssetDatabase',add)
+        self.assertNotIn('defaultSpeciesWeight=',add)
+        self.assertNotIn('density=',add)
+if __name__=='__main__':unittest.main(verbosity=2)

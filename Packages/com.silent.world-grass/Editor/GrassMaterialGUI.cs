@@ -69,38 +69,52 @@ namespace WorldGrass.Editor
                 C("_MixedPrecision","Mixed precision (D3D11)","Experimental reduced-precision local deformation and lighting. Enable for GPU comparison."),
                 C("_RelativeGeometry","Camera-relative projection","Experimental projection that retains local blade offsets at large world coordinates.")}
         };
-        int tab;
-        public override void OnGUI(MaterialEditor materialEditor,MaterialProperty[] properties)=>Draw(materialEditor,properties,ref tab,false);
+        static readonly string[] Headings={"Colour","Lighting","Wind","Detail"};
+        public override void OnGUI(MaterialEditor materialEditor,MaterialProperty[] properties)=>Draw(materialEditor,properties,false);
         static bool Available(MaterialProperty p)=>p!=null && (p.flags&MaterialProperty.PropFlags.HideInInspector)==0;
-        internal static void Draw(MaterialEditor editor,MaterialProperty[] props,ref int tab,bool patch)
+        internal static void Draw(MaterialEditor editor,MaterialProperty[] props,bool patch)
         {
-            tab=GUILayout.Toolbar(tab,new[]{"Colour","Lighting","Wind","Detail"});
             var materials=editor.targets.OfType<Material>().ToArray();
             bool AnyKeyword(string k)=>materials.Any(m=>m.IsKeywordEnabled(k));
-            bool displayed=false;
-            foreach(var field in Groups[tab])
+            for(int group=0;group<Groups.Length;group++)
             {
-                if(patch && (field.name=="_RootColor"||field.name=="_TipColor"))continue;
-                if(field.name=="_WindExposureInfluence"&&!AnyKeyword("WG_WIND_EXPOSURE"))continue;
-                if(field.name=="_InteractionInfluence"&&!AnyKeyword("WG_INTERACTION"))continue;
-                if(field.name=="_SurfaceNormalInfluence"&&!AnyKeyword("WG_NORMALS"))continue;
-                if(field.name=="_TransmissionDistortion" && materials.All(m=>m.shader.name.IndexOf("Aggregate",StringComparison.Ordinal)>=0))continue;
-                if(field.name.StartsWith("_Specular",StringComparison.Ordinal) && field.name!="_Specular" && !AnyKeyword("WG_SPECULAR"))continue;
-                if(field.name.StartsWith("_Transmission",StringComparison.Ordinal) && field.name!="_Transmission" && !AnyKeyword("WG_TRANSMISSION"))continue;
-                var p=props.FirstOrDefault(x=>x.name==field.name);
-                if(!Available(p))continue;
-                if(field.name=="_Transmission"||field.name=="_Specular")EditorGUILayout.Space(8);
-                displayed=true;EditorGUI.BeginChangeCheck();
-                editor.ShaderProperty(p,new GUIContent(field.label,field.tip));
-                if(EditorGUI.EndChangeCheck()&&field.name=="_LVMode")foreach(var m in materials)GrassLightVolumes.SpecializeMode(m);
+                bool displayed=false;
+                foreach(var field in Groups[group])
+                {
+                    if(patch && (field.name=="_RootColor"||field.name=="_TipColor"))continue;
+                    if(field.name=="_TransmissionDistortion" && materials.All(m=>m.shader.name.IndexOf("Aggregate",StringComparison.Ordinal)>=0))continue;
+                    var p=props.FirstOrDefault(x=>x.name==field.name);
+                    if(!Available(p))continue;
+                    if(!displayed)
+                    {
+                        if(group>0)EditorGUILayout.Space(10);
+                        EditorGUILayout.LabelField(Headings[group],EditorStyles.boldLabel);
+                        displayed=true;
+                    }
+                    // Keep dependent rows in place when toggling a feature. The disabled
+                    // state explains applicability without changing the next control's ID.
+                    bool inactive=(field.name=="_WindExposureInfluence"&&!AnyKeyword("WG_WIND_EXPOSURE"))
+                        ||(field.name=="_InteractionInfluence"&&!AnyKeyword("WG_INTERACTION"))
+                        ||(field.name=="_SurfaceNormalInfluence"&&!AnyKeyword("WG_NORMALS"))
+                        ||(field.name.StartsWith("_Specular",StringComparison.Ordinal)&&field.name!="_Specular"&&!AnyKeyword("WG_SPECULAR"))
+                        ||(field.name.StartsWith("_Transmission",StringComparison.Ordinal)&&field.name!="_Transmission"&&!AnyKeyword("WG_TRANSMISSION"));
+                    if(field.name=="_Transmission"||field.name=="_Specular")EditorGUILayout.Space(6);
+                    using(new EditorGUI.DisabledScope(inactive))
+                    {
+                        EditorGUI.BeginChangeCheck();
+                        editor.ShaderProperty(p,new GUIContent(field.label,field.tip));
+                        if(EditorGUI.EndChangeCheck()&&field.name=="_LVMode")foreach(var m in materials)GrassLightVolumes.SpecializeMode(m);
+                    }
+                }
+                if(patch && group==0 && displayed)EditorGUILayout.LabelField("Base colours are set in Species. These controls update the built grass immediately.",EditorStyles.wordWrappedMiniLabel);
             }
-            if(patch && tab==0)EditorGUILayout.LabelField("Base colours are set in Species. These controls update the built grass immediately.",EditorStyles.wordWrappedMiniLabel);
-            else if(!displayed)EditorGUILayout.LabelField("No settings for this material.",EditorStyles.wordWrappedMiniLabel);
             // Future public properties must still be discoverable until deliberately grouped.
-            if(tab==3)
+            var known=new HashSet<string>(Groups.SelectMany(g=>g).Select(c=>c.name));
+            var remaining=props.Where(p=>Available(p)&&!known.Contains(p.name)).ToArray();
+            if(remaining.Length>0)
             {
-                var known=new HashSet<string>(Groups.SelectMany(g=>g).Select(c=>c.name));
-                foreach(var p in props.Where(p=>Available(p)&&!known.Contains(p.name)))editor.ShaderProperty(p,p.displayName);
+                EditorGUILayout.Space(10);EditorGUILayout.LabelField("Other",EditorStyles.boldLabel);
+                foreach(var p in remaining)editor.ShaderProperty(p,p.displayName);
             }
         }
         internal static void CopyTransmission(Material source,Material target)

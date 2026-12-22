@@ -12,7 +12,7 @@ namespace WorldGrass.Editor
     public class GrassPatchEditor : UnityEditor.Editor
     {
         static readonly string[] Tabs={"Placement","Species","Wind","Appearance","Rendering","Output"};
-        int tab, speciesIndex, appearanceTarget, materialTab, renderingTab;
+        int tab, speciesIndex, appearanceTarget, renderingTab;
         bool showBounds;
         GrassSpeciesPreset preset;
         UnityEditor.Editor materialEditor;
@@ -74,35 +74,37 @@ namespace WorldGrass.Editor
             EditorGUILayout.LabelField(Authoring?"Grass System":"Grass Patch",EditorStyles.boldLabel);
             var path=Authoring?Authoring.gameObject.scene.path:Patch.ScenePath;
             EditorGUILayout.LabelField("Scene",string.IsNullOrEmpty(path)?"Not saved":System.IO.Path.GetFileNameWithoutExtension(path));
-            if(HasBake)
-            {
-                EditorGUILayout.LabelField("Last bake",$"{Patch.rootCount:N0} blades · {Patch.rendererCount:N0} renderers");
-                if(Authoring?GrassSceneAuthoring.SettingsChanged(Authoring,Patch):Patch.SettingsChanged)EditorGUILayout.HelpBox("Placement settings changed. Rebuild to update the grass.",MessageType.Info);
-                
-            }
-            else EditorGUILayout.LabelField("Last bake","Not built");
-            if(Patch && Patch.PendingSceneSave)EditorGUILayout.HelpBox(Patch.cleanupNote??"Previous grass data is retained until the scene is saved and reference checks pass.",MessageType.Info);
-            if(Authoring && Authoring.outputAsset && !Patch)
-                EditorGUILayout.HelpBox("This component does not own its referenced grass data (for example, after duplication). Build to save separate data. Existing rendered grass is not removed.",MessageType.Info);
-            if(!Authoring && !string.IsNullOrEmpty(path)&&!IsOpen)EditorGUILayout.HelpBox("Open this patch's scene to edit its surfaces or rebuild.",MessageType.Info);
-            if(!string.IsNullOrEmpty(error))EditorGUILayout.HelpBox(error,MessageType.Error);
-            EditorGUILayout.Space(10);
+            // Fixed header layout. Inserting a HelpBox above editable IMGUI controls when
+            // a property changes can move the controls between input and repaint events.
+            bool hasBake=HasBake;
+            bool settingsChanged=hasBake && (Authoring?GrassSceneAuthoring.SettingsChanged(Authoring,Patch):Patch.SettingsChanged);
             string blocker=BuildBlocker;
-            bool canBuild=blocker==null;
-            using(new EditorGUI.DisabledScope(!canBuild))
-                if(GUILayout.Button(HasBake?"Rebuild Grass":"Build Grass",GUILayout.Height(27)))
+            string status=blocker!=null?"Cannot build":!hasBake?"Not built":settingsChanged?"Rebuild needed":Patch.PendingSceneSave?"Save scene":"Built";
+            string statusTip=blocker??(settingsChanged?"Placement settings changed. Rebuild to update the grass.":Patch && Patch.PendingSceneSave?"Save the scene to release previous grass data.":"The current planting recipe and generated data.");
+            EditorGUILayout.LabelField("Last bake",hasBake?$"{Patch.rootCount:N0} blades · {Patch.rendererCount:N0} renderers":"Not built");
+            EditorGUILayout.LabelField(new GUIContent("Status",statusTip),new GUIContent(status,statusTip));
+            EditorGUILayout.Space(10);
+            using(new EditorGUI.DisabledScope(blocker!=null))
+                if(GUILayout.Button(new GUIContent(hasBake?"Rebuild Grass":"Build Grass",blocker??"Build the current planting recipe."),GUILayout.Height(27)))
                 {
-                    if(!HasBake || EditorUtility.DisplayDialog("Rebuild grass?","Replace this system’s generated meshes, materials and scene hierarchy. The planting surfaces are unchanged. Save the scene afterwards to remove the previous bake. Rebuilding is not an Undo operation. Do not reuse generated sub-assets elsewhere.","Rebuild","Cancel"))
+                    if(!hasBake || EditorUtility.DisplayDialog("Rebuild grass?","Replace this system’s generated meshes, materials and scene hierarchy. The planting surfaces are unchanged. Save the scene afterwards to remove the previous bake. Rebuilding is not an Undo operation. Do not reuse generated sub-assets elsewhere.","Rebuild","Cancel"))
+                    {
                         Run(()=>{try{Action<string,float> progress=(message,fraction)=>{if(EditorUtility.DisplayCancelableProgressBar("Build "+target.name,message,fraction))throw new OperationCanceledException();};if(Authoring)GrassSceneAuthoring.Build(Authoring,progress);else Patch.Build(progress);}finally{EditorUtility.ClearProgressBar();}});
+                        GUIUtility.ExitGUI();
+                    }
                 }
-            if(!canBuild)EditorGUILayout.LabelField(blocker,EditorStyles.wordWrappedMiniLabel);
-
             EditorGUILayout.Space(5);
             // Two rows fit Unity's narrow default inspector without a horizontal scroll or truncated labels.
             tab=GUILayout.SelectionGrid(tab,Tabs,3,EditorStyles.miniButton);
             EditorGUILayout.Space(6);
             switch(tab){case 0:Placement();break;case 1:Species();break;case 2:Wind();break;case 3:Appearance();break;case 4:Rendering();break;case 5:Output();break;}
             serializedObject.ApplyModifiedProperties();
+            // Variable-height notices are below the editable controls, never above them.
+            if(blocker!=null)EditorGUILayout.HelpBox(blocker,MessageType.Info);
+            if(Patch && Patch.PendingSceneSave && tab!=5)EditorGUILayout.HelpBox(Patch.cleanupNote??"Previous grass data is retained until the scene is saved and reference checks pass.",MessageType.Info);
+            if(Authoring && Authoring.outputAsset && !Patch)
+                EditorGUILayout.HelpBox("This component does not own its referenced grass data (for example, after duplication). Build to save separate data. Existing rendered grass is not removed.",MessageType.Info);
+            if(!string.IsNullOrEmpty(error))EditorGUILayout.HelpBox(error,MessageType.Error);
         }
 
         void Objects(bool shelter)
@@ -228,6 +230,21 @@ namespace WorldGrass.Editor
             EditorGUILayout.EndHorizontal();
             if(addSpecies){Run(()=>AddSpecies(new GrassSpecies()));GUIUtility.ExitGUI();}
             if(removeSpecies){list.DeleteArrayElementAtIndex(speciesIndex-1);speciesIndex=Mathf.Max(0,speciesIndex-1);serializedObject.ApplyModifiedProperties();GUIUtility.ExitGUI();}
+            Rect presetRect=EditorGUILayout.GetControlRect();
+            if(GUI.Button(presetRect,Label("Add built-in preset…","Choose a bundled grass species. Adds an independent editable copy without changing the existing mixture or density."),EditorStyles.miniButton))
+            {
+                var menu=new GenericMenu();
+                foreach(var profile in GrassSpeciesLibrary.Profiles())
+                {
+                    var selected=profile;
+                    menu.AddItem(new GUIContent(selected.name),false,()=>
+                    {
+                        if(!this || !target)return;
+                        serializedObject.Update();Run(()=>AddSpecies(selected));Repaint();
+                    });
+                }
+                menu.DropDown(presetRect);
+            }
             preset=(GrassSpeciesPreset)EditorGUILayout.ObjectField("Species preset",preset,typeof(GrassSpeciesPreset),false);
             using(new EditorGUI.DisabledScope(!preset))if(GUILayout.Button("Add copy of preset",EditorStyles.miniButton)){Run(()=>AddSpecies(preset.profile));GUIUtility.ExitGUI();}
             Heading(speciesIndex==0?"Default grass":"Species properties");
@@ -240,7 +257,7 @@ namespace WorldGrass.Editor
             }
             else if(speciesIndex<=list.arraySize)
                 GrassSpeciesPresetEditor.DrawProfile(list.GetArrayElementAtIndex(speciesIndex-1));
-            EditorGUILayout.LabelField("Weights divide the planting density; they do not add more blades.",EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("Weights divide the planting density; they do not add more blades. Set the default grass weight to zero to plant only the additional species.",EditorStyles.wordWrappedMiniLabel);
         }
         void AddSpecies(GrassSpecies profile)
         {
@@ -276,7 +293,7 @@ namespace WorldGrass.Editor
             if(mats.Any(m=>m.shader!=mats[0].shader)){EditorGUILayout.HelpBox("These materials use different shaders. Select them individually in Output.",MessageType.Warning);return;}
             EditorGUILayout.LabelField("Live material settings",$"{mats.Length} materials");
             UnityEditor.Editor.CreateCachedEditor(mats,typeof(MaterialEditor),ref materialEditor);
-            GrassMaterialGUI.Draw((MaterialEditor)materialEditor,MaterialEditor.GetMaterialProperties(mats),ref materialTab,true);
+            GrassMaterialGUI.Draw((MaterialEditor)materialEditor,MaterialEditor.GetMaterialProperties(mats),true);
             if(appearanceTarget==1 && Patch.Materials(false).Length>0)
                 if(GUILayout.Button(new GUIContent("Match blade settings","Copy wind direction, speed, frequency, transition fraction and transmission from the first blade material."),EditorStyles.miniButton))
                 {
