@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using UnityEngine;
+using UnityEngine.Profiling;
 
 namespace WorldGrass.Benchmark
 {
@@ -29,7 +30,11 @@ namespace WorldGrass.Benchmark
         public bool freezeAnimation=true;
         [Tooltip("Identify the material configuration in environment.txt (e.g. FP32, mixed, relative, mixed-relative).")]
         public string runLabel="";
+        [HideInInspector] public int storedRoots, storedBlocks;
+        [HideInInspector] public double bakeSeconds;
+        [HideInInspector] public long assetFileBytes;
         readonly List<string> materialProfiles=new List<string>();
+        readonly List<string> geometryProfiles=new List<string>();
         static readonly string[] Modes={"Camera","Native","Regional","Baked"};
         readonly FrameTiming[] timings=new FrameTiming[1];
         struct Sample
@@ -55,12 +60,15 @@ namespace WorldGrass.Benchmark
             }
             if(!grassRoot.gameObject.activeInHierarchy||!benchmarkCamera.isActiveAndEnabled)
             { Debug.LogError("World Grass benchmark: grass root and camera must be active.");yield break; }
+            if(Camera.allCamerasCount!=1 || Camera.allCameras[0]!=benchmarkCamera)
+            { Debug.LogError("World Grass benchmark: enable only the assigned benchmark camera.");yield break; }
             if(!FrameTimingManager.IsFeatureEnabled())
             { Debug.LogError("World Grass benchmark: enable Frame Timing Stats or run a Development Player build.");yield break; }
             // Inspect shared materials before timing, including inactive comparison groups.
             // Record actual shader keywords rather than assuming the inspector float matches them.
             materialProfiles.Clear();
-            for(int i=0;i<backends.Length;i++)DescribeMaterials(backends[i],Modes[i]);
+            geometryProfiles.Clear();
+            for(int i=0;i<backends.Length;i++){DescribeMaterials(backends[i],Modes[i]);DescribeGeometry(backends[i],Modes[i]);}
             var aggregate=grassRoot.Find("Shared distant aggregate (optional)");
             bool aggregateActive=aggregate&&aggregate.gameObject.activeSelf;
             bool[] active=new bool[backends.Length];for(int i=0;i<active.Length;i++)active[i]=backends[i].activeSelf;
@@ -126,10 +134,28 @@ namespace WorldGrass.Benchmark
                 }
             foreach(var pair in counts)materialProfiles.Add(mode+": "+pair.Value+" material slots | "+pair.Key);
         }
+        void DescribeGeometry(GameObject backend,string mode)
+        {
+            var assets=new HashSet<UnityEngine.Object>();var meshes=new HashSet<Mesh>();
+            long rendererVertices=0,rendererIndices=0,uniqueVertices=0;int rendererCount=0;
+            foreach(var filter in backend.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var mesh=filter.sharedMesh;var renderer=filter.GetComponent<MeshRenderer>();
+                if(!mesh||!renderer)continue;
+                rendererCount++;rendererVertices+=mesh.vertexCount;
+                for(int i=0;i<mesh.subMeshCount;i++)rendererIndices+=mesh.GetIndexCount(i);
+                if(meshes.Add(mesh))uniqueVertices+=mesh.vertexCount;
+                assets.Add(mesh);
+                foreach(var m in renderer.sharedMaterials)if(m)
+                {assets.Add(m);foreach(var name in m.GetTexturePropertyNames()){var t=m.GetTexture(name);if(t)assets.Add(t);}}
+            }
+            long bytes=0;foreach(var asset in assets)bytes+=Profiler.GetRuntimeMemorySizeLong(asset);
+            geometryProfiles.Add(string.Join(",",mode,rendererCount.ToString(Invariant),uniqueVertices.ToString(Invariant),rendererVertices.ToString(Invariant),rendererIndices.ToString(Invariant),bytes.ToString(Invariant)));
+        }
         static string ModeName(int mode)=>mode<0?"Baseline":Modes[mode];
         void WriteResults()
         {
-            string dir=Path.Combine(Application.persistentDataPath,"WorldGrassBench_"+DateTime.UtcNow.ToString("yyyyMMdd_HHmmss",Invariant));
+            string dir=Path.Combine(Application.persistentDataPath,"WorldGrassBench_"+DateTime.UtcNow.ToString("yyyyMMdd_HHmmss_fff",Invariant)+"_"+Guid.NewGuid().ToString("N").Substring(0,8));
             Directory.CreateDirectory(dir);
             using(var file=new StreamWriter(Path.Combine(dir,"frames.csv")))
             {
@@ -143,13 +169,15 @@ namespace WorldGrass.Benchmark
                 }
             }
             File.WriteAllLines(Path.Combine(dir,"environment.txt"),new[]{
-                "Run label="+runLabel,"Unity="+Application.unityVersion,"GPU="+SystemInfo.graphicsDeviceName,"Graphics API="+SystemInfo.graphicsDeviceType,
+                "Run label="+runLabel,"Stored roots="+storedRoots,"Stored blocks="+storedBlocks,"Bake and save seconds="+Number(bakeSeconds),"Generated asset file bytes="+assetFileBytes,"Unity="+Application.unityVersion,"GPU="+SystemInfo.graphicsDeviceName,"Graphics API="+SystemInfo.graphicsDeviceType,
                 "Graphics device version="+SystemInfo.graphicsDeviceVersion,"CPU="+SystemInfo.processorType,
                 "Resolution="+benchmarkCamera.pixelWidth+"x"+benchmarkCamera.pixelHeight,"MSAA="+QualitySettings.antiAliasing,
                 "Camera FOV="+Number(benchmarkCamera.fieldOfView),"Quality="+QualitySettings.names[QualitySettings.GetQualityLevel()],
                 "Color space="+QualitySettings.activeColorSpace,"Animation frozen="+freezeAnimation,"Warmup="+warmupFrames,"Samples per run="+sampleFrames,"Repeats="+repeats,
                 "Aggregate disabled; VSync off; dynamic resolution disabled; frame timing overhead included. Whole-frame timings, not isolated grass GPU timings."});
             File.AppendAllLines(Path.Combine(dir,"environment.txt"),materialProfiles);
+            File.WriteAllLines(Path.Combine(dir,"geometry.csv"),new[]{"backend,renderer_count,unique_mesh_vertices,renderer_vertex_capacity,renderer_index_capacity,referenced_asset_memory_bytes"});
+            File.AppendAllLines(Path.Combine(dir,"geometry.csv"),geometryProfiles);
             Debug.Log("World Grass benchmark results: "+dir);
         }
     }

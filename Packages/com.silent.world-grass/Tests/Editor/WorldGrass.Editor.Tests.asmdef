@@ -1,0 +1,7 @@
+{
+  "name": "WorldGrass.Editor.Tests",
+  "references": ["WorldGrass.Editor", "WorldGrass.Authoring"],
+  "includePlatforms": ["Editor"],
+  "optionalUnityReferences": ["TestAssemblies"],
+  "autoReferenced": false
+}

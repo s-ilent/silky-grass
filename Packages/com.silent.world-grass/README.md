@@ -94,6 +94,10 @@ Comparison surfaces: **Tools > World Grass > Examples > Create Comparison Surfac
 
 `WorldGrass.Editor.WorldGrassBaker.Bake(IEnumerable<MeshFilter>, GrassSettings)` still returns the generated root. It creates a named patch under `Assets/Grass Patches`, retaining the exact mesh objects rather than expanding descendants. Sources must now belong to a saved active scene and have resolvable GlobalObjectIds. Use the patch inspector to edit or rebuild that recipe. Importers can still populate `GrassSettings.windOccluders`; the patch captures these separately from the serialized settings. No Ridge City-specific dependency is introduced. Public settings types keep their `WorldGrass.Editor` namespace but now live in the `WorldGrass.Authoring` assembly so the scene component can serialize them; external importer asmdefs that explicitly reference these types should also reference `WorldGrass.Authoring`.
 
+## Test range
+
+Open **Tools > World Grass > Examples > Test Range** to create a saved, isolated visual case or standalone benchmark scene with fixed cameras. Import the Visual Test Range sample for case descriptions and expected results. Core cases do not require VRCSDK. Benchmark generation requires the current optional Standalone Renderer Benchmark sample. See [test infrastructure](Documentation~/TestRange.md) for Unity Edit Mode lifecycle test setup and limitations.
+
 ## Validation
 
 CPU numerical and source-contract tests are in `Checks`. The authoring update requires actual Unity import, rebuild, scene save/reopen and VRChat build validation. See [editor acceptance checklist](Documentation~/EditorAcceptance.md). No new GPU benchmarks are claimed.

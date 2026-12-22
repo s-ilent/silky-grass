@@ -79,7 +79,7 @@ namespace WorldGrass.Editor
             try{foreach(var g in surfaces.Concat(shelters))GrassPatch.ObjectId(g);}catch(Exception ex){return ex.Message;}
             return null;
         }
-        internal static void Build(WorldGrassAuthoring a,Action<string,float> progress)
+        internal static void Build(WorldGrassAuthoring a,Action<string,float> progress,string newAssetPath=null)
         {
             string blocker=BuildBlocker(a,true);if(blocker!=null)throw new InvalidOperationException(blocker);
             var p=OwnedPatch(a);
@@ -96,8 +96,10 @@ namespace WorldGrass.Editor
             if(created)
             {
                 // A duplicated component or a Save As scene never takes ownership of the old bake.
-                string path=EditorUtility.SaveFilePanelInProject("Save Grass Data",a.name+" Grass","asset","Choose where to store this system's generated meshes, textures and materials.");
+                string path=newAssetPath??EditorUtility.SaveFilePanelInProject("Save Grass Data",a.name+" Grass","asset","Choose where to store this system's generated meshes, textures and materials.");
                 if(string.IsNullOrEmpty(path))throw new OperationCanceledException();
+                if(!path.StartsWith("Assets/",StringComparison.Ordinal) || !path.EndsWith(".asset",StringComparison.OrdinalIgnoreCase) || !AssetDatabase.IsValidFolder(System.IO.Path.GetDirectoryName(path).Replace('\\','/')))throw new InvalidOperationException("Choose a .asset file in an existing Assets folder.");
+                if(System.IO.File.Exists(path))throw new InvalidOperationException("Choose a new asset path.");
                 if(AssetDatabase.LoadMainAssetAtPath(path))throw new InvalidOperationException("Choose a new asset name. This system cannot overwrite another system's data.");
                 p=ScriptableObject.CreateInstance<GrassPatch>();p.name=System.IO.Path.GetFileNameWithoutExtension(path);
                 p.sceneOwnerId=OwnerId(a);p.sceneGuid=AssetDatabase.AssetPathToGUID(a.gameObject.scene.path);
