@@ -1,0 +1,184 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using Object = UnityEngine.Object;
+
+namespace WorldGrass.Editor.Tests
+{
+    // Opens each shipped sample scene in Unity and checks the serialized objects that the editor
+    // and baker will actually consume. This is intentionally independent of the offline YAML checks.
+    public sealed class GrassSceneValidationTests
+    {
+        const string Samples = "Assets/WorldGrassSamples";
+        static readonly string[] Stations =
+        {
+            "01 Density", "02 Species", "03 Slopes and layers", "04 Placement and inheritance",
+            "05 Wind shelter", "06 Interaction - optional SDK", "07 Lighting", "08 LOD and canopy",
+            "09 Large coordinates"
+        };
+
+        [SetUp]
+        public void NewScene()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode) Assert.Ignore("Run outside Play Mode.");
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        }
+
+        [TearDown]
+        public void Cleanup()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        }
+
+        static void AssertSceneReferenceIntegrity(string label)
+        {
+            var scene = SceneManager.GetActiveScene();
+            Assert.IsTrue(scene.IsValid() && scene.isLoaded, label + ": scene did not load");
+            var roots = scene.GetRootGameObjects();
+            Assert.IsNotEmpty(roots, label + ": no roots loaded");
+            foreach (var root in roots)
+            foreach (var component in root.GetComponentsInChildren<Component>(true))
+                Assert.IsNotNull(component, label + ": missing script or component on " + root.name);
+            foreach (var filter in Object.FindObjectsByType<MeshFilter>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                Assert.IsTrue(filter && filter.sharedMesh, label + ": MeshFilter has no mesh on " + (filter ? filter.name : "<missing>"));
+                Assert.IsTrue(filter.sharedMesh.isReadable, label + ": source mesh is not readable: " + filter.sharedMesh.name);
+            }
+            foreach (var renderer in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                Assert.IsTrue(renderer && renderer.sharedMaterials.Length > 0 && renderer.sharedMaterials.All(m => m),
+                    label + ": MeshRenderer has missing material on " + (renderer ? renderer.name : "<missing>"));
+            foreach (var camera in Object.FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                Assert.IsNotNull(camera, label + ": missing Camera");
+                Assert.IsNotNull(camera.transform, label + ": Camera without transform");
+            }
+            foreach (var patch in AssetDatabase.FindAssets("t:GrassPatch", new[] { Samples })
+                         .Select(g => AssetDatabase.LoadAssetAtPath<GrassPatch>(AssetDatabase.GUIDToAssetPath(g))))
+                Assert.IsNotNull(patch, label + ": unresolved GrassPatch asset");
+        }
+
+        static WorldGrassAuthoring[] AuthoringInScene()
+        {
+            return SceneManager.GetActiveScene().GetRootGameObjects()
+                .SelectMany(g => g.GetComponentsInChildren<WorldGrassAuthoring>(true)).ToArray();
+        }
+
+        static void AssertAuthoringResolves(string label, WorldGrassAuthoring authoring)
+        {
+            Assert.IsNotNull(authoring, label + ": null Grass System");
+            var scene = authoring.gameObject.scene;
+            Assert.IsTrue(scene.IsValid() && scene.isLoaded, label + ": Grass System outside loaded scene");
+            Assert.Greater(authoring.surfaces.Length, 0, label + ": no planting surfaces: " + authoring.name);
+            foreach (var surface in authoring.surfaces)
+            {
+                Assert.IsNotNull(surface, label + ": missing planting surface on " + authoring.name);
+                Assert.AreEqual(scene, surface.scene, label + ": planting surface in a different scene: " + authoring.name);
+            }
+            foreach (var shelter in authoring.shelters)
+            {
+                Assert.IsNotNull(shelter, label + ": missing wind occluder on " + authoring.name);
+                Assert.AreEqual(scene, shelter.scene, label + ": wind occluder in a different scene: " + authoring.name);
+            }
+            Assert.IsNull(GrassSceneAuthoring.BuildBlocker(authoring, true),
+                label + ": scene component has a build blocker: " + authoring.name);
+            var filters = GrassPatch.Filters(authoring.surfaces, authoring.includeChildren);
+            Assert.Greater(filters.Length, 0, label + ": no eligible MeshFilters on " + authoring.name);
+            Assert.IsFalse(authoring.GetComponentsInChildren<MeshFilter>(true).Any(GrassPatch.IsGrass),
+                label + ": authoring component is inside generated grass hierarchy: " + authoring.name);
+            Assert.AreEqual(0, authoring.settings.windOccluders.Length,
+                label + ": scene component should not serialize a duplicate shelter object array");
+        }
+
+        [Test]
+        public void TestRangeSceneResolvesAllSerializedReferences()
+        {
+            string path = Samples + "/TestRange/World Grass Test Range.unity";
+            Assert.IsTrue(System.IO.File.Exists(path), "Test Range scene is missing: " + path);
+            var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+            Assert.IsTrue(scene.IsValid());
+            AssertSceneReferenceIntegrity("Test Range");
+            foreach (var station in Stations)
+                Assert.IsTrue(scene.GetRootGameObjects().Any(g => g.name == station), "Missing station root: " + station);
+            var systems = AuthoringInScene();
+            Assert.AreEqual(40, systems.Length, "Test Range must contain 40 Grass System components");
+            foreach (var system in systems) AssertAuthoringResolves("Test Range", system);
+            var cameras = Object.FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            Assert.AreEqual(44, cameras.Length, "Test Range should retain its 44 supplied cameras");
+            var enabled = cameras.Where(c => c.enabled && c.gameObject.activeInHierarchy).ToArray();
+            Assert.AreEqual(1, enabled.Length, "Exactly the first supplied inspection camera should start enabled");
+            int variants = Object.FindObjectsByType<WorldGrassAuthoring>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                .Count(a => a.settings.species != null && a.settings.species.Length > 0);
+            Assert.GreaterOrEqual(variants, 7, "Expected the six species plots plus the mixture to have profiles");
+            int densities = systems.Count(a => a.settings.density > 0);
+            Assert.GreaterOrEqual(densities, 40);
+            Debug.Log($"World Grass baseline: Test Range opened with {systems.Length} systems, {cameras.Length} cameras, {variants} species-configured systems.");
+        }
+
+        [Test]
+        public void EveryBenchmarkSceneResolvesReferencesAndConfiguration()
+        {
+            string folder = Samples + "/RendererBenchmark";
+            var scenes = AssetDatabase.FindAssets("t:SceneAsset", new[] { folder }).Select(AssetDatabase.GUIDToAssetPath)
+                .Where(p => p.EndsWith(".unity", StringComparison.OrdinalIgnoreCase) && p.StartsWith(folder + "/", StringComparison.Ordinal))
+                .OrderBy(p => p, StringComparer.Ordinal).ToArray();
+            Assert.AreEqual(6, scenes.Length, "Expected six saved benchmark scenes");
+            foreach (var path in scenes)
+            {
+                var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+                AssertSceneReferenceIntegrity(path);
+                var systems = AuthoringInScene();
+                Assert.AreEqual(1, systems.Length, path + ": expected one Grass System");
+                var system = systems[0];
+                AssertAuthoringResolves(path, system);
+                Assert.AreEqual(GrassBackend.All, system.settings.backends, path + ": benchmark must request all four backends");
+                Assert.IsFalse(system.settings.aggregateLOD, path + ": optional canopy must be disabled in benchmark scenes");
+                Assert.IsFalse(system.settings.interactiveDeformation, path + ": optional interaction must be disabled in benchmark scenes");
+                var bench = scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<MonoBehaviour>(true))
+                    .FirstOrDefault(c => c && c.GetType().FullName == "WorldGrass.Benchmark.WorldGrassBenchmark");
+                Assert.IsNotNull(bench, path + ": missing benchmark runner component");
+                var benchType = bench.GetType();
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+                var cameraField = benchType.GetField("benchmarkCamera", flags);
+                var viewsField = benchType.GetField("views", flags);
+                var rootField = benchType.GetField("grassRoot", flags);
+                Assert.IsNotNull(cameraField, path + ": missing benchmarkCamera field");
+                Assert.IsNotNull(viewsField, path + ": missing views field");
+                Assert.IsNotNull(rootField, path + ": missing grassRoot field");
+                var benchCamera = cameraField.GetValue(bench) as Camera;
+                var views = viewsField.GetValue(bench) as Array;
+                Assert.IsNotNull(benchCamera, path + ": missing benchmark camera");
+                Assert.IsNotNull(views, path + ": missing benchmark views");
+                Assert.GreaterOrEqual(views.Length, 3, path + ": expected fixed benchmark views");
+                Assert.IsNull(rootField.GetValue(bench), path + ": shipped benchmark scene should start unbuilt and unassigned");
+                var cameras = Object.FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                Assert.AreEqual(1, cameras.Length, path + ": expected one benchmark camera");
+                Assert.AreEqual(cameras[0], benchCamera, path + ": runner camera does not match scene camera");
+                Assert.IsTrue(cameras[0].enabled && cameras[0].gameObject.activeInHierarchy, path + ": benchmark camera is not enabled");
+                Debug.Log($"World Grass baseline: {System.IO.Path.GetFileName(path)} resolved: {system.surfaces.Length} surfaces, {views.Length} views.");
+            }
+        }
+
+        [Test]
+        public void GeneratedAssetStorageSmokeTest()
+        {
+            var type = typeof(GrassPatch).Assembly.GetType("WorldGrass.Editor.GrassStorageDiagnostics");
+            Assert.IsNotNull(type);
+            var method = type.GetMethod("TestStorage", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(method);
+            var log = new List<string>();
+            void Capture(string condition, string stackTrace, LogType t) { if (t == LogType.Exception || t == LogType.Error || t == LogType.Assert) log.Add(condition); }
+            Application.logMessageReceived += Capture;
+            try { method.Invoke(null, null); }
+            finally { Application.logMessageReceived -= Capture; }
+            Assert.IsEmpty(log, "Storage smoke test logged an error: " + string.Join("; ", log));
+            var leftover = AssetDatabase.FindAssets("World Grass Storage Test");
+            Assert.IsEmpty(leftover, "Storage smoke test left a temporary asset behind");
+        }
+    }
+}
