@@ -148,13 +148,7 @@ namespace WorldGrass.Editor
             var old=generated;var oldRetired=retired;var oldHistory=previousBakes;var oldGeneration=CurrentGeneration();
             try
             {
-                foreach(var o in pending)
-                {
-                    AssetDatabase.AddObjectToAsset(o,this);
-                    if(!AssetDatabase.IsSubAsset(o)||AssetDatabase.GetAssetPath(o)!=AssetDatabase.GetAssetPath(this))
-                        throw new InvalidOperationException("Could not store generated asset: "+o.name);
-                    EditorUtility.SetDirty(o);
-                }
+                StorePending(pending);
                 RememberCurrent();
                 retired=(retired??Array.Empty<Object>()).Concat(old??Array.Empty<Object>()).Distinct().ToArray();
                 generated=pending.ToArray();bakedRecipe=Recipe;bakedHierarchy=HierarchySignature(output);bakedInheritGroundColor=settings.inheritGroundColor;rootCount=roots;blockCount=blocks;rendererCount=renderers;
@@ -171,6 +165,49 @@ namespace WorldGrass.Editor
             if(previous)Object.DestroyImmediate(previous);
             output.SetActive(true);
             EditorSceneManager.MarkSceneDirty(output.scene);
+        }
+        // AddObjectToAsset changes the in-memory asset. The import database can still
+        // report the old main/sub-asset classification until that file is saved.
+        // Do not destroy an otherwise valid bake based on a pre-save IsSubAsset result.
+        internal void StorePending(List<Object> pending)
+        {
+            string path=AssetDatabase.GetAssetPath(this);
+            if(string.IsNullOrEmpty(path) || !path.StartsWith("Assets/",StringComparison.Ordinal) ||
+                !path.EndsWith(".asset",StringComparison.OrdinalIgnoreCase) || AssetDatabase.LoadMainAssetAtPath(path)!=this)
+                throw new InvalidOperationException("Grass data must be a saved Grass Patch asset in Assets.");
+            var seen=new HashSet<Object>();
+            foreach(var o in pending)
+            {
+                if(!o || !seen.Add(o) || EditorUtility.IsPersistent(o) || !string.IsNullOrEmpty(AssetDatabase.GetAssetPath(o)))
+                    throw new InvalidOperationException("Expected a new, non-persistent generated object: "+(o?o.name:"<missing>"));
+            }
+            foreach(var o in pending)
+            {
+                AssetDatabase.AddObjectToAsset(o,path);
+                EditorUtility.SetDirty(o);
+            }
+            // Serialize the whole container before consulting import metadata.
+            EditorUtility.SetDirty(this);
+            AssetDatabase.SaveAssetIfDirty(this);
+            bool Stored(Object o)=>o && AssetDatabase.IsSubAsset(o) && AssetDatabase.GetAssetPath(o)==path;
+            if(AssetDatabase.LoadMainAssetAtPath(path)!=this || pending.Any(o=>!Stored(o)))
+            {
+                // Some editor/AssetDatabase versions require a targeted reimport.
+                // Never reimport unsaved additions. Keep the recipe as the main object.
+                if(AssetDatabase.GetAssetPath(this)!=path)
+                    throw new InvalidOperationException("Grass Patch was lost while storing generated data: "+path);
+                AssetDatabase.SetMainObject(this,path);
+                AssetDatabase.SaveAssetIfDirty(this);
+                AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport|ImportAssetOptions.ForceUpdate);
+            }
+            if(AssetDatabase.LoadMainAssetAtPath(path)!=this)
+                throw new InvalidOperationException("Could not retain the Grass Patch as the main asset: "+path);
+            foreach(var o in pending)
+            {
+                if(!Stored(o))
+                    throw new InvalidOperationException("Could not store generated asset after saving and refreshing '"+path+"': "+
+                        (o?o.name+" ("+o.GetType().Name+", path='"+AssetDatabase.GetAssetPath(o)+"', persistent="+EditorUtility.IsPersistent(o)+", sub-asset="+AssetDatabase.IsSubAsset(o)+")":"<missing object>"));
+            }
         }
         void RememberCurrent()
         {

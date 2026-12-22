@@ -1,4 +1,4 @@
-# Editor acceptance checklist — 0.28
+# Editor acceptance checklist — 0.28.1
 
 Run in a disposable Unity 2022.3 Built-in project first. The new inspector has not been rendered or compiled in Unity in the offline development environment.
 
@@ -43,3 +43,8 @@ Run in a disposable Unity 2022.3 Built-in project first. The new inspector has n
 - Add an unrelated empty child, renderer/material or component to a generated hierarchy; rebuilding or removing must refuse to destroy it. Move custom objects out, or delete the generated output manually after review.
 - Cancel the first bake, and separately discard the first successful bake without saving the scene. Confirm cancellation cleans its temporary data, and a subsequent build after discard reuses the exact owner asset instead of accumulating another. Test the clean-unused command for abandoned first-bake assets.
 - Open the owner scene additively, save it while another scene is active, and confirm no unrelated scene output is changed. Open a different scene that references retired assets and verify those references are retained.
+
+## Asset storage hotfix (0.28.1)
+
+- Tools > World Grass > Utilities > Test generated asset storage runs a small real Unity API check, including the root texture format, mesh/material sub-assets, reimport, and stored texture reference and payload. It creates and deletes a uniquely named test asset, not a real patch. Inspect the Console for the result.
+- Retry the scene build that previously reported `Could not store generated asset: roots`. Verify the old hierarchy survives any failure, the new output appears only after the asset is saved, and the root texture is a sub-asset. Save and reopen. Test both compact root formats. If storage still fails, the new exception reports the destination, type, asset path, persistence and sub-asset state.

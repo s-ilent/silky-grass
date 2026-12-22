@@ -615,11 +615,16 @@ namespace WorldGrass.Editor
             {
                 if(committed){Debug.LogWarning("World Grass: bake committed, but a later diagnostic failed.",b.root);return b.root;}
                 if(b.root)Object.DestroyImmediate(b.root);
-                foreach(var o in b.pending)if(o)
+                var retained=new HashSet<Object>(patch.AllGenerated);
+                foreach(var o in b.pending)if(o && !retained.Contains(o))
                 {
                     // Pending objects are newly allocated. Never destroy an unexpected foreign persistent asset.
-                    if(AssetDatabase.IsSubAsset(o) && AssetDatabase.GetAssetPath(o)==AssetDatabase.GetAssetPath(patch))Object.DestroyImmediate(o,true);
-                    else if(!EditorUtility.IsPersistent(o))Object.DestroyImmediate(o);
+                    string objectPath=AssetDatabase.GetAssetPath(o);
+                    string patchPath=AssetDatabase.GetAssetPath(patch);
+                    // A failed attachment may not yet be classified as a sub-asset.
+                    // Pending objects are newly allocated; never touch the container or a foreign asset.
+                    if(!string.IsNullOrEmpty(patchPath) && objectPath==patchPath && o!=patch && !AssetDatabase.IsMainAsset(o))Object.DestroyImmediate(o,true);
+                    else if(string.IsNullOrEmpty(objectPath) && !EditorUtility.IsPersistent(o))Object.DestroyImmediate(o);
                     else Debug.LogWarning("World Grass: unexpected persistent object retained during rollback: "+o.name,patch);
                 }
                 AssetDatabase.SaveAssets();throw;

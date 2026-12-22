@@ -37,17 +37,17 @@ class Authoring(unittest.TestCase):
         self.assertNotIn('Guid.NewGuid',B)
         self.assertNotIn('AssetDatabase.CreateAsset(m,',B)
         self.assertIn('pending.Add(a)',B)
-        self.assertIn('AssetDatabase.AddObjectToAsset(o,this)',A)
+        self.assertIn('AssetDatabase.AddObjectToAsset(o,path)',A)
         self.assertIn('GrassPatch.Create(path,filters.Select(f=>f.gameObject),s,false)',B)
         self.assertIn('GlobalObjectId.GetGlobalObjectIdSlow',A)
     def test_commit_order_and_rollback(self):
         commit=A.split('internal void Commit',1)[1].split('internal bool OutputIsCurrent',1)[0]
-        self.assertLess(commit.index('AddObjectToAsset'),commit.index('AssetDatabase.SaveAssets()'))
+        self.assertLess(commit.index('StorePending(pending)'),commit.index('AssetDatabase.SaveAssets()'))
         self.assertLess(commit.index('AssetDatabase.SaveAssets()'),commit.index('DestroyImmediate(previous)'))
         self.assertIn('retired=oldRetired',commit)
         self.assertNotIn('RemoveObjectFromAsset',commit)
         self.assertIn('if(committed)',B)
-        self.assertIn('if(AssetDatabase.IsSubAsset(o)',B)
+        self.assertIn('objectPath==patchPath && o!=patch && !AssetDatabase.IsMainAsset(o)',B)
     def test_retirement_requires_saved_current_scene(self):
         retire=A.split('internal void RetireAfterSceneSave',1)[1].split('internal Material[]',1)[0]
         self.assertIn('scene.isDirty',retire)

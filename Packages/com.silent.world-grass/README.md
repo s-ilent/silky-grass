@@ -84,3 +84,7 @@ Comparison surfaces: **Tools > World Grass > Examples > Create Comparison Surfac
 ## Validation
 
 CPU numerical and source-contract tests are in `Checks`. The authoring update requires actual Unity import, rebuild, scene save/reopen and VRChat build validation. See [editor acceptance checklist](Documentation~/EditorAcceptance.md). No new GPU benchmarks are claimed.
+
+### Troubleshooting asset storage
+
+Version 0.28.1 saves generated sub-assets before verifying their import metadata. If the editor still reports a storage error, use **Tools > World Grass > Utilities > Test generated asset storage** for an isolated test of the same storage code. It creates and removes a uniquely named temporary asset. Check the Console for the result. Existing patches need no migration.
