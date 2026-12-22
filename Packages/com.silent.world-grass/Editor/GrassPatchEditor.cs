@@ -78,9 +78,10 @@ namespace WorldGrass.Editor
             {
                 EditorGUILayout.LabelField("Last bake",$"{Patch.rootCount:N0} blades · {Patch.rendererCount:N0} renderers");
                 if(Authoring?GrassSceneAuthoring.SettingsChanged(Authoring,Patch):Patch.SettingsChanged)EditorGUILayout.HelpBox("Placement settings changed. Rebuild to update the grass.",MessageType.Info);
-                if(Patch.PendingSceneSave)EditorGUILayout.HelpBox("Save the scene to finish replacing the previous bake. If you discarded scene changes, rebuild to restore the current patch.",MessageType.Warning);
+                
             }
             else EditorGUILayout.LabelField("Last bake","Not built");
+            if(Patch && Patch.PendingSceneSave)EditorGUILayout.HelpBox(Patch.cleanupNote??"Previous grass data is retained until the scene is saved and reference checks pass.",MessageType.Info);
             if(Authoring && Authoring.outputAsset && !Patch)
                 EditorGUILayout.HelpBox("This component does not own its referenced grass data (for example, after duplication). Build to save separate data. Existing rendered grass is not removed.",MessageType.Info);
             if(!Authoring && !string.IsNullOrEmpty(path)&&!IsOpen)EditorGUILayout.HelpBox("Open this patch's scene to edit its surfaces or rebuild.",MessageType.Info);
@@ -322,6 +323,12 @@ namespace WorldGrass.Editor
                 using(new EditorGUI.DisabledScope(true))EditorGUILayout.ObjectField("Grass data",Patch,typeof(GrassPatch),false);
                 if(Patch && GUILayout.Button("Show grass data in Project"))EditorGUIUtility.PingObject(Patch);
             }
+            if(Patch && Patch.PendingSceneSave)
+            {
+                EditorGUILayout.HelpBox(Patch.cleanupNote??"Previous data is retained until the scene is saved and reference checks pass.",MessageType.Info);
+                using(new EditorGUI.DisabledScope(!Patch.SceneIsOpen || SceneManager.GetActiveScene().isDirty))
+                    if(GUILayout.Button("Check previous data"))Run(()=>Patch.RetireAfterSceneSave(SceneManager.GetActiveScene()));
+            }
             if(!HasBake){EditorGUILayout.LabelField("Nothing built yet.");return;}
             EditorGUILayout.LabelField("Blocks",Patch.blockCount.ToString("N0"));
             EditorGUILayout.LabelField("Meshes",Patch.generated.OfType<Mesh>().Count().ToString("N0"));
@@ -330,7 +337,13 @@ namespace WorldGrass.Editor
             if(GUILayout.Button("Select grass in scene"))Run(()=>{var go=Patch.FindOutput();if(!go)throw new InvalidOperationException("Generated scene root not found. Rebuild to recreate it.");Selection.activeGameObject=go;EditorGUIUtility.PingObject(go);});
             if(GUILayout.Button("Select blade materials"))Selection.objects=Patch.Materials(false);
             using(new EditorGUI.DisabledScope(Patch.Materials(true).Length==0))if(GUILayout.Button("Select canopy materials"))Selection.objects=Patch.Materials(true);
-            EditorGUILayout.LabelField("The generated assets are stored inside this patch. Do not move the scene root or reuse its meshes elsewhere. Save the scene after rebuilding to retire the previous output.",EditorStyles.wordWrappedLabel);
+            EditorGUILayout.LabelField("Generated data is stored inside this patch. Save the scene after rebuilding or removing grass to release previous data.",EditorStyles.wordWrappedLabel);
+            if(Authoring || !Patch.SceneManaged)
+            {
+                using(new EditorGUI.DisabledScope(!IsOpen))
+                    if(GUILayout.Button(new GUIContent("Remove Grass","Remove the generated hierarchy, retaining the planting recipe. Old resources are released after scene save if unreferenced.")))
+                        if(EditorUtility.DisplayDialog("Remove grass?","Remove the generated grass and its live materials, keeping the planting recipe and source objects. Save the scene to release unused resources. This is not an Undo operation; discarding scene changes restores the saved output.","Remove Grass","Cancel"))Run(()=>Patch.RemoveGrass());
+            }
         }
     }
     [CustomEditor(typeof(WorldGrassAuthoring))]

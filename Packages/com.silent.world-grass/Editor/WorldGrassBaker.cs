@@ -617,8 +617,10 @@ namespace WorldGrass.Editor
                 if(b.root)Object.DestroyImmediate(b.root);
                 foreach(var o in b.pending)if(o)
                 {
-                    if(AssetDatabase.IsSubAsset(o) && AssetDatabase.GetAssetPath(o)==AssetDatabase.GetAssetPath(patch))AssetDatabase.RemoveObjectFromAsset(o);
-                    Object.DestroyImmediate(o,true);
+                    // Pending objects are newly allocated. Never destroy an unexpected foreign persistent asset.
+                    if(AssetDatabase.IsSubAsset(o) && AssetDatabase.GetAssetPath(o)==AssetDatabase.GetAssetPath(patch))Object.DestroyImmediate(o,true);
+                    else if(!EditorUtility.IsPersistent(o))Object.DestroyImmediate(o);
+                    else Debug.LogWarning("World Grass: unexpected persistent object retained during rollback: "+o.name,patch);
                 }
                 AssetDatabase.SaveAssets();throw;
             }

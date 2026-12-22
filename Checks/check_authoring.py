@@ -52,8 +52,10 @@ class Authoring(unittest.TestCase):
         retire=A.split('internal void RetireAfterSceneSave',1)[1].split('internal Material[]',1)[0]
         self.assertIn('scene.isDirty',retire)
         self.assertIn('!OutputIsCurrent(output)',retire)
-        self.assertIn('oldSet.Contains(f.sharedMesh)',retire)
-        self.assertIn('AssetDatabase.GetAssetPath(o)==path',retire)
+        self.assertIn('GrassAssetCleanup.Retire(this,scene)',retire)
+        cleanup=(P/'Editor/GrassAssetCleanup.cs').read_text()
+        self.assertIn('LoadedReferences(candidates,path,scene)',cleanup)
+        self.assertIn('AssetDatabase.GetAssetPath(o)==path',cleanup)
         self.assertIn('EditorSceneManager.sceneSaved+=Saved',A)
     def test_distinct_workflows_and_live_controls(self):
         self.assertIn('"Placement","Species","Wind","Appearance","Rendering","Output"',I)

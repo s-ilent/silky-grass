@@ -82,7 +82,17 @@ namespace WorldGrass.Editor
         internal static void Build(WorldGrassAuthoring a,Action<string,float> progress)
         {
             string blocker=BuildBlocker(a,true);if(blocker!=null)throw new InvalidOperationException(blocker);
-            var p=OwnedPatch(a);bool created=!p;
+            var p=OwnedPatch(a);
+            if(!p)
+            {
+                // A first bake followed by Discard/Undo may leave its asset on disk but
+                // remove the scene link. Reuse only an exact owner match, never a duplicate's data.
+                string owner=OwnerId(a);
+                var matches=GrassAssetCleanup.Patches().Where(x=>x.sceneOwnerId==owner && x.ScenePath==a.gameObject.scene.path).ToArray();
+                if(matches.Length>1)throw new InvalidOperationException("More than one data asset claims this system. Clean unused grass data or resolve the ownership conflict first.");
+                if(matches.Length==1)p=matches[0];
+            }
+            bool created=!p;
             if(created)
             {
                 // A duplicated component or a Save As scene never takes ownership of the old bake.

@@ -36,6 +36,7 @@ class SceneAuthoring(unittest.TestCase):
         self.assertIn('linked.ScenePath!=a.gameObject.scene.path',S)
         self.assertIn('if(SceneManaged)throw',A)
         self.assertIn('SceneOwner.outputAsset!=this',A)
+        self.assertIn('x.sceneOwnerId==owner && x.ScenePath==a.gameObject.scene.path',S)
     def test_build_transaction(self):
         build=S.split('internal static void Build(',1)[1].split('internal static IEnumerable<GrassPatch>',1)[0]
         self.assertLess(build.index('WorldGrassBaker.BakePatch'),build.index('a.outputAsset=p;Dirty(a)'))

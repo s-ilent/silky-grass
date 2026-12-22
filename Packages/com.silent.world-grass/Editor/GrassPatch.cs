@@ -27,6 +27,37 @@ namespace WorldGrass.Editor
         [SerializeField, HideInInspector] internal int rootCount, blockCount, rendererCount;
         [SerializeField, HideInInspector] internal bool bakedInheritGroundColor;
 
+        // Keep enough metadata to recover the last saved generation after a discarded rebuild.
+        [Serializable] internal sealed class BakeGeneration
+        {
+            public Object[] assets;
+            public string recipe, hierarchy;
+            public int roots, blocks, renderers;
+            public bool inheritGroundColor;
+        }
+        [SerializeField, HideInInspector] internal BakeGeneration[] previousBakes=Array.Empty<BakeGeneration>();
+        [SerializeField, HideInInspector] internal string bakedHierarchy="";
+        [NonSerialized] internal string cleanupNote;
+        internal Object[] AllGenerated => (generated??Array.Empty<Object>()).Concat(retired??Array.Empty<Object>()).Where(o=>o).Distinct().ToArray();
+        internal BakeGeneration CurrentGeneration() => new BakeGeneration { assets=generated??Array.Empty<Object>(),recipe=bakedRecipe,hierarchy=bakedHierarchy,roots=rootCount,blocks=blockCount,renderers=rendererCount,inheritGroundColor=bakedInheritGroundColor };
+        void SetGeneration(BakeGeneration g)
+        {
+            generated=g.assets; bakedRecipe=g.recipe; bakedHierarchy=g.hierarchy;
+            rootCount=g.roots; blockCount=g.blocks; rendererCount=g.renderers; bakedInheritGroundColor=g.inheritGroundColor;
+        }
+        // Structural signature, deliberately independent of display names and activation state.
+        // A wrapper or unrelated child must never be destroyed as part of a grass rebuild.
+        internal static string HierarchySignature(GameObject root)
+        {
+            var signature=new System.Text.StringBuilder();
+            void Visit(Transform t)
+            {
+                signature.Append('(').Append(t.GetComponent<MeshFilter>()?'M':'G');
+                for(int i=0;i<t.childCount;i++)Visit(t.GetChild(i));
+                signature.Append(')');
+            }
+            Visit(root.transform);return signature.ToString();
+        }
         internal string ScenePath => AssetDatabase.GUIDToAssetPath(sceneGuid);
         internal bool SceneIsOpen => SceneManager.GetActiveScene().path == ScenePath && !string.IsNullOrEmpty(ScenePath);
         internal string Recipe => includeChildren + "\n" + JsonUtility.ToJson(settings) + "\n" + string.Join("\n",surfaceIds) + "\n--\n" + string.Join("\n",shelterIds);
@@ -80,8 +111,8 @@ namespace WorldGrass.Editor
         }
         internal GameObject FindOutput()
         {
-            if(!HasBake)return null;
-            var meshes=new HashSet<Mesh>(generated.Concat(retired??Array.Empty<Object>()).OfType<Mesh>());
+            var meshes=new HashSet<Mesh>(AllGenerated.OfType<Mesh>());
+            if(meshes.Count==0)return null;
             var roots=new HashSet<GameObject>();
             for(int i=0;i<SceneManager.sceneCount;i++)
             {
@@ -92,8 +123,16 @@ namespace WorldGrass.Editor
             if(roots.Count==0)return null;
             if(roots.Count!=1)throw new InvalidOperationException("This patch's meshes are used by more than one scene root. Remove copies before rebuilding.");
             var output=roots.First();
-            if(output.scene!=SceneManager.GetActiveScene() || output.GetComponentsInChildren<MeshFilter>(true).Any(f=>!meshes.Contains(f.sharedMesh)) || output.GetComponentsInChildren<Component>(true).Any(c=>!(c is Transform || c is MeshFilter || c is MeshRenderer)))
-                throw new InvalidOperationException("Keep generated grass in its own scene root. Move custom objects outside it before rebuilding.");
+            var materials=new HashSet<Material>(AllGenerated.OfType<Material>());
+            if(output.scene.path!=ScenePath || output.GetComponentsInChildren<MeshFilter>(true).Any(f=>!meshes.Contains(f.sharedMesh)) ||
+                output.GetComponentsInChildren<Renderer>(true).Any(r=>r.sharedMaterials.Any(m=>!materials.Contains(m))) ||
+                output.GetComponentsInChildren<Component>(true).Any(c=>!(c is Transform || c is MeshFilter || c is MeshRenderer)))
+                throw new InvalidOperationException("Keep generated grass in its own scene root. Move custom objects and materials outside it before rebuilding or removing it.");
+            var generation=OutputUses(output,generated)?CurrentGeneration():(previousBakes??Array.Empty<BakeGeneration>()).FirstOrDefault(g=>OutputUses(output,g.assets));
+            // Legacy bakes have no hierarchy manifest. Require the original root name as a conservative fallback.
+            bool known=generation!=null || OutputUses(output,retired);
+            if(!known || (!string.IsNullOrEmpty(generation?.hierarchy) ? generation.hierarchy!=HierarchySignature(output) : output.name!=name))
+                throw new InvalidOperationException("The generated grass hierarchy has changed. Move unrelated children outside it, or remove the old output manually.");
             return output;
         }
         internal void Build(Action<string,float> progress=null)
@@ -106,7 +145,7 @@ namespace WorldGrass.Editor
         }
         internal void Commit(GameObject output, List<Object> pending, GameObject previous, int roots,int blocks,int renderers)
         {
-            var old=generated;var oldRetired=retired;bool oldInherit=bakedInheritGroundColor;string oldRecipe=bakedRecipe;int oldRoots=rootCount,oldBlocks=blockCount,oldRenderers=rendererCount;
+            var old=generated;var oldRetired=retired;var oldHistory=previousBakes;var oldGeneration=CurrentGeneration();
             try
             {
                 foreach(var o in pending)
@@ -116,13 +155,14 @@ namespace WorldGrass.Editor
                         throw new InvalidOperationException("Could not store generated asset: "+o.name);
                     EditorUtility.SetDirty(o);
                 }
+                RememberCurrent();
                 retired=(retired??Array.Empty<Object>()).Concat(old??Array.Empty<Object>()).Distinct().ToArray();
-                generated=pending.ToArray();bakedRecipe=Recipe;bakedInheritGroundColor=settings.inheritGroundColor;rootCount=roots;blockCount=blocks;rendererCount=renderers;
+                generated=pending.ToArray();bakedRecipe=Recipe;bakedHierarchy=HierarchySignature(output);bakedInheritGroundColor=settings.inheritGroundColor;rootCount=roots;blockCount=blocks;rendererCount=renderers;
                 EditorUtility.SetDirty(this);AssetDatabase.SaveAssets();
             }
             catch
             {
-                generated=old;retired=oldRetired;bakedRecipe=oldRecipe;bakedInheritGroundColor=oldInherit;rootCount=oldRoots;blockCount=oldBlocks;rendererCount=oldRenderers;
+                SetGeneration(oldGeneration);retired=oldRetired;previousBakes=oldHistory;
                 EditorUtility.SetDirty(this);
                 throw;
             }
@@ -132,37 +172,57 @@ namespace WorldGrass.Editor
             output.SetActive(true);
             EditorSceneManager.MarkSceneDirty(output.scene);
         }
-        internal bool OutputIsCurrent(GameObject output)
+        void RememberCurrent()
         {
-            if(!output)return false;
-            var currentMeshes=new HashSet<Mesh>(generated.OfType<Mesh>());
-            var oldMeshes=new HashSet<Mesh>((retired??Array.Empty<Object>()).OfType<Mesh>());
-            var meshes=output.GetComponentsInChildren<MeshFilter>(true).Select(f=>f.sharedMesh).ToArray();
-            return meshes.Any(currentMeshes.Contains)&&!meshes.Any(oldMeshes.Contains);
+            if(HasBake)previousBakes=(previousBakes??Array.Empty<BakeGeneration>()).Append(CurrentGeneration()).ToArray();
+        }
+        static bool OutputUses(GameObject output,Object[] assets)
+        {
+            if(!output || assets==null)return false;
+            var meshSet=new HashSet<Mesh>(assets.OfType<Mesh>());
+            var materialSet=new HashSet<Material>(assets.OfType<Material>());
+            var filters=output.GetComponentsInChildren<MeshFilter>(true);
+            return filters.Length>0 && filters.All(f=>meshSet.Contains(f.sharedMesh)) &&
+                output.GetComponentsInChildren<Renderer>(true).All(r=>r.sharedMaterials.All(materialSet.Contains));
+        }
+        internal bool OutputIsCurrent(GameObject output)=>OutputUses(output,generated);
+        internal void RemoveGrass()
+        {
+            if(!SceneIsOpen || EditorApplication.isPlayingOrWillChangePlaymode || PrefabStageUtility.GetCurrentPrefabStage()!=null)
+                throw new InvalidOperationException("Open the owning scene outside Play Mode and Prefab Mode.");
+            if(SceneManaged && (!SceneOwner || SceneOwner.outputAsset!=this))
+                throw new InvalidOperationException("Remove grass from its owning component. If the component is gone, remove the rendered root manually and use Clean Unused Grass Data.");
+            var output=FindOutput();
+            var before=CurrentGeneration();var oldRetired=retired;var oldHistory=previousBakes;
+            try
+            {
+                RememberCurrent();retired=(retired??Array.Empty<Object>()).Concat(generated??Array.Empty<Object>()).Distinct().ToArray();
+                SetGeneration(new BakeGeneration{assets=Array.Empty<Object>(),recipe="",hierarchy=""});
+                EditorUtility.SetDirty(this);AssetDatabase.SaveAssets();
+            }
+            catch{SetGeneration(before);retired=oldRetired;previousBakes=oldHistory;EditorUtility.SetDirty(this);throw;}
+            // Not an Undo operation. The old data remains available until the scene is saved.
+            if(output)Object.DestroyImmediate(output);
+            EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
         }
         internal void RetireAfterSceneSave(Scene scene)
         {
-            if(!PendingSceneSave || scene.path!=ScenePath || scene.isDirty || !SceneIsOpen)return;
-            if(SceneManaged && (!SceneOwner || SceneOwner.outputAsset!=this))return;
-            var output=FindOutput();if(!OutputIsCurrent(output))return;
-            // Also guard references in other loaded scenes. Generated sub-assets are private;
-            // copying them to closed scenes or unrelated assets is not supported.
-            var oldSet=new HashSet<Object>(retired.Where(o=>o));
-            for(int i=0;i<SceneManager.sceneCount;i++)
+            if(!PendingSceneSave || scene.path!=ScenePath || scene.isDirty || !scene.isLoaded)return;
+            if(EditorApplication.isPlayingOrWillChangePlaymode || PrefabStageUtility.GetCurrentPrefabStage()!=null)return;
+            // A discarded rebuild/removal can leave an older generation in the saved scene.
+            // Restore its metadata before collecting the now-unused newer generation.
+            var output=FindOutput();
+            if(output && !OutputIsCurrent(output))
             {
-                var other=SceneManager.GetSceneAt(i);if(!other.isLoaded)continue;
-                foreach(var go in other.GetRootGameObjects())
-                    if(go.GetComponentsInChildren<MeshFilter>(true).Any(f=>oldSet.Contains(f.sharedMesh)) ||
-                       go.GetComponentsInChildren<Renderer>(true).Any(r=>r.sharedMaterials.Any(oldSet.Contains)))return;
+                var match=(previousBakes??Array.Empty<BakeGeneration>()).Where(g=>OutputUses(output,g.assets)).ToArray();
+                if(match.Length!=1){cleanupNote="Previous data retained: saved output is from an untracked bake. Rebuild to reconcile it.";return;} // Legacy or mixed output: rebuild explicitly, never guess.
+                var saved=match[0];var unused=CurrentGeneration();
+                previousBakes=previousBakes.Where(g=>g!=saved).Concat(HasBake?new[]{unused}:Array.Empty<BakeGeneration>()).ToArray();
+                retired=retired.Concat(unused.assets).Except(saved.assets).Distinct().ToArray();
+                SetGeneration(saved);EditorUtility.SetDirty(this);AssetDatabase.SaveAssets();
             }
-            string path=AssetDatabase.GetAssetPath(this);var failed=new List<Object>();
-            foreach(var o in retired)
-                if(o && AssetDatabase.IsSubAsset(o) && AssetDatabase.GetAssetPath(o)==path)
-                {
-                    try { AssetDatabase.RemoveObjectFromAsset(o);Object.DestroyImmediate(o,true); }
-                    catch(Exception ex){failed.Add(o);Debug.LogWarning("World Grass: could not retire old sub-asset: "+ex.Message,this);}
-                }
-            retired=failed.ToArray();EditorUtility.SetDirty(this);AssetDatabase.SaveAssets();
+            if(HasBake && !OutputIsCurrent(output)){cleanupNote="Previous data retained: current grass output is missing. Rebuild or use Remove Grass.";return;}
+            GrassAssetCleanup.Retire(this,scene);
         }
         internal Material[] Materials(bool canopy) => (generated??Array.Empty<Object>()).OfType<Material>().Where(m=>m && m.shader && (m.shader.name.IndexOf("Aggregate",StringComparison.Ordinal)>=0)==canopy).ToArray();
         internal static GrassPatch Create(string path,IEnumerable<GameObject> surfaces,GrassSettings initial=null,bool children=true)
@@ -182,18 +242,21 @@ namespace WorldGrass.Editor
     [InitializeOnLoad]
     internal static class GrassPatchSceneSave
     {
-        static GrassPatchSceneSave(){EditorSceneManager.sceneSaved+=Saved;}
+        static GrassPatchSceneSave()
+        {
+            EditorSceneManager.sceneSaved+=Saved;
+            EditorSceneManager.sceneOpened+=(scene,mode)=>Saved(scene);
+        }
         static void Saved(Scene scene)
         {
             string path=scene.path;
             EditorApplication.delayCall+=()=>
             {
-                var current=SceneManager.GetActiveScene();if(current.path!=path||current.isDirty)return;
-                foreach(string guid in AssetDatabase.FindAssets("t:GrassPatch",new[]{"Assets"}))
+                var current=SceneManager.GetSceneByPath(path);if(!current.isLoaded||current.isDirty)return;
+                foreach(var patch in GrassAssetCleanup.Patches())
                 {
-                    var patch=AssetDatabase.LoadAssetAtPath<GrassPatch>(AssetDatabase.GUIDToAssetPath(guid));
                     if(!patch || patch.ScenePath!=path || !patch.PendingSceneSave)continue;
-                    try{patch.RetireAfterSceneSave(current);}catch(Exception ex){Debug.LogWarning("World Grass: previous bake retained: "+ex.Message,patch);}
+                    try{patch.RetireAfterSceneSave(current);}catch(Exception ex){patch.cleanupNote="Previous data retained: "+ex.Message;Debug.LogWarning("World Grass: previous bake retained: "+ex.Message,patch);}
                 }
             };
         }
