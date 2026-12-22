@@ -1,0 +1,148 @@
+using System;
+using System.Linq;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+using Object = UnityEngine.Object;
+
+namespace WorldGrass.Editor.Tests
+{
+    // GPU rendering regression: Unity 2022.3 D3D11 compiled chained min16float tint expressions into
+    // near-black blades. This renders the real World Grass shader and compares output brightness.
+    public sealed class GrassRenderingRegressionTests
+    {
+        string folder, scenePath, assetPath;
+        SceneSetup[] previous;
+        WorldGrassAuthoring authoring;
+        GrassPatch patch;
+        Camera capture;
+
+        [SetUp]
+        public void Setup()
+        {
+            previous = EditorSceneManager.GetSceneManagerSetup();
+            for (int i = 0; i < SceneManager.sceneCount; i++)
+                if (SceneManager.GetSceneAt(i).isDirty) Assert.Ignore("Save open scenes before running World Grass rendering tests.");
+            if (PrefabStageUtility.GetCurrentPrefabStage() != null) Assert.Ignore("Exit Prefab Mode before running tests.");
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) Assert.Ignore("Requires a graphics device.");
+            string name = "World Grass Rendering " + Guid.NewGuid().ToString("N");
+            folder = AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets", name));
+            scenePath = folder + "/Rendering.unity";
+            assetPath = folder + "/Grass.asset";
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.35f, 0.38f, 0.42f);
+            RenderSettings.fog = false;
+            var lightGo = new GameObject("Sun");
+            var light = lightGo.AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.color = Color.white;
+            light.intensity = 1.25f;
+            light.shadows = LightShadows.Soft;
+            lightGo.transform.rotation = Quaternion.Euler(42f, -35f, 0f);
+
+            var mesh = new Mesh { name = "Plot" };
+            mesh.vertices = new[] { new Vector3(-2, 0, -2), new Vector3(2, 0, -2), new Vector3(-2, 0, 2), new Vector3(2, 0, 2) };
+            mesh.triangles = new[] { 0, 2, 1, 1, 2, 3 };
+            mesh.RecalculateNormals(); mesh.RecalculateBounds();
+            AssetDatabase.CreateAsset(mesh, folder + "/Plot.asset");
+            var groundMaterial = new Material(Shader.Find("Standard")) { name = "Ground", color = new Color(0.25f, 0.31f, 0.15f, 1f) };
+            AssetDatabase.CreateAsset(groundMaterial, folder + "/Ground.mat");
+            var ground = new GameObject("Ground");
+            ground.AddComponent<MeshFilter>().sharedMesh = mesh;
+            ground.AddComponent<MeshRenderer>().sharedMaterial = groundMaterial;
+
+            authoring = new GameObject("System").AddComponent<WorldGrassAuthoring>();
+            authoring.surfaces = new[] { ground }; authoring.includeChildren = false;
+            authoring.settings = new GrassSettings
+            {
+                density = 96, clumpDensity = 0, clumpOrientation = 0, maxBlades = 4096,
+                nearDistance = 12, midDistance = 24, farDistance = 48, backends = GrassBackend.Camera
+            };
+            Assert.IsTrue(EditorSceneManager.SaveScene(scene, scenePath));
+            GrassSceneAuthoring.Build(authoring, null, assetPath);
+            patch = GrassSceneAuthoring.OwnedPatch(authoring);
+            Assert.IsNotNull(patch, "Bake did not create owned grass data");
+            Assert.IsTrue(patch.OutputIsCurrent(patch.FindOutput()));
+
+            var camGo = new GameObject("Capture");
+            capture = camGo.AddComponent<Camera>();
+            capture.clearFlags = CameraClearFlags.SolidColor;
+            capture.backgroundColor = new Color(0.45f, 0.58f, 0.70f, 1f);
+            capture.fieldOfView = 50f;
+            capture.nearClipPlane = 0.05f;
+            capture.farClipPlane = 100f;
+            capture.transform.position = new Vector3(0f, 1.6f, -5f);
+            capture.transform.rotation = Quaternion.Euler(14f, 0f, 0f);
+        }
+
+        [TearDown]
+        public void Teardown()
+        {
+            if (string.IsNullOrEmpty(folder)) return;
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            AssetDatabase.DeleteAsset(folder);
+            if (previous != null && previous.Length > 0 && previous.All(s => !string.IsNullOrEmpty(s.path)))
+                EditorSceneManager.RestoreSceneManagerSetup(previous);
+            folder = null;
+        }
+
+        double RenderCropLuma(out double meanR, out double meanG, out double meanB)
+        {
+            const int width = 512, height = 512;
+            var rt = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);
+            rt.Create();
+            capture.targetTexture = rt;
+            capture.enabled = true;
+            capture.Render();
+            var old = RenderTexture.active;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(width, height, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, width, height), 0, 0, false);
+            tex.Apply(false, false);
+            RenderTexture.active = old;
+            capture.targetTexture = null;
+            var pixels = tex.GetPixels32();
+            double sr = 0, sg = 0, sb = 0, sum = 0; long count = 0;
+            for (int y = height * 22 / 100; y < height * 55 / 100; y++)
+            for (int x = width * 3 / 10; x < width * 7 / 10; x++)
+            {
+                var p = pixels[y * width + x];
+                double luma = (0.2126 * p.r + 0.7152 * p.g + 0.0722 * p.b) / 255.0;
+                sr += p.r; sg += p.g; sb += p.b; sum += luma; count++;
+            }
+            meanR = sr / count / 255.0; meanG = sg / count / 255.0; meanB = sb / count / 255.0;
+            Object.DestroyImmediate(tex);
+            rt.Release(); Object.DestroyImmediate(rt);
+            return sum / count;
+        }
+
+        [Test]
+        public void MixedPrecisionTintMatchesFp32Brightness()
+        {
+            var mats = patch.Materials(false);
+            Assert.IsNotEmpty(mats, "Expected generated blade materials");
+            double r, g, b;
+            double fp32 = RenderCropLuma(out r, out g, out b);
+            Assert.Greater(fp32, 0.08, "FP32 baseline render is unexpectedly dark");
+
+            foreach (var m in mats) { m.SetFloat("_MixedPrecision", 1f); m.EnableKeyword("WG_MIXED_PRECISION"); EditorUtility.SetDirty(m); }
+            double mixed = RenderCropLuma(out r, out g, out b);
+            double mixedRatio = mixed / fp32;
+            Debug.Log($"World Grass rendering regression: FP32 luma={fp32:F4}, mixed luma={mixed:F4}, ratio={mixedRatio:F3}");
+            Assert.That(mixedRatio, Is.InRange(0.9, 1.1),
+                $"WG_MIXED_PRECISION must preserve blade brightness (FP32 {fp32:F4}, mixed {mixed:F4}, ratio {mixedRatio:F3})");
+
+            foreach (var m in mats) { m.SetFloat("_RelativeGeometry", 1f); m.EnableKeyword("WG_RELATIVE_GEOMETRY"); EditorUtility.SetDirty(m); }
+            double combined = RenderCropLuma(out r, out g, out b);
+            double combinedRatio = combined / fp32;
+            Debug.Log($"World Grass rendering regression: mixed+relative luma={combined:F4}, ratio={combinedRatio:F3}");
+            Assert.That(combinedRatio, Is.InRange(0.9, 1.1),
+                $"WG_MIXED_PRECISION with camera-relative projection must preserve blade brightness (FP32 {fp32:F4}, combined {combined:F4}, ratio {combinedRatio:F3})");
+            Assert.IsTrue(mats.All(m => m.IsKeywordEnabled("WG_MIXED_PRECISION") && m.IsKeywordEnabled("WG_RELATIVE_GEOMETRY")));
+        }
+    }
+}

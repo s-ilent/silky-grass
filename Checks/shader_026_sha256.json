@@ -5,5 +5,5 @@
   "GrassPrecision.cginc": "005f6ccdd34bfd05c54ab346a48865ca53f709c1a0042f0288a99f12965e99b6",
   "GrassLighting.cginc": "c0bbce08f3c0bdfc4c52e424081e5349460c696c99e678cfe843a8f0e0d2555d",
   "GrassInteractionUpdate.shader": "442a46ec2ceaed75f57efc2f9d136d63d279194b15b38c728c2cc99787bd0b10",
-  "WorldGrass.shader": "3f6888f94c1ceb032335cae79e07ff6f80368fcebb10160c934989e721de49bb"
+  "WorldGrass.shader": "08b2570a7d62a36d58e6b67a2836b4cd9685c0b82caae480fd3c89edc74b68f9"
 }
