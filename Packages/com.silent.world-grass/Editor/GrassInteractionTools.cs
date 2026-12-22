@@ -39,7 +39,7 @@ namespace WorldGrass.Editor
         static void SetSelected(bool enabled)
         {
             var materials=new HashSet<Material>(Selection.objects.OfType<Material>());
-            foreach(var patch in Selection.objects.OfType<GrassPatch>())foreach(var m in patch.Materials(false).Concat(patch.Materials(true)))materials.Add(m);
+            foreach(var patch in Selection.objects.OfType<GrassPatch>().Concat(GrassSceneAuthoring.SelectedPatches()).Distinct())foreach(var m in patch.Materials(false).Concat(patch.Materials(true)))materials.Add(m);
             foreach(var go in Selection.gameObjects)
                 foreach(var r in go.GetComponentsInChildren<MeshRenderer>(true))
                     foreach(var m in r.sharedMaterials)if(m)materials.Add(m);

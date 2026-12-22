@@ -1,0 +1,13 @@
+test_assembly_and_stable_script (__main__.SceneAuthoring.test_assembly_and_stable_script) ... ok
+test_build_transaction (__main__.SceneAuthoring.test_build_transaction) ... ok
+test_no_rendering_change (__main__.SceneAuthoring.test_no_rendering_change) ... ok
+test_owner_and_copy_safety (__main__.SceneAuthoring.test_owner_and_copy_safety) ... ok
+test_selected_system_utilities (__main__.SceneAuthoring.test_selected_system_utilities) ... ok
+test_serialized_scene_recipe (__main__.SceneAuthoring.test_serialized_scene_recipe) ... ok
+test_shared_inspector_and_navigation (__main__.SceneAuthoring.test_shared_inspector_and_navigation) ... ok
+test_strip_component_only (__main__.SceneAuthoring.test_strip_component_only) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.001s
+
+OK

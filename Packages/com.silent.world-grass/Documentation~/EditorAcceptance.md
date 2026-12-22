@@ -1,4 +1,4 @@
-# Editor acceptance checklist — 0.26
+# Editor acceptance checklist — 0.27
 
 Run in a disposable Unity 2022.3 Built-in project first. The new inspector has not been rendered or compiled in Unity in the offline development environment.
 
@@ -24,3 +24,11 @@ Run in a disposable Unity 2022.3 Built-in project first. The new inspector has n
 - Create a new patch on the same test plane using the old and new defaults (128 vs 512 candidates/m²). Compare top-down and eye-height views, both sides of blade planes, root colour, silhouette and GPU frame time. Use Placement > Use dense grass defaults on an older patch; verify other settings survive rebuild. Save/reopen.
 - Switch specular off/on in Appearance > Lighting. Orbit the main light: highlights should be untinted, appear on the viewing side, respond to roughness, and be absent in full shadow. Check front/back illumination separately from Transmission. Test combined transmission and specular, FP16 and camera-relative projection.
 - Test stereo, mirrors, orthographic editor view and 12–48 m default LOD transitions. Distant highlights should broaden/fade rather than flashing; the aggregate canopy must not acquire a glossy sheet. Check shader variant stripping in a real VRChat build.
+
+## Scene component authoring
+
+- Add World Grass > Grass System directly to a ground mesh, a parent with child meshes, and an empty object. Verify sensible source defaults, all six tabs, direct scene object fields, and Undo for changes. Use Create Grass System with one or multiple selected surfaces. Verify scene settings survive domain reload, scene save/reopen and Undo. A new unsaved component should explain why it cannot build yet.
+- Build from a saved scene, choose a data path once, and rebuild without a new asset dialog. Check output asset and scene navigation in both directions. Verify only the source recipe is stored in the component; live materials and generated textures/meshes are still grouped in the asset. Rebuild, save, reopen; then test discard instead of save. Previous saved scene grass must remain valid. Test cancellation/failure and retained prior output.
+- Duplicate a Grass System in the same scene, change its sources and build. Verify a new named asset is required and no original data is changed. Save As a scene and verify the copied rendered root must be removed before an independent build. Remove the authoring component and confirm the existing output remains. Test missing source/occluder references, prefab instances, additive scenes (only the active scene builds), and disabled Play Mode/Prefab Mode builds.
+- Select a Grass System and exercise Light Volumes, interaction and format-specialization utilities. Confirm they affect the system's own materials, not the source ground or another system's data. Verify stale/shared asset ownership is rejected.
+- Standard player build: confirm the `GrassAuthoringBuildStrip` callback removes just WorldGrassAuthoring while preserving the host object, children and rendered grass. In Play Mode the component remains inert. Separately build and upload a VRChat test world to confirm SDK stripping and retained renderer asset references. No SDK dependency is required by the new authoring assembly.

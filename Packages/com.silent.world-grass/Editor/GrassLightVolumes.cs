@@ -77,7 +77,7 @@ namespace WorldGrass.Editor
         static IEnumerable<Material> SelectedMaterials()
         {
             var materials=new HashSet<Material>(Selection.objects.OfType<Material>());
-            foreach(var patch in Selection.objects.OfType<GrassPatch>())foreach(var m in patch.Materials(false).Concat(patch.Materials(true)))materials.Add(m);
+            foreach(var patch in Selection.objects.OfType<GrassPatch>().Concat(GrassSceneAuthoring.SelectedPatches()).Distinct())foreach(var m in patch.Materials(false).Concat(patch.Materials(true)))materials.Add(m);
             foreach(var go in Selection.gameObjects)
                 foreach(var renderer in go.GetComponentsInChildren<MeshRenderer>(true))
                     foreach(var material in renderer.sharedMaterials)

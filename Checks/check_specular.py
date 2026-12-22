@@ -56,7 +56,7 @@ class Specular(unittest.TestCase):
         self.assertEqual(fade(0),1);self.assertEqual(fade(48),0)
         self.assertTrue(all(fade(x)>=fade(x+1) for x in range(60)))
     def test_density_and_budget(self):
-        s=(P/'Editor/WorldGrassBaker.cs').read_text()
+        s=(P/'Runtime/GrassSettings.cs').read_text()
         self.assertIn('DenseDensity=512, DenseWidthMin=.016f, DenseWidthMax=.034f, DenseClumpDensity=.20f',s)
         self.assertIn('density=DenseDensity',s);self.assertIn('widthMin=DenseWidthMin, widthMax=DenseWidthMax',s)
         self.assertAlmostEqual(512*(.016+.034)/2/(128*(.008+.018)/2),7.6923076923)

@@ -9,7 +9,7 @@ using Object=UnityEngine.Object;
 namespace WorldGrass.Editor
 {
     [CustomEditor(typeof(GrassPatch))]
-    public sealed class GrassPatchEditor : UnityEditor.Editor
+    public class GrassPatchEditor : UnityEditor.Editor
     {
         static readonly string[] Tabs={"Placement","Species","Wind","Appearance","Rendering","Output"};
         int tab, speciesIndex, appearanceTarget, materialTab, renderingTab;
@@ -17,23 +17,33 @@ namespace WorldGrass.Editor
         GrassSpeciesPreset preset;
         UnityEditor.Editor materialEditor;
         string error;
-        GrassPatch Patch => (GrassPatch)target;
+        WorldGrassAuthoring Authoring => target as WorldGrassAuthoring;
+        GrassPatch Patch => Authoring ? GrassSceneAuthoring.OwnedPatch(Authoring) : target as GrassPatch;
+        GrassSettings RecipeSettings => Authoring ? Authoring.settings : Patch.settings;
+        bool IsOpen => Authoring ? GrassSceneAuthoring.IsActive(Authoring) : Patch.SceneIsOpen;
+        GameObject[] ResolvedObjects(bool shelter) => Authoring ? GrassSceneAuthoring.Objects(Authoring,shelter) :
+            (shelter?Patch.shelterIds:Patch.surfaceIds).Select(GrassPatch.Resolve).ToArray();
+        bool HasBake => Patch && Patch.HasBake;
+        bool IncludeChildren => Authoring ? Authoring.includeChildren : Patch.includeChildren;
+        string BuildBlocker => Authoring ? GrassSceneAuthoring.BuildBlocker(Authoring) :
+            !Patch.SceneIsOpen ? "Open the patch's saved scene to build." : Patch.surfaceIds.Length==0 ? "Add a planting surface to build." :
+            Patch.surfaceIds.Any(id=>!GrassPatch.Resolve(id)) ? "Replace or remove missing surface references." : null;
         SerializedProperty Settings => serializedObject.FindProperty("settings");
-        void OnEnable(){SceneView.duringSceneGui+=DrawSceneBounds;}
-        void OnDisable(){SceneView.duringSceneGui-=DrawSceneBounds;if(materialEditor)DestroyImmediate(materialEditor);SceneView.RepaintAll();}
+        protected void OnEnable(){SceneView.duringSceneGui+=DrawSceneBounds;}
+        protected void OnDisable(){SceneView.duringSceneGui-=DrawSceneBounds;if(materialEditor)DestroyImmediate(materialEditor);SceneView.RepaintAll();}
         void DrawSceneBounds(SceneView view)
         {
-            if(!showBounds||!Patch||!Patch.SceneIsOpen||Event.current.type!=EventType.Repaint)return;
+            if(!showBounds||!target||!IsOpen||Event.current.type!=EventType.Repaint)return;
             var old=Handles.color;
             try
             {
                 Handles.color=new Color(.35f,.85f,.4f,.85f);
-                foreach(var f in GrassPatch.Filters(Patch.surfaceIds.Select(GrassPatch.Resolve),Patch.includeChildren))
+                foreach(var f in GrassPatch.Filters(ResolvedObjects(false),IncludeChildren))
                 {var r=f.GetComponent<Renderer>();if(r)Handles.DrawWireCube(r.bounds.center,r.bounds.size);}
-                if(tab==2&&Patch.settings.bakeWindExposure)
+                if(tab==2&&RecipeSettings.bakeWindExposure)
                 {
                     Handles.color=new Color(1,.65f,.22f,.85f);
-                    foreach(var g in Patch.shelterIds.Select(GrassPatch.Resolve).Where(g=>g))
+                    foreach(var g in ResolvedObjects(true).Where(g=>g))
                         foreach(var r in g.GetComponentsInChildren<MeshRenderer>(false))Handles.DrawWireCube(r.bounds.center,r.bounds.size);
                 }
             }
@@ -52,27 +62,39 @@ namespace WorldGrass.Editor
         public override void OnInspectorGUI()
         {
             serializedObject.Update();
-            EditorGUILayout.LabelField("Grass Patch",EditorStyles.boldLabel);
-            var path=Patch.ScenePath;
-            EditorGUILayout.LabelField("Scene",string.IsNullOrEmpty(path)?"Not assigned":System.IO.Path.GetFileNameWithoutExtension(path));
-            if(Patch.HasBake)
+            if(!Authoring && Patch.SceneManaged)
+            {
+                EditorGUILayout.LabelField("Generated Grass Data",EditorStyles.boldLabel);
+                EditorGUILayout.LabelField("Settings are saved on the scene component.",EditorStyles.wordWrappedLabel);
+                var owner=Patch.SceneOwner;
+                using(new EditorGUI.DisabledScope(!owner))if(GUILayout.Button("Select grass system"))Selection.activeGameObject=owner.gameObject;
+                if(!owner)EditorGUILayout.LabelField("Open the owning scene to edit this grass system.",EditorStyles.wordWrappedMiniLabel);
+                Output();return;
+            }
+            EditorGUILayout.LabelField(Authoring?"Grass System":"Grass Patch",EditorStyles.boldLabel);
+            var path=Authoring?Authoring.gameObject.scene.path:Patch.ScenePath;
+            EditorGUILayout.LabelField("Scene",string.IsNullOrEmpty(path)?"Not saved":System.IO.Path.GetFileNameWithoutExtension(path));
+            if(HasBake)
             {
                 EditorGUILayout.LabelField("Last bake",$"{Patch.rootCount:N0} blades · {Patch.rendererCount:N0} renderers");
-                if(Patch.SettingsChanged)EditorGUILayout.HelpBox("Placement settings changed. Rebuild to update the grass.",MessageType.Info);
+                if(Authoring?GrassSceneAuthoring.SettingsChanged(Authoring,Patch):Patch.SettingsChanged)EditorGUILayout.HelpBox("Placement settings changed. Rebuild to update the grass.",MessageType.Info);
                 if(Patch.PendingSceneSave)EditorGUILayout.HelpBox("Save the scene to finish replacing the previous bake. If you discarded scene changes, rebuild to restore the current patch.",MessageType.Warning);
             }
             else EditorGUILayout.LabelField("Last bake","Not built");
-            if(!string.IsNullOrEmpty(path)&&!Patch.SceneIsOpen)EditorGUILayout.HelpBox("Open this patch's scene to edit its surfaces or rebuild.",MessageType.Info);
+            if(Authoring && Authoring.outputAsset && !Patch)
+                EditorGUILayout.HelpBox("This component does not own its referenced grass data (for example, after duplication). Build to save separate data. Existing rendered grass is not removed.",MessageType.Info);
+            if(!Authoring && !string.IsNullOrEmpty(path)&&!IsOpen)EditorGUILayout.HelpBox("Open this patch's scene to edit its surfaces or rebuild.",MessageType.Info);
             if(!string.IsNullOrEmpty(error))EditorGUILayout.HelpBox(error,MessageType.Error);
             EditorGUILayout.Space(10);
-            bool canBuild=Patch.SceneIsOpen && Patch.surfaceIds.Length>0 && Patch.surfaceIds.All(id=>GrassPatch.Resolve(id));
+            string blocker=BuildBlocker;
+            bool canBuild=blocker==null;
             using(new EditorGUI.DisabledScope(!canBuild))
-                if(GUILayout.Button(Patch.HasBake?"Rebuild Grass":"Build Grass",GUILayout.Height(27)))
+                if(GUILayout.Button(HasBake?"Rebuild Grass":"Build Grass",GUILayout.Height(27)))
                 {
-                    if(!Patch.HasBake || EditorUtility.DisplayDialog("Rebuild grass?","Replace this patch’s generated meshes, materials and scene hierarchy. The planting surfaces are unchanged. Save the scene afterwards to remove the previous bake. Rebuilding is not an Undo operation. Do not reuse generated sub-assets elsewhere.","Rebuild","Cancel"))
-                        Run(()=>{try{Patch.Build((message,progress)=>{if(EditorUtility.DisplayCancelableProgressBar("Build "+Patch.name,message,progress))throw new OperationCanceledException();});}finally{EditorUtility.ClearProgressBar();}});
+                    if(!HasBake || EditorUtility.DisplayDialog("Rebuild grass?","Replace this system’s generated meshes, materials and scene hierarchy. The planting surfaces are unchanged. Save the scene afterwards to remove the previous bake. Rebuilding is not an Undo operation. Do not reuse generated sub-assets elsewhere.","Rebuild","Cancel"))
+                        Run(()=>{try{Action<string,float> progress=(message,fraction)=>{if(EditorUtility.DisplayCancelableProgressBar("Build "+target.name,message,fraction))throw new OperationCanceledException();};if(Authoring)GrassSceneAuthoring.Build(Authoring,progress);else Patch.Build(progress);}finally{EditorUtility.ClearProgressBar();}});
                 }
-            if(!canBuild)EditorGUILayout.LabelField(string.IsNullOrEmpty(path)?"Add a surface from a saved scene to begin.":!Patch.SceneIsOpen?"Open the patch's scene to build.":Patch.surfaceIds.Length==0?"Add a planting surface to build.":"Replace or remove missing surface references.",EditorStyles.wordWrappedMiniLabel);
+            if(!canBuild)EditorGUILayout.LabelField(blocker,EditorStyles.wordWrappedMiniLabel);
 
             EditorGUILayout.Space(5);
             // Two rows fit Unity's narrow default inspector without a horizontal scroll or truncated labels.
@@ -84,6 +106,7 @@ namespace WorldGrass.Editor
 
         void Objects(bool shelter)
         {
+            if(Authoring){SceneObjects(shelter);return;}
             var ids=shelter?Patch.shelterIds:Patch.surfaceIds;
             bool editable=string.IsNullOrEmpty(Patch.sceneGuid)||Patch.SceneIsOpen;
             using(new EditorGUI.DisabledScope(!editable))
@@ -113,6 +136,32 @@ namespace WorldGrass.Editor
             }
             if(ids.Length==0)EditorGUILayout.LabelField(shelter?"No shelter geometry added.":"No planting surfaces added.",EditorStyles.miniLabel);
         }
+        void SceneObjects(bool shelter)
+        {
+            var list=ResolvedObjects(shelter);
+            using(new EditorGUI.DisabledScope(!IsOpen))
+            {
+                for(int i=0;i<list.Length;i++)
+                {
+                    EditorGUILayout.BeginHorizontal();EditorGUI.BeginChangeCheck();
+                    var next=(GameObject)EditorGUILayout.ObjectField(list[i],typeof(GameObject),true);
+                    bool changed=EditorGUI.EndChangeCheck();
+                    if(!list[i])GUILayout.Label("Missing",EditorStyles.miniLabel,GUILayout.Width(45));
+                    bool remove=GUILayout.Button(Label("−","Remove this reference without deleting the object."),EditorStyles.miniButton,GUILayout.Width(24));
+                    EditorGUILayout.EndHorizontal();
+                    if(changed||remove)
+                    {
+                        int index=i;Run(()=>{var copy=list.ToList();if(remove||!next)copy.RemoveAt(index);else copy[index]=next;GrassSceneAuthoring.SetObjects(Authoring,copy.ToArray(),shelter);});break;
+                    }
+                }
+                var add=(GameObject)EditorGUILayout.ObjectField(Label("Add object","Choose or drag a scene object."),null,typeof(GameObject),true);
+                if(add)Run(()=>GrassSceneAuthoring.SetObjects(Authoring,list.Concat(new[]{add}).Distinct().ToArray(),shelter));
+                var selected=Selection.gameObjects.Where(g=>g && g.scene==Authoring.gameObject.scene && g!=Authoring.gameObject).ToArray();
+                using(new EditorGUI.DisabledScope(selected.Length==0))if(GUILayout.Button(shelter?"Add selected occluders":"Add selected surfaces",EditorStyles.miniButton))
+                    Run(()=>GrassSceneAuthoring.SetObjects(Authoring,list.Concat(selected).Distinct().ToArray(),shelter));
+            }
+            if(list.Length==0)EditorGUILayout.LabelField(shelter?"No shelter geometry added.":"No planting surfaces added.",EditorStyles.miniLabel);
+        }
         void SetIds(IEnumerable<string> ids,bool shelter)
         {
             var scene=SceneManager.GetActiveScene();if(string.IsNullOrEmpty(scene.path))throw new InvalidOperationException("Save the active scene first.");
@@ -125,9 +174,9 @@ namespace WorldGrass.Editor
         {
             Heading("Planting surfaces");Objects(false);
             EditorGUILayout.PropertyField(serializedObject.FindProperty("includeChildren"),Label("Include child meshes","Plant on meshes below listed objects as well as the objects themselves."));
-            if(Patch.SceneIsOpen)
+            if(IsOpen)
             {
-                var filters=GrassPatch.Filters(Patch.surfaceIds.Select(GrassPatch.Resolve),serializedObject.FindProperty("includeChildren").boolValue);
+                var filters=GrassPatch.Filters(ResolvedObjects(false),serializedObject.FindProperty("includeChildren").boolValue);
                 EditorGUILayout.LabelField("Mesh objects",filters.Length.ToString());
                 if(filters.Any(f=>!f.sharedMesh.isReadable))EditorGUILayout.HelpBox("Some meshes are not readable. Enable Read/Write in their model import settings before building.",MessageType.Warning);
             }
@@ -195,13 +244,14 @@ namespace WorldGrass.Editor
         void AddSpecies(GrassSpecies profile)
         {
             if(profile==null)throw new InvalidOperationException("The species preset has no profile.");
-            var current=Patch.settings.species??Array.Empty<GrassSpecies>();if(current.Length>=255)throw new InvalidOperationException("A patch supports at most 255 additional species.");
-            Undo.RecordObject(Patch,"Add grass species");Patch.settings.species=current.Concat(new[]{JsonUtility.FromJson<GrassSpecies>(JsonUtility.ToJson(profile))}).ToArray();speciesIndex=Patch.settings.species.Length;EditorUtility.SetDirty(Patch);
+            var current=RecipeSettings.species??Array.Empty<GrassSpecies>();if(current.Length>=255)throw new InvalidOperationException("A patch supports at most 255 additional species.");
+            Undo.RecordObject(target,"Add grass species");RecipeSettings.species=current.Concat(new[]{JsonUtility.FromJson<GrassSpecies>(JsonUtility.ToJson(profile))}).ToArray();speciesIndex=RecipeSettings.species.Length;EditorUtility.SetDirty(target);if(Authoring)GrassSceneAuthoring.Dirty(Authoring);
         }
         void Wind()
         {
             Heading("Wind shelter");Field("bakeWindExposure","Shelter from obstacles","Bake directional wind exposure using explicitly selected static meshes.");
-            if(On("bakeWindExposure"))
+            // Keep references editable even if shelter is disabled, including missing objects.
+            if(On("bakeWindExposure") || ResolvedObjects(true).Length>0)
             {
                 Objects(true);EditorGUI.BeginChangeCheck();showBounds=EditorGUILayout.Toggle(Label("Show bounds in Scene view","Green bounds are planting meshes; orange bounds are shelter meshes."),showBounds);if(EditorGUI.EndChangeCheck())SceneView.RepaintAll();Field("windShelterDistance","Shelter distance (m)","Maximum upstream distance at which an obstacle reduces wind.");
                 Field("windExposureCellSize","Sample spacing (m)","Smaller cells preserve thin obstacles but increase baking work.");
@@ -213,8 +263,8 @@ namespace WorldGrass.Editor
         }
         void Appearance()
         {
-            if(!Patch.HasBake){EditorGUILayout.LabelField("Build the patch to edit its live material settings. Set base colours in Species.",EditorStyles.wordWrappedLabel);return;}
-            if(Patch.PendingSceneSave && Patch.SceneIsOpen)
+            if(!HasBake){EditorGUILayout.LabelField("Build the patch to edit its live material settings. Set base colours in Species.",EditorStyles.wordWrappedLabel);return;}
+            if(Patch.PendingSceneSave && IsOpen)
             {
                 try{if(!Patch.OutputIsCurrent(Patch.FindOutput())){EditorGUILayout.HelpBox("The scene contains an earlier bake. Rebuild before editing the current materials.",MessageType.Warning);return;}}
                 catch(Exception ex){EditorGUILayout.HelpBox(ex.Message,MessageType.Warning);return;}
@@ -267,7 +317,12 @@ namespace WorldGrass.Editor
         void Output()
         {
             Heading("Generated assets");
-            if(!Patch.HasBake){EditorGUILayout.LabelField("Nothing built yet.");return;}
+            if(Authoring)
+            {
+                using(new EditorGUI.DisabledScope(true))EditorGUILayout.ObjectField("Grass data",Patch,typeof(GrassPatch),false);
+                if(Patch && GUILayout.Button("Show grass data in Project"))EditorGUIUtility.PingObject(Patch);
+            }
+            if(!HasBake){EditorGUILayout.LabelField("Nothing built yet.");return;}
             EditorGUILayout.LabelField("Blocks",Patch.blockCount.ToString("N0"));
             EditorGUILayout.LabelField("Meshes",Patch.generated.OfType<Mesh>().Count().ToString("N0"));
             EditorGUILayout.LabelField("Textures",Patch.generated.OfType<Texture2D>().Count().ToString("N0"));
@@ -278,6 +333,8 @@ namespace WorldGrass.Editor
             EditorGUILayout.LabelField("The generated assets are stored inside this patch. Do not move the scene root or reuse its meshes elsewhere. Save the scene after rebuilding to retire the previous output.",EditorStyles.wordWrappedLabel);
         }
     }
+    [CustomEditor(typeof(WorldGrassAuthoring))]
+    public sealed class GrassSystemEditor : GrassPatchEditor { }
     [CustomEditor(typeof(GrassSpeciesPreset))]
     public sealed class GrassSpeciesPresetEditor : UnityEditor.Editor
     {
@@ -310,7 +367,12 @@ namespace WorldGrass.Editor
         static void Edit()
         {
             var patches=Selection.gameObjects.SelectMany(go=>go.GetComponentsInChildren<MeshFilter>(true)).Select(f=>AssetDatabase.GetAssetPath(f.sharedMesh)).Distinct().Select(AssetDatabase.LoadMainAssetAtPath).OfType<GrassPatch>().ToArray();
-            if(patches.Length==1){Selection.activeObject=patches[0];EditorGUIUtility.PingObject(patches[0]);}
+            if(patches.Length==1)
+            {
+                var owner=patches[0].SceneOwner;
+                if(owner){Selection.activeGameObject=owner.gameObject;EditorGUIUtility.PingObject(owner.gameObject);}
+                else{Selection.activeObject=patches[0];EditorGUIUtility.PingObject(patches[0]);}
+            }
             else EditorUtility.DisplayDialog("World Grass","Select a generated grass root or one of its mesh objects.","OK");
         }
     }

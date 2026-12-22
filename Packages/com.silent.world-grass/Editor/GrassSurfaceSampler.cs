@@ -5,7 +5,6 @@ using Object = UnityEngine.Object;
 
 namespace WorldGrass.Editor
 {
-    public enum GrassVertexColorMode { Ignore, Albedo, AmbientOcclusionRGB, AmbientOcclusionAlpha, AlbedoAndAmbientOcclusionAlpha }
 
     // Editor-only snapshot of source albedo. No change to source importer settings or assets.
     internal sealed class GrassSurfaceSampler

@@ -15,6 +15,9 @@ namespace WorldGrass.Editor
     {
         [SerializeField] internal GrassSettings settings = new GrassSettings();
         [SerializeField] internal string sceneGuid = "";
+        [SerializeField, HideInInspector] internal string sceneOwnerId = "";
+        internal bool SceneManaged => !string.IsNullOrEmpty(sceneOwnerId);
+        internal WorldGrassAuthoring SceneOwner => GlobalObjectId.TryParse(sceneOwnerId,out var gid) ? GlobalObjectId.GlobalObjectIdentifierToObjectSlow(gid) as WorldGrassAuthoring : null;
         [SerializeField] internal bool includeChildren=true;
         [SerializeField] internal string[] surfaceIds = Array.Empty<string>();
         [SerializeField] internal string[] shelterIds = Array.Empty<string>();
@@ -95,6 +98,7 @@ namespace WorldGrass.Editor
         }
         internal void Build(Action<string,float> progress=null)
         {
+            if(SceneManaged)throw new InvalidOperationException("Build this grass from its scene component.");
             if(!SceneIsOpen)throw new InvalidOperationException("Open the saved scene that owns this grass patch.");
             var filters=Filters(ResolveRequired(surfaceIds,"planting surfaces"),includeChildren);
             if(filters.Length==0)throw new InvalidOperationException("Add at least one readable mesh surface.");
@@ -139,6 +143,7 @@ namespace WorldGrass.Editor
         internal void RetireAfterSceneSave(Scene scene)
         {
             if(!PendingSceneSave || scene.path!=ScenePath || scene.isDirty || !SceneIsOpen)return;
+            if(SceneManaged && (!SceneOwner || SceneOwner.outputAsset!=this))return;
             var output=FindOutput();if(!OutputIsCurrent(output))return;
             // Also guard references in other loaded scenes. Generated sub-assets are private;
             // copying them to closed scenes or unrelated assets is not supported.

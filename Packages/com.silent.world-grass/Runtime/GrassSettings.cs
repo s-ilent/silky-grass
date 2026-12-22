@@ -1,0 +1,59 @@
+using System;
+using UnityEngine;
+
+// Keep the original public namespace for existing baker integrations and serialized recipes.
+namespace WorldGrass.Editor
+{
+    public enum GrassVertexColorMode { Ignore, Albedo, AmbientOcclusionRGB, AmbientOcclusionAlpha, AlbedoAndAmbientOcclusionAlpha }
+    [Flags] public enum GrassBackend { Camera=1, Native=2, Regional=4, Baked=8, All=15 }
+    [Serializable] public sealed class GrassSettings
+    {
+        public GrassBackend backends=GrassBackend.Camera;
+        internal const float DenseDensity=512, DenseWidthMin=.016f, DenseWidthMax=.034f, DenseClumpDensity=.20f;
+        public float density=DenseDensity, tileSize=2, verticalSlice=2, cameraCellSize=8;
+        public float heightMin=.09f, heightMax=.30f, widthMin=DenseWidthMin, widthMax=DenseWidthMax;
+        public float maxSlope=50, rootOffset=-.005f;
+        public float nearDistance=12, midDistance=24, farDistance=48;
+        public int capacity=256, seed=1978, maxBlades=3000000, maxLookupEntries=4000000;
+        public int regionTiles=32;
+        public bool compactRoots=true, splitPartialBlocks=true, spatialLODOrder=true;
+        [Tooltip("Fit per-LOD carrier capacity to actual root counts; compare against legacy allocation with a bounded draw budget.")] public bool adaptiveCarrierCapacity=true;
+        [Tooltip("Split regional carriers by spatial bounds only when sampled view work falls substantially; no runtime FOV assumptions.")] public bool partitionRegionalViews=true;
+        [Tooltip("Bake conservative per-draw bounds from all block IDs referenced by its slot interval.")] public bool tightCarrierBounds=true;
+        [Tooltip("Combine compatible optional attributes losslessly; disable for an A/B benchmark.")] public bool packAttributes=true;
+        [Tooltip("Specialise compatible packed data at compile time; disable for comparison or legacy variants.")] public bool specializeDataFormats=true;
+        [Tooltip("Share identical camera lists, inline singleton IDs and use compact native maps where supported.")] public bool compactCameraLists=true;
+        [Range(0,1)] public float clumpDensity=DenseClumpDensity, clumpHeight=.35f;
+        public float clumpSize=1.2f;
+        [Range(0,1)] public float clumpOrientation=.35f;
+        // Weights select species among the existing candidate roots; density remains global.
+        public float defaultSpeciesWeight=1;
+        public GrassSpecies[] species=Array.Empty<GrassSpecies>();
+        // Optional distant canopy; disabled by default until visual validation.
+        public bool aggregateLOD=false;
+        public bool useLightVolumes=false;
+        public bool interactiveDeformation=false;
+        public bool bakeWindExposure=false;
+        public GameObject[] windOccluders=Array.Empty<GameObject>();
+        public float windShelterDistance=12, windExposureCellSize=.5f, windSampleHeight=.35f;
+        [Range(0,1)] public float windShelterMinimum=.15f;
+        public float aggregateDistance=96, aggregateCellSize=1.5f, aggregateMinDensity=48;
+        public int aggregateMinRoots=12;
+        [Range(.1f,1)] public float aggregateHeight=.55f;
+        public string materialFilter="";
+        public bool inheritGroundColor=true, inheritSurfaceNormal=true, sampleAlbedoTexture=true;
+        public GrassVertexColorMode vertexColors=GrassVertexColorMode.Ignore;
+        public bool vertexColorsAreSRGB=false;
+        public string albedoTextureProperty="";
+        public int surfaceTextureLimit=1024;
+        public Color rootColor=new Color(.18f,.27f,.07f), tipColor=new Color(.53f,.64f,.22f);
+    }
+    [Serializable] public sealed class GrassSpecies
+    {
+        public string name="Long grass", materialFilter="";
+        public float weight=1, heightMin=.25f, heightMax=.55f, widthMin=.012f, widthMax=.026f;
+        [Range(0,.45f)] public float bend=.27f;
+        [Range(0,2)] public float windResponse=1.2f;
+        public Color rootColor=new Color(.19f,.29f,.09f), tipColor=new Color(.62f,.69f,.31f);
+    }
+}

@@ -4,15 +4,25 @@ Opaque procedural grass for Unity 2022.3 Built-in Render Pipeline and PC VRChat.
 
 ## Plant grass
 
-1. Replace the existing `Packages/com.silent.world-grass` folder with this package. Do not merge old package files or put `Checks` in Assets.
-2. Save the scene. Select one or more ground mesh objects or their parents in the Hierarchy.
-3. Choose **GameObject > World Grass > Create Patch from Selection** (also in Tools > World Grass). Save the Grass Patch asset under a name and location of your choice, such as `Assets/Ridge City/Grass/Roadside.asset`.
-4. The patch opens in the Inspector. Set planting density, ground material filtering and the slope limit in **Placement**, and blade dimensions/colours in **Species**. Press **Build Grass**.
-5. The result appears in the Scene view. Select **Appearance** to change live material settings without rebuilding. Save the scene.
+### From the scene (recommended)
 
-The patch remembers its surfaces even after selection changes. Drag objects into the surface list or use the object picker; lock the Inspector if you want to add a selection from the Hierarchy. Select the generated grass and choose **GameObject > World Grass > Edit Grass Patch** to return to its asset. Alternatively select the asset in the Project window. The Scene view bounds option shows the selected planting and shelter mesh bounds, not a predicted blade placement preview.
+1. Update `Packages/com.silent.world-grass`. Preserve existing Unity `.meta` files when updating an embedded package; do not put `Checks` in Assets.
+2. Select your ground meshes or their parents in the Hierarchy, then choose **GameObject > World Grass > Create Grass System**. Alternatively, add **World Grass > Grass System** to a ground object or an empty GameObject using Add Component. Adding it to a mesh or mesh parent automatically assigns that object as a planting surface.
+3. Edit the component's Placement, Species and Wind tabs. Add or remove scene objects directly in the lists. Save the scene before the first build so the component and source objects have persistent identities.
+4. Press **Build Grass**, and choose a name and location for the generated data asset. For example, `Assets/Ridge City/Grass/Roadside.asset`. Later builds reuse that asset; no additional save dialog is needed.
+5. Adjust live material properties in **Appearance**. Save the scene after rebuilding. Select the Grass System object in the Hierarchy whenever you want to edit its settings again.
 
-Source geometry must have readable MeshFilter/MeshRenderer meshes in the saved active scene. Enable Read/Write in the model importer if needed. Terrain components are not supported directly; convert to meshes first. The ground is not altered. Do not transform generated grass; it uses world-space roots and baked bounds. Rebuild after source geometry or transform changes.
+The component stores the planting recipe and scene object references in the scene. Generated meshes, textures and materials are grouped in one named asset. Live material edits are stored on those materials and carried forward when rebuilding. The component has no runtime update or simulation and does not own the generated renderer hierarchy. A standard Unity build callback removes only the authoring component, not its GameObject or the rendered grass. VRChat upload stripping still needs a real SDK build test. Do not tag a planting surface EditorOnly just to remove this component.
+
+The output remains a separate scene root with baked world-space geometry and bounds. Use **Output > Select grass in scene** to locate it, or select a generated object and choose **GameObject > World Grass > Edit Grass Patch** to return to the scene component. The generated asset also links back to the component. Do not move or parent the generated root under a moving object. Removing the component does not delete already built grass or its data. There is no automatic migration of existing patch assets.
+
+Duplicating a Grass System copies the recipe and references, not ownership of its data. Change the planting surfaces before building if you want a different area. The first build of a duplicate requires a new named asset; it cannot overwrite the original system. If you copied an entire scene, remove the copied generated root before building separate data for that scene. Generated assets remain private to their original system; do not reuse them in other scenes. Build from the active saved scene, not Prefab Mode or Play Mode. If a first build is discarded without saving the scene, the newly created data asset may remain in the Project; remove it manually only when you have confirmed it is unused.
+
+### From a project asset
+
+The original **GameObject > World Grass > Create Patch from Selection** workflow is still supported. Save the scene, select the ground objects, create and name the patch, then use its identical six-tab inspector to build. Older patches remain editable in the Project window. Both workflows use the same baker and renderer.
+
+Source geometry must have readable MeshFilter/MeshRenderer meshes in the active scene. Enable Read/Write in the model importer if needed. Terrain components are not supported directly; convert to meshes first. The ground is not altered. Rebuild after source geometry or transform changes. The Scene view bounds option shows planting and shelter mesh bounds, not predicted blade placement.
 
 ## Inspector
 
@@ -51,7 +61,7 @@ In **Appearance > Lighting**, enable Transmission for the blades, then adjust st
 
 ## Asset ownership and rebuilding
 
-A single named `.asset` holds the authoring recipe plus generated meshes, textures and materials as sub-assets. Scene object references are stored as GlobalObjectIds; saved scene identity is required to resolve them after reopening. The generated scene root contains only ordinary MeshRenderers and MeshFilters, with no required authoring/runtime behaviour.
+A single named `.asset` groups generated meshes, textures and materials as sub-assets. For project-asset patches it also holds the editable recipe. For scene systems the recipe is serialized in the component, and the asset retains a snapshot of the last bake plus a stable scene-owner ID. The generated scene root contains only ordinary MeshRenderers and MeshFilters, with no required authoring/runtime behaviour.
 
 Rebuild generates a replacement hierarchy and new sub-assets before retiring the previous output. **Save the scene after rebuilding**: the previous sub-assets remain until the new hierarchy has been saved, so discarding scene changes does not leave the last saved scene with missing meshes. If you reopen an earlier saved scene after discarding a rebuild, the patch may contain the newer recipe/output; rebuild again to reconcile. The editor reports when retirement is pending. Rebuild is not a Unity Undo operation; settings and reference edits use normal Undo. Do not share generated sub-assets with unrelated objects or other scenes, or put custom children inside the generated root. A patch's scene hierarchy is replaceable, not a stable external reference. Existing user assets or unrelated sub-assets are not automatically removed.
 
@@ -67,7 +77,7 @@ Comparison surfaces: **Tools > World Grass > Examples > Create Comparison Surfac
 
 ## Editor API
 
-`WorldGrass.Editor.WorldGrassBaker.Bake(IEnumerable<MeshFilter>, GrassSettings)` still returns the generated root. It creates a named patch under `Assets/Grass Patches`, retaining the exact mesh objects rather than expanding descendants. Sources must now belong to a saved active scene and have resolvable GlobalObjectIds. Use the patch inspector to edit or rebuild that recipe. Importers can still populate `GrassSettings.windOccluders`; the patch captures these separately from the serialized settings. No Ridge City-specific dependency is introduced.
+`WorldGrass.Editor.WorldGrassBaker.Bake(IEnumerable<MeshFilter>, GrassSettings)` still returns the generated root. It creates a named patch under `Assets/Grass Patches`, retaining the exact mesh objects rather than expanding descendants. Sources must now belong to a saved active scene and have resolvable GlobalObjectIds. Use the patch inspector to edit or rebuild that recipe. Importers can still populate `GrassSettings.windOccluders`; the patch captures these separately from the serialized settings. No Ridge City-specific dependency is introduced. Public settings types keep their `WorldGrass.Editor` namespace but now live in the `WorldGrass.Authoring` assembly so the scene component can serialize them; external importer asmdefs that explicitly reference these types should also reference `WorldGrass.Authoring`.
 
 ## Validation
 

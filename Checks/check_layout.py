@@ -534,7 +534,7 @@ class InteractionCheck(unittest.TestCase):
         from pathlib import Path
         pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
         common=(pkg/'Shaders/GrassCommon.cginc').read_text();blade=(pkg/'Shaders/WorldGrass.shader').read_text();agg=(pkg/'Shaders/WorldGrassAggregate.shader').read_text();update=(pkg/'Shaders/GrassInteractionUpdate.shader').read_text();driver=(pkg/'Samples~/InteractiveGrass/WorldGrassInteraction.cs').read_text();baker=(pkg/'Editor/WorldGrassBaker.cs').read_text()
-        self.assertIn('public bool interactiveDeformation=false;',baker)
+        self.assertIn('public bool interactiveDeformation=false;', (pkg/'Runtime/GrassSettings.cs').read_text())
         for shader in (blade,agg):self.assertIn('#pragma shader_feature_local_vertex _ WG_INTERACTION',shader)
         self.assertIn('ApplyGrassInteraction(s,root)',blade);self.assertIn('SampleGrassInteraction(anchor).z',agg)
         self.assertIn('VRCGraphics.Blit(front,back,updateMaterial)',driver);self.assertIn('SwapFields();rect=next;Publish()',driver)

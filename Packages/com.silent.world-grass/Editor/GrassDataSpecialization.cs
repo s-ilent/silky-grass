@@ -32,6 +32,7 @@ namespace WorldGrass.Editor
         static void Apply(bool enable)
         {
             var mats=new HashSet<Material>();
+            foreach(var patch in GrassSceneAuthoring.SelectedPatches())foreach(var m in patch.Materials(false))mats.Add(m);
             foreach(var obj in Selection.objects)
             {
                 if(obj is Material mat)mats.Add(mat);

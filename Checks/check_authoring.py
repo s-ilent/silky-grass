@@ -9,7 +9,7 @@ I=(P/'Editor/GrassPatchEditor.cs').read_text()
 M=(P/'Editor/GrassMaterialGUI.cs').read_text()
 class Authoring(unittest.TestCase):
     def test_every_bake_field_exposed_or_owned_by_list(self):
-        settings=B.split('public sealed class GrassSettings',1)[1].split('public sealed class GrassSpecies',1)[0]
+        settings=(P/'Runtime/GrassSettings.cs').read_text().split('public sealed class GrassSettings',1)[1].split('public sealed class GrassSpecies',1)[0]
         fields=set()
         # Only declaration segments, strip attribute arguments and initializers (including Color and arrays).
         for line in settings.splitlines():

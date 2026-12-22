@@ -1,0 +1,26 @@
+using System;
+using UnityEngine;
+using WorldGrass.Editor;
+
+namespace WorldGrass
+{
+    // Serialized scene recipe only. No execution methods, Udon or renderer dependency.
+    [AddComponentMenu("World Grass/Grass System")]
+    [DisallowMultipleComponent]
+    public sealed class WorldGrassAuthoring : MonoBehaviour
+    {
+        [SerializeField] internal GrassSettings settings = new GrassSettings();
+        [SerializeField] internal bool includeChildren = true;
+        [SerializeField] internal GameObject[] surfaces = Array.Empty<GameObject>();
+        [SerializeField] internal GameObject[] shelters = Array.Empty<GameObject>();
+        // The editor-only GrassPatch asset holds the grouped generated sub-assets.
+        [SerializeField, HideInInspector] internal ScriptableObject outputAsset;
+#if UNITY_EDITOR
+        void Reset()
+        {
+            // Adding the component to a mesh is the shortest planting workflow.
+            if (GetComponentInChildren<MeshFilter>()) surfaces = new[] {gameObject};
+        }
+#endif
+    }
+}
