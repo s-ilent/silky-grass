@@ -62,11 +62,20 @@ class Authoring(unittest.TestCase):
         self.assertIn('Undo.RecordObject(Patch',I)
         self.assertIn('SceneView.duringSceneGui',I)
         self.assertIn('"Renderer & LOD","Allocation"',I)
-    def test_shader_programs_unchanged(self):
-        # Hashes of the 0.23 shader programs, excluding the newly added CustomEditor line.
+    def test_shader_programs_unchanged_when_transmission_disabled(self):
+        # Hashes of the 0.23 shader programs, excluding inspector and opt-in transmission additions.
+        # Remove only the new keyword-gated blocks; retain the original #else body verbatim.
         import json
         expected=json.loads((Path(__file__).parent/'shader_023_sha256.json').read_text())
         for name,sha in expected.items():
-            data=(P/'Shaders'/name).read_bytes().replace(b'    CustomEditor "WorldGrass.Editor.GrassMaterialGUI"\n',b'')
-            self.assertEqual(hashlib.sha256(data).hexdigest(),sha,name)
+            data=(P/'Shaders'/name).read_text().replace('    CustomEditor "WorldGrass.Editor.GrassMaterialGUI"\n','')
+            data=re.sub(r'^.*\b_Transmission\w*\("[^\n]*\n','',data,flags=re.M)
+            data=re.sub(r'^\s*#pragma shader_feature_local _ WG_TRANSMISSION\n','',data,flags=re.M)
+            data=re.sub(r'^// Adapted from Crispy Foliage[^\n]*\n// Copyright \(c\) 2021 s-ilent[^\n]*\n','',data,flags=re.M)
+            def disabled(m):
+                parts=re.split(r'^\s*#else\s*\n',m[1],flags=re.M)
+                return parts[-1] if len(parts)>1 else ''
+            data=re.sub(r'^[ \t]*#if defined\(WG_TRANSMISSION\)\n(.*?)^[ \t]*#endif\n',disabled,data,flags=re.M|re.S)
+            if name=='GrassLighting.cginc':data=data.replace('\n\n// Legacy SH','\n// Legacy SH',1)
+            self.assertEqual(hashlib.sha256(data.encode()).hexdigest(),sha,name)
 if __name__=='__main__':unittest.main(verbosity=2)

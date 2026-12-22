@@ -1,4 +1,4 @@
-# Editor acceptance checklist — 0.24
+# Editor acceptance checklist — 0.25
 
 Run in a disposable Unity 2022.3 Built-in project first. The new inspector has not been rendered or compiled in Unity in the offline development environment.
 
@@ -11,3 +11,10 @@ Run in a disposable Unity 2022.3 Built-in project first. The new inspector has n
 - Test generated root moved into a hierarchy with unrelated meshes/components and duplicate scene usage; rebuild should refuse ambiguous ownership. Keep custom objects outside generated roots. Avoid reusing generated assets in other scenes; closed-scene references are not tracked.
 - Rebuild with each renderer and optional canopy, switch Light Volumes receiver modes, toggle interaction and precision options, and confirm old v0.23 grass continues to render with the new material inspector. Run the existing benchmark sample if desired.
 - Build a PC player / VRChat test world. Verify sub-asset mesh/material/texture references survive the build and the editor-only authoring asset does not require a runtime behaviour. Test stereo, shadows and mirrors.
+
+## Transmission
+
+- With Transmission off, compare against v0.24 in the same scene. Enable it in Appearance > Lighting and orbit around a directional light; the backlit side should brighten, while the grass remains opaque. Compare both sides of a single blade, including in stereo and mirrors.
+- Adjust shadow strength between zero and one under a building; diffuse shadows must remain unchanged. Test coloured sunlight, orthographic Scene view, and mixed-precision/relative geometry variants.
+- Enable the distant canopy, use Match blade settings and traverse the far transition. Check for distracting brightness changes; individual blade normals and aggregate geometry are not identical.
+- Rebuild and reopen the patch, verify colour, strength and keyword persist. Try an older material, generated Light Volumes shaders, and multi-material editing.

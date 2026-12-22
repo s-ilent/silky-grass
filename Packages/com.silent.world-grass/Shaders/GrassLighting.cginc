@@ -5,6 +5,27 @@
 float _LVInfluence, _LVSampleHeight, _LVBladeDirectionality, _LVMode;
 #endif
 
+// Adapted from Crispy Foliage, FoliageUtils.hlsl:getSubsurfaceScatteringLight
+// Copyright (c) 2021 s-ilent, MIT. See Third Party Notices/Crispy Foliage.txt.
+#if defined(WG_TRANSMISSION)
+float _TransmissionStrength, _TransmissionDistortion, _TransmissionPower, _TransmissionShadowStrength;
+float4 _TransmissionColor;
+float3 GrassTransmissionView(float3 perspectiveView)
+{
+    // Unity's view matrix row 2 points toward the camera (view-space forward is -Z).
+    return unity_OrthoParams.w > .5 ? UNITY_MATRIX_V[2].xyz : perspectiveView;
+}
+float GrassTransmission(float3 viewDir, float3 lightDir, float3 normal, float detail)
+{
+    // Distort towards the viewing hemisphere; the sign of an opaque two-sided
+    // procedural blade's arbitrary width axis must not affect its transmission.
+    // Equivalent to dot(V, -(L - distortion*Nf)), with Nf facing the viewer.
+    float phase=saturate(-dot(viewDir,lightDir)
+        +saturate(_TransmissionDistortion)*saturate(detail)*abs(dot(viewDir,normal)));
+    return saturate(_TransmissionStrength)*pow(phase,clamp(_TransmissionPower,.1,10));
+}
+#endif
+
 // Legacy SH is deliberately unchanged for disabled / unavailable Light Volumes.
 // Full mode replaces probe lighting; additive mode preserves it. The grass
 // ForwardBase direct light and Unity shadow attenuation are handled separately.

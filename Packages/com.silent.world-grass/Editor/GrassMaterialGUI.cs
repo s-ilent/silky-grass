@@ -32,7 +32,13 @@ namespace WorldGrass.Editor
                 C("_LVMode","Light Volumes mode","Replace Unity ambient with volumes, or add only additive volumes and analytic lights."),
                 C("_LVInfluence","Light Volumes influence","Strength of the optional volume contribution."),
                 C("_LVSampleHeight","Sample height fraction","Position above each root where Light Volumes are sampled."),
-                C("_LVBladeDirectionality","Two-sided directionality","Blend ground-normal SH lighting towards symmetric blade-normal lighting.")},
+                C("_LVBladeDirectionality","Two-sided directionality","Blend ground-normal SH lighting towards symmetric blade-normal lighting."),
+                C("_Transmission","Transmission","Add light scattered through thin blades when viewed towards the main light. Grass stays opaque."),
+                C("_TransmissionStrength","Strength","Amount of transmitted main-light illumination, in addition to diffuse light."),
+                C("_TransmissionColor","Colour","Tint the transmitted light. Multiplies the blade colour and the main light colour."),
+                C("_TransmissionDistortion","Distortion","Broaden the backlight lobe according to blade orientation. Fades to zero at the distant canopy."),
+                C("_TransmissionPower","Power","Higher values concentrate the glow near the direction of the main light."),
+                C("_TransmissionShadowStrength","Shadow strength","At 1, transmission respects scene shadows. At 0, transmission ignores them; ordinary diffuse light still receives shadows.")},
             new[]{
                 C("_WindDirection","Wind direction (XZ)","First two components are world X and Z. Magnitude is ignored."),
                 C("_WindStrength","Wind strength","Maximum normalized blade bend from wind."),
@@ -74,8 +80,11 @@ namespace WorldGrass.Editor
                 if(field.name=="_WindExposureInfluence"&&!AnyKeyword("WG_WIND_EXPOSURE"))continue;
                 if(field.name=="_InteractionInfluence"&&!AnyKeyword("WG_INTERACTION"))continue;
                 if(field.name=="_SurfaceNormalInfluence"&&!AnyKeyword("WG_NORMALS"))continue;
+                if(field.name=="_TransmissionDistortion" && materials.All(m=>m.shader.name.IndexOf("Aggregate",StringComparison.Ordinal)>=0))continue;
+                if(field.name.StartsWith("_Transmission",StringComparison.Ordinal) && field.name!="_Transmission" && !AnyKeyword("WG_TRANSMISSION"))continue;
                 var p=props.FirstOrDefault(x=>x.name==field.name);
                 if(!Available(p))continue;
+                if(field.name=="_Transmission")EditorGUILayout.Space(8);
                 displayed=true;EditorGUI.BeginChangeCheck();
                 editor.ShaderProperty(p,new GUIContent(field.label,field.tip));
                 if(EditorGUI.EndChangeCheck()&&field.name=="_LVMode")foreach(var m in materials)GrassLightVolumes.SpecializeMode(m);
@@ -89,6 +98,15 @@ namespace WorldGrass.Editor
                 foreach(var p in props.Where(p=>Available(p)&&!known.Contains(p.name)))editor.ShaderProperty(p,p.displayName);
             }
         }
+        internal static void CopyTransmission(Material source,Material target)
+        {
+            if(!source.HasProperty("_Transmission")||!target.HasProperty("_Transmission"))return;
+            foreach(var key in new[]{"_Transmission","_TransmissionStrength","_TransmissionDistortion","_TransmissionPower","_TransmissionShadowStrength"})
+                target.SetFloat(key,source.GetFloat(key));
+            target.SetColor("_TransmissionColor",source.GetColor("_TransmissionColor"));
+            if(source.IsKeywordEnabled("WG_TRANSMISSION"))target.EnableKeyword("WG_TRANSMISSION");
+            else target.DisableKeyword("WG_TRANSMISSION");
+        }
         internal static void CopyLiveSettings(GrassPatch patch,IEnumerable<Material> fresh)
         {
             // Patch-wide live appearance edits survive rebuilds. Individual generated-material
@@ -97,16 +115,17 @@ namespace WorldGrass.Editor
             foreach(var m in fresh)
             {
                 var source=m.shader.name.IndexOf("Aggregate",StringComparison.Ordinal)>=0?oldCanopy:oldBlade;
-                if(!source)continue;
+                if(!source){if(oldBlade && m.HasProperty("_Transmission"))CopyTransmission(oldBlade,m);continue;}
                 foreach(var c in Groups.SelectMany(g=>g))
                 {
                     if(c.name=="_RootColor"||c.name=="_TipColor"||!source.HasProperty(c.name)||!m.HasProperty(c.name))continue;
                     // Use the new bake default if inheritance changed; otherwise preserve the user’s value.
                     if(c.name=="_GroundColorInfluence" && patch.settings.inheritGroundColor!=patch.bakedInheritGroundColor)continue;
                     if(c.name=="_WindDirection")m.SetVector(c.name,source.GetVector(c.name));
+                    else if(c.name=="_TransmissionColor")m.SetColor(c.name,source.GetColor(c.name));
                     else m.SetFloat(c.name,source.GetFloat(c.name));
                 }
-                foreach(var k in new[]{"WG_MIXED_PRECISION","WG_RELATIVE_GEOMETRY"})
+                foreach(var k in new[]{"WG_MIXED_PRECISION","WG_RELATIVE_GEOMETRY","WG_TRANSMISSION"})
                     if(m.shader.keywordSpace.FindKeyword(k).isValid){if(source.IsKeywordEnabled(k))m.EnableKeyword(k);else m.DisableKeyword(k);}
                 if(m.HasProperty("_LVMode"))
                 {

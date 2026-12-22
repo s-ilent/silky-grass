@@ -3,6 +3,12 @@ Shader "World Grass/Opaque Comparative"
     Properties
     {
         // WG_OPTIONAL_LIGHT_VOLUME_PROPERTIES
+        [Toggle(WG_TRANSMISSION)] _Transmission("Transmission",Float)=0
+        _TransmissionStrength("Transmission strength",Range(0,1))=.5
+        _TransmissionColor("Transmission colour",Color)=(1,.85,.45,1)
+        _TransmissionDistortion("Transmission distortion",Range(0,1))=.2
+        _TransmissionPower("Transmission power",Range(.1,10))=2
+        _TransmissionShadowStrength("Transmission shadow strength",Range(0,1))=1
         [Toggle(WG_MIXED_PRECISION)] _MixedPrecision("Mixed precision (experimental, D3D11)",Float)=0
         [Toggle(WG_RELATIVE_GEOMETRY)] _RelativeGeometry("Camera-relative projection (experimental)",Float)=0
         _InteractionInfluence("Interactive deformation",Range(0,1))=1
@@ -77,6 +83,7 @@ Shader "World Grass/Opaque Comparative"
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma shader_feature_local _ WG_TRANSMISSION
             #pragma shader_feature_local_vertex _ WG_NATIVE WG_BAKED
             #pragma shader_feature_local_vertex _ WG_SURFACE
             #pragma shader_feature_local_vertex _ WG_NORMALS
@@ -120,6 +127,9 @@ Shader "World Grass/Opaque Comparative"
                 half3 ambient:TEXCOORD2;
                 SHADOW_COORDS(3)
                 UNITY_FOG_COORDS(4)
+                #if defined(WG_TRANSMISSION)
+                half transmission:TEXCOORD5;
+                #endif
                 UNITY_VERTEX_OUTPUT_STEREO
             };
             v2f vert(appdata v)
@@ -333,6 +343,15 @@ Shader "World Grass/Opaque Comparative"
                 half diffuse=saturate((ndl+_Wrap)/(1+_Wrap));
                 #endif
                 o.direct=_LightColor0.rgb*diffuse;
+                #if defined(WG_TRANSMISSION)
+                // Reuse the stereo-stable root-to-reference-camera direction. Orthographic
+                // views instead use the actual rendering camera's constant view direction.
+                float3 transmissionView=GrassTransmissionView(toCamera*invDistance);
+                // At the canopy handoff remove blade-specific distortion; the distant
+                // approximation uses the same pure forward-scattering lobe.
+                float transmissionDetail=detail*(1-FadeBefore(d,_Distances.z));
+                o.transmission=GrassTransmission(transmissionView,lightDir,n,transmissionDetail);
+                #endif
                 o.ambient=GrassAmbient(root,h,groundNormal,n,detail,surface.a);
                 float3 baseTint=lerp(_RootColor.rgb,_TipColor.rgb,t);
                 #if defined(WG_TRAITS)
@@ -374,7 +393,14 @@ Shader "World Grass/Opaque Comparative"
             half4 frag(v2f i):SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
+                #if defined(WG_TRANSMISSION)
+                half shadow=SHADOW_ATTENUATION(i);
+                half3 transmitted=_LightColor0.rgb*_TransmissionColor.rgb*i.transmission
+                    *lerp(1,shadow,saturate(_TransmissionShadowStrength));
+                half4 col=half4(i.tint*(i.ambient+i.direct*shadow+transmitted),1);
+                #else
                 half4 col=half4(i.tint*(i.ambient+i.direct*SHADOW_ATTENUATION(i)),1);
+                #endif
                 UNITY_APPLY_FOG(i.fogCoord,col);
                 return col;
             }

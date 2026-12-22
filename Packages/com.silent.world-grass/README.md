@@ -25,7 +25,7 @@ Source geometry must have readable MeshFilter/MeshRenderer meshes in the saved a
 | Rendering | Renderer selection and distance bands; advanced allocation has a separate page |
 | Output | Generated asset counts, scene selection and direct material selection |
 
-Each editable bake setting has a tooltip. The build button is always above the tabs. Settings changes are flagged; changing a source mesh externally is not detected automatically. The ordinary material inspector uses the same grouped controls, including on older bakes. Base colours and dimensions belong to Species; other appearance settings can be edited live. The patch applies those edits to all its blade materials or all its canopy materials together. If using a distant canopy, use **Match blade wind and transition** on its Appearance tab to keep common settings consistent.
+Each editable bake setting has a tooltip. The build button is always above the tabs. Settings changes are flagged; changing a source mesh externally is not detected automatically. The ordinary material inspector uses the same grouped controls, including on older bakes. Base colours and dimensions belong to Species; other appearance settings can be edited live. The patch applies those edits to all its blade materials or all its canopy materials together. If using a distant canopy, use **Match blade settings** on its Appearance tab to keep common settings consistent.
 
 ### Species
 
@@ -36,6 +36,10 @@ Add additional species to a patch and select one to edit its dimensions, natural
 The Wind tab contains its own persistent list of static shelter objects. Select only solid barriers such as buildings and walls; no physics colliders are needed. Sheltering is directional, and the live wind direction can change without rebuilding. Rebuild if obstacles move. The interaction field is optional; follow the Interactive Grass sample instructions to set up its shared controller and textures.
 
 For Light Volumes, install upstream VRC Light Volumes 3.x, enable the receiver in Rendering and build. Use **Tools > World Grass > Utilities > Light Volumes > Generate or refresh shaders** after package upgrades. For existing grass, select a patch, generated scene hierarchy or materials and use the utility to enable/disable the receivers. Upstream scene stripping decides which lights are compiled. Light Volumes internal FP16 work is separate from this package.
+
+### Transmission
+
+In **Appearance > Lighting**, enable Transmission for the blades, then adjust strength, colour, distortion, power and shadow strength. The effect models main-light backlighting; it does not introduce transparency, new textures, or a new render pass. Default strength is 0.5 when enabled, with full scene shadow attenuation. Enable it on the canopy as well using **Match blade settings** in its Appearance tab if the patch has a distant canopy. Blade orientation distortion fades out near the canopy handoff; the canopy uses the orientation-independent lobe. Existing assets need no rebake. The new keyword is shared between vertex and fragment stages because they exchange a scalar interpolant. The default disabled variant retains the original shader path. This adaptation uses the Crispy Foliage transmission lobe as a reference, but does not port its full material BRDF, transmission map, ambient term, or additional-light/Light Volumes transmission. Light Volumes ambient sampling is unchanged. Regenerate optional Light Volumes shaders after upgrading.
 
 ## Asset ownership and rebuilding
 
@@ -49,7 +53,7 @@ Existing v0.4–0.23 generated grass remains render-compatible, but it has no sa
 
 ## Renderer comparison
 
-In Rendering, choose a single production renderer (Camera-relative by default), or Compare backends to build several from identical roots. Only one blade group starts enabled. Use Output to select the grass root and switch groups in the Hierarchy. Choose only one production renderer and rebuild for shipping. The optional distant canopy is shared. Mixed precision and camera-relative projection remain independently opt-in in Appearance > Detail. The core lighting and deformation shader code is unchanged from v0.23.
+In Rendering, choose a single production renderer (Camera-relative by default), or Compare backends to build several from identical roots. Only one blade group starts enabled. Use Output to select the grass root and switch groups in the Hierarchy. Choose only one production renderer and rebuild for shipping. The optional distant canopy is shared. Mixed precision and camera-relative projection remain independently opt-in in Appearance > Detail. The deformation shader code is unchanged from v0.23. Transmission is optional and disabled by default.
 
 Comparison surfaces: **Tools > World Grass > Examples > Create Comparison Surfaces**. Save the scene, create a patch and enable the desired comparison backends. The standalone Renderer Benchmark sample is for profiling in a disposable Unity project, not VRChat upload scenes. See [Renderer notes](Documentation~/RendererNotes.md) for algorithms, data protocol and prior offline results. Menu paths and old baking instructions in those historical notes are superseded by this README.
 

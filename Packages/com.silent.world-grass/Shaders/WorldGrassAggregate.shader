@@ -3,6 +3,12 @@ Shader "World Grass/Opaque Aggregate"
     Properties
     {
         // WG_OPTIONAL_LIGHT_VOLUME_PROPERTIES
+        [Toggle(WG_TRANSMISSION)] _Transmission("Transmission",Float)=0
+        _TransmissionStrength("Transmission strength",Range(0,1))=.5
+        _TransmissionColor("Transmission colour",Color)=(1,.85,.45,1)
+        _TransmissionDistortion("Transmission distortion",Range(0,1))=.2
+        _TransmissionPower("Transmission power",Range(.1,10))=2
+        _TransmissionShadowStrength("Transmission shadow strength",Range(0,1))=1
         _InteractionInfluence("Interactive deformation",Range(0,1))=1
         [HideInInspector] _Distances("Baked distances",Vector)=(12,24,48,96)
         _Transition("Blade transition fraction (match blade material)",Range(.01,.45))=.2
@@ -30,6 +36,7 @@ Shader "World Grass/Opaque Aggregate"
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma shader_feature_local _ WG_TRANSMISSION
             #pragma multi_compile_instancing
             #pragma shader_feature_local_vertex _ WG_AGGREGATE_SPECIES
             #pragma shader_feature_local_vertex _ WG_WIND_EXPOSURE
@@ -64,6 +71,9 @@ Shader "World Grass/Opaque Aggregate"
                 half3 ambient:TEXCOORD2;
                 SHADOW_COORDS(3)
                 UNITY_FOG_COORDS(4)
+                #if defined(WG_TRANSMISSION)
+                half transmission:TEXCOORD5;
+                #endif
                 UNITY_VERTEX_OUTPUT_STEREO
             };
             v2f vert(appdata v)
@@ -97,6 +107,12 @@ Shader "World Grass/Opaque Aggregate"
                 float3 lightDir=normalize(UnityWorldSpaceLightDir(world));
                 float ndl=saturate(dot(normal,lightDir));
                 o.direct=_LightColor0.rgb*saturate((ndl+_Wrap)/(1+_Wrap));
+                #if defined(WG_TRANSMISSION)
+                float3 toViewer=ReferenceCamera()-anchor;
+                float3 transmissionView=GrassTransmissionView(toViewer*rsqrt(max(dot(toViewer,toViewer),1e-6)));
+                // An aggregate represents many blade orientations, not a solid leaf.
+                o.transmission=GrassTransmission(transmissionView,lightDir,normal,0);
+                #endif
                 o.ambient=GrassAmbient(anchor,v.height.y,normal,normal,0,v.color.a);
                 float tip=saturate(v.height.x/max(v.height.y,.001));
                 float3 baseTint=lerp(_RootColor.rgb,_TipColor.rgb,lerp(.25,.7,tip));
@@ -110,7 +126,14 @@ Shader "World Grass/Opaque Aggregate"
             half4 frag(v2f i):SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
+                #if defined(WG_TRANSMISSION)
+                half shadow=SHADOW_ATTENUATION(i);
+                half3 transmitted=_LightColor0.rgb*_TransmissionColor.rgb*i.transmission
+                    *lerp(1,shadow,saturate(_TransmissionShadowStrength));
+                half4 col=half4(i.tint*(i.ambient+i.direct*shadow+transmitted),1);
+                #else
                 half4 col=half4(i.tint*(i.ambient+i.direct*SHADOW_ATTENUATION(i)),1);
+                #endif
                 UNITY_APPLY_FOG(i.fogCoord,col);return col;
             }
             ENDCG

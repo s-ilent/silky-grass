@@ -219,10 +219,10 @@ namespace WorldGrass.Editor
             UnityEditor.Editor.CreateCachedEditor(mats,typeof(MaterialEditor),ref materialEditor);
             GrassMaterialGUI.Draw((MaterialEditor)materialEditor,MaterialEditor.GetMaterialProperties(mats),ref materialTab,true);
             if(appearanceTarget==1 && Patch.Materials(false).Length>0)
-                if(GUILayout.Button(new GUIContent("Match blade wind and transition","Copy the common wind direction, speed, frequency and transition fraction from the first blade material."),EditorStyles.miniButton))
+                if(GUILayout.Button(new GUIContent("Match blade settings","Copy wind direction, speed, frequency, transition fraction and transmission from the first blade material."),EditorStyles.miniButton))
                 {
-                    var blade=Patch.Materials(false)[0];Undo.RecordObjects(mats,"Match canopy wind and transition");
-                    foreach(var m in mats){m.SetVector("_WindDirection",blade.GetVector("_WindDirection"));foreach(var key in new[]{"_WindSpeed","_WindFrequency","_Transition"})m.SetFloat(key,blade.GetFloat(key));EditorUtility.SetDirty(m);}
+                    var blade=Patch.Materials(false)[0];Undo.RecordObjects(mats,"Match canopy blade settings");
+                    foreach(var m in mats){m.SetVector("_WindDirection",blade.GetVector("_WindDirection"));foreach(var key in new[]{"_WindSpeed","_WindFrequency","_Transition"})m.SetFloat(key,blade.GetFloat(key));GrassMaterialGUI.CopyTransmission(blade,m);EditorUtility.SetDirty(m);}
                 }
         }
         void Rendering()

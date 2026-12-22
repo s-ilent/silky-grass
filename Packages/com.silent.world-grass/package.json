@@ -1,7 +1,7 @@
 {
   "name": "com.silent.world-grass",
   "displayName": "World Grass",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "unity": "2022.3",
   "description": "Opaque procedural grass for PC VRChat worlds, with editable grass patches and a script-free renderer.",
   "samples": [

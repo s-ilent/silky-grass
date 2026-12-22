@@ -1,0 +1,11 @@
+test_backlight_limits_and_bounds (__main__.Transmission.test_backlight_limits_and_bounds) ... ok
+test_canopy_handoff_and_shadow_endpoints (__main__.Transmission.test_canopy_handoff_and_shadow_endpoints) ... ok
+test_matches_face_oriented_crispy_lobe (__main__.Transmission.test_matches_face_oriented_crispy_lobe) ... ok
+test_material_copy_and_grouping (__main__.Transmission.test_material_copy_and_grouping) ... ok
+test_shader_contract (__main__.Transmission.test_shader_contract) ... ok
+test_two_sided_invariance (__main__.Transmission.test_two_sided_invariance) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.314s
+
+OK
