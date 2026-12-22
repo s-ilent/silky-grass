@@ -26,6 +26,42 @@ float GrassTransmission(float3 viewDir, float3 lightDir, float3 normal, float de
 }
 #endif
 
+#if defined(WG_SPECULAR)
+// Adapted from Crispy Foliage's F_Schlick, D_GGX and V_SmithGGXCorrelatedFast.
+// Use FP32 for the small GGX denominator and half-vector normalization even in mixed mode.
+float _SpecularStrength, _SpecularRoughness, _SpecularFiltering;
+float3 GrassSpecularView(float3 world)
+{
+    float3 v=_WorldSpaceCameraPos-world;
+    return unity_OrthoParams.w>.5 ? UNITY_MATRIX_V[2].xyz : v*rsqrt(max(dot(v,v),1e-8));
+}
+float GrassSpecular(float3 v, float3 l, float3 n, float screenDetail, float distanceFade)
+{
+    // Face the viewing hemisphere. Reflection must not light the opposite side;
+    // that is handled separately by transmission. Invariant to the authored normal sign.
+    float nv=dot(n,v);
+    n=(nv<0 || (nv==0 && dot(n,l)<0)) ? -n : n;
+    float NoV=saturate(abs(nv)), NoL=saturate(dot(n,l));
+    float3 hv=v+l;
+    float3 h=hv*rsqrt(max(dot(hv,hv),1e-8));
+    float NoH=saturate(dot(n,h)), VoH=saturate(dot(v,h));
+    // Perceptual roughness floor bounds vertex-sampled peaks. Broaden the lobe
+    // for subpixel blades, then remove it at the aggregate handoff. This is a
+    // conservative projected-size heuristic, not derivative-based NDF filtering.
+    float filter=saturate(_SpecularFiltering)*(1-saturate(screenDetail));
+    float r=lerp(clamp(_SpecularRoughness,.4,1),1,filter);
+    float a=r*r, a2=a*a;
+    float denom=(1-NoH*NoH)+NoH*NoH*a2;
+    float D=a2/(3.14159265*denom*denom);
+    float V=.5/max(NoL*(NoV*(1-a)+a)+NoV*(NoL*(1-a)+a),1e-4);
+    float f=1-VoH, f2=f*f;
+    float F=.04+.96*f2*f2*f;
+    // Untinted dielectric direct reflectance; artistic strength. Existing wrapped
+    // diffuse is unchanged, so this is not a fully energy-conserving material BRDF.
+    return D*V*F*NoL*saturate(_SpecularStrength)*saturate(distanceFade);
+}
+#endif
+
 // Legacy SH is deliberately unchanged for disabled / unavailable Light Volumes.
 // Full mode replaces probe lighting; additive mode preserves it. The grass
 // ForwardBase direct light and Unity shadow attenuation are handled separately.

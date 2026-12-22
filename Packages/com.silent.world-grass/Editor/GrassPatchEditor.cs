@@ -134,7 +134,15 @@ namespace WorldGrass.Editor
             EditorGUI.BeginChangeCheck();showBounds=EditorGUILayout.Toggle(Label("Show surface bounds","Outline planting mesh bounds in the Scene view; wind occluders are also shown on the Wind tab."),showBounds);if(EditorGUI.EndChangeCheck())SceneView.RepaintAll();
             Field("materialFilter","Material names","Only plant on materials whose names contain one of these comma-separated terms. Leave empty for all materials.");
             Heading("Distribution");
-            Field("density","Density (blades/m²)","Maximum candidate blades per square metre before clump thinning.");
+            Field("density","Density (blades/m²)","Maximum candidate blades per square metre before clump thinning. 512 is the dense grass default; 128 is suitable for sparse growth. Higher density increases geometry and placement storage.");
+            if(GUILayout.Button(Label("Use dense grass defaults","Set density to 512, default blade width to 16–34 mm and density variation to 0.20. Other species and settings are unchanged. Rebuild to apply."),EditorStyles.miniButton))
+            {
+                Settings.FindPropertyRelative("density").floatValue=GrassSettings.DenseDensity;
+                Settings.FindPropertyRelative("widthMin").floatValue=GrassSettings.DenseWidthMin;
+                Settings.FindPropertyRelative("widthMax").floatValue=GrassSettings.DenseWidthMax;
+                Settings.FindPropertyRelative("clumpDensity").floatValue=GrassSettings.DenseClumpDensity;
+            }
+            EditorGUILayout.LabelField("Density and blade width determine coverage. Edit individual species widths in Species.",EditorStyles.wordWrappedMiniLabel);
             Field("maxSlope","Maximum slope (°)","Reject surfaces steeper than this angle from horizontal.");
             Field("rootOffset","Root offset (m)","Vertical displacement of roots. A small negative value sinks roots into the ground.");
             Field("seed","Random seed","Change the distribution while keeping the same density and surfaces.");

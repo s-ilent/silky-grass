@@ -6,6 +6,6 @@ test_shader_contract (__main__.Transmission.test_shader_contract) ... ok
 test_two_sided_invariance (__main__.Transmission.test_two_sided_invariance) ... ok
 
 ----------------------------------------------------------------------
-Ran 6 tests in 0.314s
+Ran 6 tests in 0.289s
 
 OK

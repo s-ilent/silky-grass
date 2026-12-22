@@ -3,6 +3,10 @@ Shader "World Grass/Opaque Comparative"
     Properties
     {
         // WG_OPTIONAL_LIGHT_VOLUME_PROPERTIES
+        [Toggle(WG_SPECULAR)] _Specular("Specular highlights",Float)=0
+        _SpecularStrength("Specular strength",Range(0,1))=.8
+        _SpecularRoughness("Specular roughness",Range(.4,1))=.48
+        _SpecularFiltering("Distant highlight filtering",Range(0,1))=1
         [Toggle(WG_TRANSMISSION)] _Transmission("Transmission",Float)=0
         _TransmissionStrength("Transmission strength",Range(0,1))=.5
         _TransmissionColor("Transmission colour",Color)=(1,.85,.45,1)
@@ -83,6 +87,7 @@ Shader "World Grass/Opaque Comparative"
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma shader_feature_local _ WG_SPECULAR
             #pragma shader_feature_local _ WG_TRANSMISSION
             #pragma shader_feature_local_vertex _ WG_NATIVE WG_BAKED
             #pragma shader_feature_local_vertex _ WG_SURFACE
@@ -129,6 +134,9 @@ Shader "World Grass/Opaque Comparative"
                 UNITY_FOG_COORDS(4)
                 #if defined(WG_TRANSMISSION)
                 half transmission:TEXCOORD5;
+                #endif
+                #if defined(WG_SPECULAR)
+                half specular:TEXCOORD6;
                 #endif
                 UNITY_VERTEX_OUTPUT_STEREO
             };
@@ -352,6 +360,12 @@ Shader "World Grass/Opaque Comparative"
                 float transmissionDetail=detail*(1-FadeBefore(d,_Distances.z));
                 o.transmission=GrassTransmission(transmissionView,lightDir,n,transmissionDetail);
                 #endif
+                #if defined(WG_SPECULAR)
+                // Actual rendering eye for near reflections; fade through the middle/far
+                // LODs. No glossy aggregate surface and no change to blade coverage.
+                float specularFade=1-smoothstep(_Distances.x,_Distances.z,d);
+                o.specular=GrassSpecular(GrassSpecularView(world),lightDir,n,screenDetail,specularFade);
+                #endif
                 o.ambient=GrassAmbient(root,h,groundNormal,n,detail,surface.a);
                 float3 baseTint=lerp(_RootColor.rgb,_TipColor.rgb,t);
                 #if defined(WG_TRAITS)
@@ -393,6 +407,16 @@ Shader "World Grass/Opaque Comparative"
             half4 frag(v2f i):SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
+                #if defined(WG_SPECULAR)
+                half shadow=SHADOW_ATTENUATION(i);
+                half3 lighting=i.ambient+i.direct*shadow;
+                #if defined(WG_TRANSMISSION)
+                lighting+=_LightColor0.rgb*_TransmissionColor.rgb*i.transmission
+                    *lerp(1,shadow,saturate(_TransmissionShadowStrength));
+                #endif
+                // Untinted dielectric reflection, attenuated by the main-light shadow.
+                half4 col=half4(i.tint*lighting+_LightColor0.rgb*i.specular*shadow,1);
+                #else
                 #if defined(WG_TRANSMISSION)
                 half shadow=SHADOW_ATTENUATION(i);
                 half3 transmitted=_LightColor0.rgb*_TransmissionColor.rgb*i.transmission
@@ -400,6 +424,7 @@ Shader "World Grass/Opaque Comparative"
                 half4 col=half4(i.tint*(i.ambient+i.direct*shadow+transmitted),1);
                 #else
                 half4 col=half4(i.tint*(i.ambient+i.direct*SHADOW_ATTENUATION(i)),1);
+                #endif
                 #endif
                 UNITY_APPLY_FOG(i.fogCoord,col);
                 return col;

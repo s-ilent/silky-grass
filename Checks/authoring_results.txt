@@ -7,6 +7,6 @@ test_shader_programs_unchanged_when_transmission_disabled (__main__.Authoring.te
 test_shader_public_controls_grouped (__main__.Authoring.test_shader_public_controls_grouped) ... ok
 
 ----------------------------------------------------------------------
-Ran 7 tests in 0.006s
+Ran 7 tests in 0.007s
 
 OK

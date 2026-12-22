@@ -846,13 +846,14 @@ class VertexHotPathCheck(unittest.TestCase):
             src=(pkg/name).read_text()
             sets=re.findall(r'^\s*#pragma shader_feature_local_vertex (.+)$',src,re.M)
             self.assertEqual(math.prod(len(x.split()) for x in sets),count)
-            # Transmission is the only feature that genuinely needs a shared stage keyword:
-            # it carries one scalar from the vertex shader into the fragment shader.
-            self.assertEqual(re.findall(r'^\s*#pragma shader_feature_local (.+)$',src,re.M),['_ WG_TRANSMISSION'])
+            # Specular and transmission exchange conditional scalar interpolants.
+            shared=['_ WG_SPECULAR','_ WG_TRANSMISSION'] if name=='WorldGrass.shader' else ['_ WG_TRANSMISSION']
+            self.assertEqual(re.findall(r'^\s*#pragma shader_feature_local (.+)$',src,re.M),shared)
+            expected={x.split()[-1] for x in shared}
             interface=src.split('struct v2f {',1)[1].split('};',1)[0]
             fragment=src.split('half4 frag(',1)[1]
-            self.assertEqual(set(re.findall(r'\bWG_\w+',interface)),{'WG_TRANSMISSION'})
-            self.assertEqual(set(re.findall(r'\bWG_\w+',fragment)),{'WG_TRANSMISSION'})
+            self.assertEqual(set(re.findall(r'\bWG_\w+',interface)),expected)
+            self.assertEqual(set(re.findall(r'\bWG_\w+',fragment)),expected)
     def test_lod_fade_equivalence_including_overlapping_bands(self):
         for _ in range(30000):
             a=R.uniform(.05,100); b=a+R.uniform(.0001,100); c=b+R.uniform(.0001,100)

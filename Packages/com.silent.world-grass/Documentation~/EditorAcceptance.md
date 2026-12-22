@@ -1,4 +1,4 @@
-# Editor acceptance checklist — 0.25
+# Editor acceptance checklist — 0.26
 
 Run in a disposable Unity 2022.3 Built-in project first. The new inspector has not been rendered or compiled in Unity in the offline development environment.
 
@@ -18,3 +18,9 @@ Run in a disposable Unity 2022.3 Built-in project first. The new inspector has n
 - Adjust shadow strength between zero and one under a building; diffuse shadows must remain unchanged. Test coloured sunlight, orthographic Scene view, and mixed-precision/relative geometry variants.
 - Enable the distant canopy, use Match blade settings and traverse the far transition. Check for distracting brightness changes; individual blade normals and aggregate geometry are not identical.
 - Rebuild and reopen the patch, verify colour, strength and keyword persist. Try an older material, generated Light Volumes shaders, and multi-material editing.
+
+## Coverage and specular
+
+- Create a new patch on the same test plane using the old and new defaults (128 vs 512 candidates/m²). Compare top-down and eye-height views, both sides of blade planes, root colour, silhouette and GPU frame time. Use Placement > Use dense grass defaults on an older patch; verify other settings survive rebuild. Save/reopen.
+- Switch specular off/on in Appearance > Lighting. Orbit the main light: highlights should be untinted, appear on the viewing side, respond to roughness, and be absent in full shadow. Check front/back illumination separately from Transmission. Test combined transmission and specular, FP16 and camera-relative projection.
+- Test stereo, mirrors, orthographic editor view and 12–48 m default LOD transitions. Distant highlights should broaden/fade rather than flashing; the aggregate canopy must not acquire a glossy sheet. Check shader variant stripping in a real VRChat build.

@@ -27,6 +27,10 @@ Source geometry must have readable MeshFilter/MeshRenderer meshes in the saved a
 
 Each editable bake setting has a tooltip. The build button is always above the tabs. Settings changes are flagged; changing a source mesh externally is not detected automatically. The ordinary material inspector uses the same grouped controls, including on older bakes. Base colours and dimensions belong to Species; other appearance settings can be edited live. The patch applies those edits to all its blade materials or all its canopy materials together. If using a distant canopy, use **Match blade settings** on its Appearance tab to keep common settings consistent.
 
+### Grass coverage
+
+New patches use 512 candidate blades/m², 16–34 mm default blade widths, 9–30 cm height and 0.20 density variation. These are intentionally denser than the original 128/m², 8–18 mm defaults. Actual root count depends on slope, material filters, thinning and surface area. To update an existing patch, use **Placement > Use dense grass defaults**, then rebuild and save. This changes only candidate density, default species widths and density variation; other species and settings are preserved. For sparse verges or very large scenes, lower density or use narrower blades. The three-million-root budget and all LOD/geometry limits are unchanged. Density is a geometry and memory cost, not a free quality slider. New bakes also inherit less ground colour at the base (0.65 instead of 0.85); old live material settings are retained on rebuild. Use a grass-coloured planting material or reduce ground colour influence if the source is a grey checkerboard.
+
 ### Species
 
 Add additional species to a patch and select one to edit its dimensions, natural lean, wind response, base/tip colours and eligible materials. Weights divide the candidate density rather than adding blades. The default species is always eligible, unless its weight is zero. Material filters are comma-separated name fragments. Use **Assets > Create > World Grass > Species** to create a reusable preset, then choose **Add copy of preset** in a patch. Copies are editable independently; subsequent preset edits do not modify existing patches.
@@ -36,6 +40,10 @@ Add additional species to a patch and select one to edit its dimensions, natural
 The Wind tab contains its own persistent list of static shelter objects. Select only solid barriers such as buildings and walls; no physics colliders are needed. Sheltering is directional, and the live wind direction can change without rebuilding. Rebuild if obstacles move. The interaction field is optional; follow the Interactive Grass sample instructions to set up its shared controller and textures.
 
 For Light Volumes, install upstream VRC Light Volumes 3.x, enable the receiver in Rendering and build. Use **Tools > World Grass > Utilities > Light Volumes > Generate or refresh shaders** after package upgrades. For existing grass, select a patch, generated scene hierarchy or materials and use the utility to enable/disable the receivers. Upstream scene stripping decides which lights are compiled. Light Volumes internal FP16 work is separate from this package.
+
+### Specular highlights
+
+New individual-blade bakes enable specular highlights by default. For existing grass, turn on **Appearance > Lighting > Specular highlights**; no rebake is required. Strength (0.8), perceptual roughness (0.48), and distant filtering (1) control a two-sided dielectric GGX highlight from the main light. Reflection is not tinted by grass albedo and always receives the main-light shadow. The optional transmission effect remains independently controlled. Roughness is clamped to 0.4–1 and the lobe broadens with decreasing projected blade detail. Reflection fades smoothly between the first and last LOD distances; it is not applied to the aggregate canopy. This vertex-sampled approximation deliberately avoids very sharp highlights and extra fragment work, but is not derivative-based specular antialiasing. Light Volumes remain diffuse/ambient only. There is no additional texture, render pass, or root data. Specular uses FP32 for the small GGX denominator and normalization even when mixed precision is enabled. See [shading notes](Documentation~/Specular.md).
 
 ### Transmission
 
@@ -53,7 +61,7 @@ Existing v0.4–0.23 generated grass remains render-compatible, but it has no sa
 
 ## Renderer comparison
 
-In Rendering, choose a single production renderer (Camera-relative by default), or Compare backends to build several from identical roots. Only one blade group starts enabled. Use Output to select the grass root and switch groups in the Hierarchy. Choose only one production renderer and rebuild for shipping. The optional distant canopy is shared. Mixed precision and camera-relative projection remain independently opt-in in Appearance > Detail. The deformation shader code is unchanged from v0.23. Transmission is optional and disabled by default.
+In Rendering, choose a single production renderer (Camera-relative by default), or Compare backends to build several from identical roots. Only one blade group starts enabled. Use Output to select the grass root and switch groups in the Hierarchy. Choose only one production renderer and rebuild for shipping. The optional distant canopy is shared. Mixed precision and camera-relative projection remain independently opt-in in Appearance > Detail. The deformation shader code is unchanged from v0.23. Transmission and specular are independent, optional shading features. New bakes enable specular; existing materials retain their keyword state.
 
 Comparison surfaces: **Tools > World Grass > Examples > Create Comparison Surfaces**. Save the scene, create a patch and enable the desired comparison backends. The standalone Renderer Benchmark sample is for profiling in a disposable Unity project, not VRChat upload scenes. See [Renderer notes](Documentation~/RendererNotes.md) for algorithms, data protocol and prior offline results. Menu paths and old baking instructions in those historical notes are superseded by this README.
 

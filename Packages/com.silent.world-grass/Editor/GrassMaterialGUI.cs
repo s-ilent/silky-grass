@@ -33,6 +33,10 @@ namespace WorldGrass.Editor
                 C("_LVInfluence","Light Volumes influence","Strength of the optional volume contribution."),
                 C("_LVSampleHeight","Sample height fraction","Position above each root where Light Volumes are sampled."),
                 C("_LVBladeDirectionality","Two-sided directionality","Blend ground-normal SH lighting towards symmetric blade-normal lighting."),
+                C("_Specular","Specular highlights","Reflect the main light from both sides of a blade. Useful for glossy or wet grass; no extra texture or pass."),
+                C("_SpecularStrength","Strength","Scale untinted dielectric reflection. Zero removes the highlight."),
+                C("_SpecularRoughness","Roughness","Lower values give brighter, tighter highlights. The minimum is limited to 0.4 to avoid very sharp vertex-sampled highlights."),
+                C("_SpecularFiltering","Distant filtering","Broaden the highlight when projected blade width becomes small. Highlights also fade before the far LOD."),
                 C("_Transmission","Transmission","Add light scattered through thin blades when viewed towards the main light. Grass stays opaque."),
                 C("_TransmissionStrength","Strength","Amount of transmitted main-light illumination, in addition to diffuse light."),
                 C("_TransmissionColor","Colour","Tint the transmitted light. Multiplies the blade colour and the main light colour."),
@@ -81,10 +85,11 @@ namespace WorldGrass.Editor
                 if(field.name=="_InteractionInfluence"&&!AnyKeyword("WG_INTERACTION"))continue;
                 if(field.name=="_SurfaceNormalInfluence"&&!AnyKeyword("WG_NORMALS"))continue;
                 if(field.name=="_TransmissionDistortion" && materials.All(m=>m.shader.name.IndexOf("Aggregate",StringComparison.Ordinal)>=0))continue;
+                if(field.name.StartsWith("_Specular",StringComparison.Ordinal) && field.name!="_Specular" && !AnyKeyword("WG_SPECULAR"))continue;
                 if(field.name.StartsWith("_Transmission",StringComparison.Ordinal) && field.name!="_Transmission" && !AnyKeyword("WG_TRANSMISSION"))continue;
                 var p=props.FirstOrDefault(x=>x.name==field.name);
                 if(!Available(p))continue;
-                if(field.name=="_Transmission")EditorGUILayout.Space(8);
+                if(field.name=="_Transmission"||field.name=="_Specular")EditorGUILayout.Space(8);
                 displayed=true;EditorGUI.BeginChangeCheck();
                 editor.ShaderProperty(p,new GUIContent(field.label,field.tip));
                 if(EditorGUI.EndChangeCheck()&&field.name=="_LVMode")foreach(var m in materials)GrassLightVolumes.SpecializeMode(m);
@@ -125,7 +130,7 @@ namespace WorldGrass.Editor
                     else if(c.name=="_TransmissionColor")m.SetColor(c.name,source.GetColor(c.name));
                     else m.SetFloat(c.name,source.GetFloat(c.name));
                 }
-                foreach(var k in new[]{"WG_MIXED_PRECISION","WG_RELATIVE_GEOMETRY","WG_TRANSMISSION"})
+                foreach(var k in new[]{"WG_MIXED_PRECISION","WG_RELATIVE_GEOMETRY","WG_TRANSMISSION","WG_SPECULAR"})
                     if(m.shader.keywordSpace.FindKeyword(k).isValid){if(source.IsKeywordEnabled(k))m.EnableKeyword(k);else m.DisableKeyword(k);}
                 if(m.HasProperty("_LVMode"))
                 {

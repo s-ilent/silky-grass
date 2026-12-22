@@ -14,8 +14,9 @@ namespace WorldGrass.Editor
     [Serializable] public sealed class GrassSettings
     {
         public GrassBackend backends=GrassBackend.Camera;
-        public float density=128, tileSize=2, verticalSlice=2, cameraCellSize=8;
-        public float heightMin=.09f, heightMax=.30f, widthMin=.008f, widthMax=.018f;
+        internal const float DenseDensity=512, DenseWidthMin=.016f, DenseWidthMax=.034f, DenseClumpDensity=.20f;
+        public float density=DenseDensity, tileSize=2, verticalSlice=2, cameraCellSize=8;
+        public float heightMin=.09f, heightMax=.30f, widthMin=DenseWidthMin, widthMax=DenseWidthMax;
         public float maxSlope=50, rootOffset=-.005f;
         public float nearDistance=12, midDistance=24, farDistance=48;
         public int capacity=256, seed=1978, maxBlades=3000000, maxLookupEntries=4000000;
@@ -27,7 +28,7 @@ namespace WorldGrass.Editor
         [Tooltip("Combine compatible optional attributes losslessly; disable for an A/B benchmark.")] public bool packAttributes=true;
         [Tooltip("Specialise compatible packed data at compile time; disable for comparison or legacy variants.")] public bool specializeDataFormats=true;
         [Tooltip("Share identical camera lists, inline singleton IDs and use compact native maps where supported.")] public bool compactCameraLists=true;
-        [Range(0,1)] public float clumpDensity=.35f, clumpHeight=.35f;
+        [Range(0,1)] public float clumpDensity=DenseClumpDensity, clumpHeight=.35f;
         public float clumpSize=1.2f;
         [Range(0,1)] public float clumpOrientation=.35f;
         // Weights select species among the existing candidate roots; density remains global.
@@ -91,13 +92,15 @@ namespace WorldGrass.Editor
             public Material Mat(string name,string keyword=null)
             {
                 var m=new Material(shader); m.name=name;
+                // New bakes use the glossy dielectric response; legacy materials remain opt-in.
+                if(m.HasProperty("_Specular")){m.SetFloat("_Specular",1);m.EnableKeyword("WG_SPECULAR");}
                 if(s.useLightVolumes)GrassLightVolumes.SpecializeMode(m);
                 if(keyword!=null)m.EnableKeyword(keyword);
                 if(s.interactiveDeformation)m.EnableKeyword("WG_INTERACTION");
                 m.enableInstancing=keyword=="WG_NATIVE";
                 if(surface){m.EnableKeyword("WG_SURFACE");if(keyword!="WG_BAKED"){m.SetTexture("_Surface",surface);m.SetFloat("_SurfaceWidth",surface.width);}}
                 if(normals){m.EnableKeyword("WG_NORMALS");if(keyword!="WG_BAKED"){m.SetTexture("_Normals",normals);m.SetFloat("_NormalsWidth",normals.width);}}
-                m.SetFloat("_GroundColorInfluence",s.inheritGroundColor ? .85f : 0f);
+                m.SetFloat("_GroundColorInfluence",s.inheritGroundColor ? .65f : 0f);
                 if(keyword!="WG_BAKED") { m.SetTexture("_Roots",roots);m.SetFloat("_RootsWidth",roots.width);m.SetFloat("_RootWide",wideRoots?1:0);m.SetTexture("_Blocks",headers);m.SetFloat("_BlocksWidth",headers.width); }
                 m.SetVector("_TileSize",Size);m.SetFloat("_BlockCapacity",s.capacity);
                 m.SetVector("_Distances",new Vector4(s.nearDistance,s.midDistance,s.farDistance,0));
@@ -444,7 +447,7 @@ namespace WorldGrass.Editor
                 if(profiles.Length>1)mat.EnableKeyword("WG_AGGREGATE_SPECIES");
                 if(s.bakeWindExposure)mat.EnableKeyword("WG_WIND_EXPOSURE");
                 if(s.interactiveDeformation)mat.EnableKeyword("WG_INTERACTION");
-                mat.SetFloat("_GroundColorInfluence",s.inheritGroundColor ? .85f : 0f);
+                mat.SetFloat("_GroundColorInfluence",s.inheritGroundColor ? .65f : 0f);
                 Save(mat,"Distant grass aggregate");
                 int triangles=0,vertices=0,renderers=0;float regionSize=s.tileSize*s.regionTiles;
                 foreach(var region in aggregate.patches.GroupBy(p=>new Vector2Int(Mathf.FloorToInt(p.center.x/regionSize),Mathf.FloorToInt(p.center.z/regionSize))))
