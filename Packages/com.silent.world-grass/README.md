@@ -88,7 +88,7 @@ Existing v0.4–0.23 generated grass remains render-compatible, but it has no sa
 
 In Rendering, choose a single production renderer (Camera-relative by default), or Compare backends to build several from identical roots. Only one blade group starts enabled. Use Output to select the grass root and switch groups in the Hierarchy. Choose only one production renderer and rebuild for shipping. The optional distant canopy is shared. Mixed precision and camera-relative projection remain independently opt-in in the Detail section of Appearance. The deformation shader code is unchanged from v0.23. Transmission and specular are independent, optional shading features. New bakes enable specular; existing materials retain their keyword state.
 
-Comparison surfaces: **Tools > World Grass > Examples > Create Comparison Surfaces**. Save the scene, create a patch and enable the desired comparison backends. The standalone Renderer Benchmark sample is for profiling in a disposable Unity project, not VRChat upload scenes. See [Renderer notes](Documentation~/RendererNotes.md) for algorithms, data protocol and prior offline results. Menu paths and old baking instructions in those historical notes are superseded by this README.
+Import the **Standalone Renderer Benchmark** sample for six saved comparison scenes. Each includes a Grass System configured for all four backends. Build the system and assign its rendered root to the benchmark runner. The standalone Renderer Benchmark sample is for profiling in a disposable Unity project, not VRChat upload scenes. See [Renderer notes](Documentation~/RendererNotes.md) for algorithms, data protocol and prior offline results. Menu paths and old baking instructions in those historical notes are superseded by this README.
 
 ## Editor API
 
@@ -96,7 +96,7 @@ Comparison surfaces: **Tools > World Grass > Examples > Create Comparison Surfac
 
 ## Test range
 
-Open **Tools > World Grass > Examples > Test Range** to create a saved, isolated visual case or standalone benchmark scene with fixed cameras. Import the Visual Test Range sample for case descriptions and expected results. Core cases do not require VRCSDK. Benchmark generation requires the current optional Standalone Renderer Benchmark sample. See [test infrastructure](Documentation~/TestRange.md) for Unity Edit Mode lifecycle test setup and limitations.
+Import **Visual Test Range** in Package Manager and open `World Grass Test Range.unity`. The scene already contains the nine stations, source meshes, grass recipes and fixed cameras. Build the Grass Systems you want to inspect with their normal inspector; baked output is not shipped. Core cases do not require VRCSDK. The optional Standalone Renderer Benchmark sample contains six separate saved scenes. No example generator or camera menu is required. See [test infrastructure](Documentation~/TestRange.md) for Unity Edit Mode lifecycle test setup and limitations.
 
 ## Validation
 

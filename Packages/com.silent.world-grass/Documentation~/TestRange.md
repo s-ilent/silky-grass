@@ -1,6 +1,6 @@
-# Test infrastructure (0.30)
+# Test infrastructure (0.30.1)
 
-The core editor menu **Tools > World Grass > Examples > Test Range** creates nine isolated visual cases and six standalone benchmark workloads. See `Samples~/TestRange/README.md` for reproducible recipes and acceptance criteria. The Visual Test Range package sample imports that guide only; no pre-baked scene or generated data is shipped. Generated cases use the production Grass System workflow, not a parallel baker.
+The Visual Test Range sample contains a saved `World Grass Test Range.unity` scene with nine stations, source meshes, materials, Grass System components and cameras. Import via Package Manager, open the scene and build the desired systems using the normal inspector. The optional Standalone Renderer Benchmark sample contains six separate saved workload scenes. No example menu or scene generation script is installed. Baked grass assets are not shipped; the fixtures are serialized source scenes. See the sample READMEs for setup and acceptance criteria. The scene YAML and asset references were checked offline, not imported in Unity in this environment.
 
 ## Unity Edit Mode lifecycle tests
 

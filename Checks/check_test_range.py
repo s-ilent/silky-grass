@@ -1,55 +1,55 @@
-"""Offline test-range contracts, not Unity compilation or execution."""
-import json, re, unittest, hashlib
+"""Offline serialized sample contracts; not a Unity import or bake test."""
+import json,re,unittest,hashlib,struct
 from pathlib import Path
 P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
-G=(P/'Editor/GrassTestRange.cs').read_text()
-B=(P/'Samples~/RendererBenchmark/WorldGrassBenchmark.cs').read_text()
+V=P/'Samples~/TestRange'; R=P/'Samples~/RendererBenchmark'
+B=(R/'WorldGrassBenchmark.cs').read_text()
 A=(P/'Editor/GrassSceneAuthoring.cs').read_text()
 T=(P/'Tests/Editor/GrassLifecycleTests.cs').read_text()
+AUTHOR='4ad16b87a0f84c498d0d205cb8fc1936';RUNNER='f306e278ada15e84887f9848b29ccc96'
 class TestRange(unittest.TestCase):
-    def test_cases(self):
-        for key,n in [('VisualCases',9),('BenchCases',6)]:
-            row=re.search(key+r'=\{([^}]+)\}',G).group(1)
-            self.assertEqual(len(re.findall(r'"[^"]+"',row)),n)
-        for density in ['64,128,256,512,1024','0,25,45,55,70','0f,1000f,10000f,100000f']:
-            self.assertIn(density,G)
-    def test_safe_generation(self):
-        self.assertIn('SaveCurrentModifiedScenesIfUserWantsTo()',G)
-        self.assertIn('GenerateUniqueAssetPath',G)
-        self.assertLess(G.index('EditorSceneManager.SaveScene(scene,path)'),G.index('GrassSceneAuthoring.Build(a,'))
-        self.assertIn('newAssetPath??EditorUtility.SaveFilePanelInProject',A)
-        self.assertIn('System.IO.File.Exists(path)',A)
-        self.assertNotIn('AssetDatabase.DeleteAsset',G)
-    def test_benchmark_setup(self):
-        self.assertIn('s.backends=GrassBackend.All',G)
-        self.assertIn('s.aggregateLOD=false;s.interactiveDeformation=false',G)
-        self.assertIn('c.enabled=cameras.Count==0',G)
+    def test_visual_scene(self):
+        f=V/'World Grass Test Range.unity';s=f.read_text()
+        for i,n in enumerate(['Density','Species','Slopes and layers','Placement and inheritance','Wind shelter','Interaction - optional SDK','Lighting','LOD and canopy','Large coordinates'],1):
+            self.assertIn(f'm_Name: "{i:02d} {n}"',s)
+        self.assertEqual(s.count('guid: '+AUTHOR),40)
+        self.assertEqual(len(re.findall(r'^--- !u!20 ',s,re.M)),44)
+        for d in [64,128,256,512,1024]:self.assertIn(f'density: {d}\n',s)
+        for p in [1000,10000,100000]:self.assertIn(f'm_Name: "{p}m FP32"',s)
+        self.assertIn('vertexColors: 3',s); self.assertIn('aggregateLOD: 1',s);self.assertIn('bakeWindExposure: 1',s)
+    def test_no_example_menus(self):
+        self.assertFalse((P/'Editor/GrassTestRange.cs').exists())
+        self.assertFalse((P/'Editor/WorldGrassSamples.cs').exists())
+        for f in (P/'Editor').glob('*.cs'):self.assertNotIn('MenuItem("Tools/World Grass/Examples/',f.read_text())
+        self.assertNotIn('guid: '+RUNNER,(V/'World Grass Test Range.unity').read_text())
+    def test_benchmark_scenes(self):
+        scenes=sorted(R.glob('*.unity'));self.assertEqual(len(scenes),6)
+        for f in scenes:
+            s=f.read_text();self.assertEqual(s.count('guid: '+AUTHOR),1);self.assertEqual(s.count('guid: '+RUNNER),1)
+            self.assertIn('backends: 15',s);self.assertIn('grassRoot: {fileID: 0}',s)
+            self.assertEqual(len(re.findall(r'^--- !u!20 ',s,re.M)),1)
+            for label in ['Entry','Inside','Overview']:self.assertIn(f'- name: "{label}"',s)
+            self.assertIn('aggregateLOD: 0',s);self.assertIn('interactiveDeformation: 0',s)
         self.assertIn('Camera.allCamerasCount!=1',B)
-        for field in ['grassRoot','benchmarkCamera','runLabel','storedRoots','storedBlocks','bakeSeconds','assetFileBytes','views']:
-            self.assertIn('FindProperty("'+field+'")',G)
-            self.assertIn(field,B)
+    def test_asset_references(self):
+        for folder in [V,R]:
+            metas={re.search(r'^guid: ([a-f0-9]{32})$',f.read_text(),re.M).group(1) for f in folder.rglob('*.meta')}
+            for f in list(folder.rglob('*.unity'))+list(folder.rglob('*.asset'))+list(folder.rglob('*.mat')):
+                s=f.read_text();ids=re.findall(r'^--- !u!\d+ &(\d+)',s,re.M);self.assertEqual(len(ids),len(set(ids)),f)
+                for id in re.findall(r'\{fileID: (\d+)\}',s):self.assertTrue(id=='0' or id in ids,(f,id))
+                for g in re.findall(r'guid: ([a-f0-9]{32})',s):self.assertTrue(g in metas or g in [AUTHOR,RUNNER,'0000000000000000e000000000000000','0000000000000000f000000000000000'],(f,g))
+                self.assertTrue(f.with_name(f.name+'.meta').exists())
+            s=(folder/'Source Assets/Planting Quad.asset').read_text();b=bytes.fromhex(re.search(r'_typelessdata: ([0-9a-f]+)',s).group(1));self.assertEqual(len(b),144)
+            self.assertEqual([struct.unpack_from('<6f4B2f',b,i*36)[9] for i in range(4)],[77,255,77,255])
     def test_benchmark_metrics(self):
-        self.assertIn('Profiler.GetRuntimeMemorySizeLong',B)
-        self.assertIn('HashSet<UnityEngine.Object>',B)
-        self.assertIn('geometry.csv',B)
-        self.assertIn('renderer_vertex_capacity',B)
-        self.assertIn('gpuFrameTime>0',B)
-        self.assertIn('int mode=(run+repeat)%5-1',B)
-    def test_optional_dependency(self):
-        self.assertNotRegex(G,r'using (?:VRC|Udon|WorldGrass\.Benchmark)')
-        manifest=json.loads((P/'package.json').read_text())
-        self.assertEqual(manifest['version'],'0.30.0')
-        for sample in manifest['samples']: self.assertTrue((P/sample['path']).is_dir())
-        self.assertIn('if(lv)GrassLightVolumes.Generate()',G)
+        for key in ['Profiler.GetRuntimeMemorySizeLong','HashSet<UnityEngine.Object>','geometry.csv','renderer_vertex_capacity','gpuFrameTime>0','int mode=(run+repeat)%5-1']:self.assertIn(key,B)
     def test_lifecycle_assembly(self):
-        d=json.loads((P/'Tests/Editor/WorldGrass.Editor.Tests.asmdef').read_text())
-        self.assertEqual(d['includePlatforms'],['Editor'])
-        self.assertIn('TestAssemblies',d['optionalUnityReferences'])
-        self.assertEqual(T.count('[Test]'),6)
-        for path in ['Editor/AssemblyInfo.cs','Runtime/AssemblyInfo.cs']:
-            self.assertIn('InternalsVisibleTo("WorldGrass.Editor.Tests")',(P/path).read_text())
-        self.assertIn('Guid.NewGuid()',T)
-        self.assertIn('AssetDatabase.DeleteAsset(folder)',T)
+        d=json.loads((P/'Tests/Editor/WorldGrass.Editor.Tests.asmdef').read_text());self.assertEqual(d['includePlatforms'],['Editor']);self.assertIn('TestAssemblies',d['optionalUnityReferences']);self.assertEqual(T.count('[Test]'),6)
+        for path in ['Editor/AssemblyInfo.cs','Runtime/AssemblyInfo.cs']:self.assertIn('InternalsVisibleTo("WorldGrass.Editor.Tests")',(P/path).read_text())
+        self.assertIn('Guid.NewGuid()',T);self.assertIn('AssetDatabase.DeleteAsset(folder)',T)
+        self.assertIn('newAssetPath??EditorUtility.SaveFilePanelInProject',A)
+        manifest=json.loads((P/'package.json').read_text());self.assertEqual(manifest['version'],'0.30.1')
+        for sample in manifest['samples']:self.assertTrue((P/sample['path']).is_dir())
     def test_no_shader_changes(self):
         hashes=json.loads((Path(__file__).parent/'shader_026_sha256.json').read_text())
         for n,h in hashes.items():self.assertEqual(hashlib.sha256((P/'Shaders'/n).read_bytes()).hexdigest(),h,n)
