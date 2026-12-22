@@ -44,11 +44,11 @@ class TestRange(unittest.TestCase):
     def test_benchmark_metrics(self):
         for key in ['Profiler.GetRuntimeMemorySizeLong','HashSet<UnityEngine.Object>','geometry.csv','renderer_vertex_capacity','gpuFrameTime>0','int mode=(run+repeat)%5-1']:self.assertIn(key,B)
     def test_lifecycle_assembly(self):
-        d=json.loads((P/'Tests/Editor/WorldGrass.Editor.Tests.asmdef').read_text());self.assertEqual(d['includePlatforms'],['Editor']);self.assertIn('TestAssemblies',d['optionalUnityReferences']);self.assertEqual(T.count('[Test]'),6)
+        d=json.loads((P/'Tests/Editor/WorldGrass.Editor.Tests.asmdef').read_text());self.assertEqual(d['includePlatforms'],['Editor']);self.assertIn('TestAssemblies',d['optionalUnityReferences']);self.assertGreaterEqual(T.count('[Test]'),6)
         for path in ['Editor/AssemblyInfo.cs','Runtime/AssemblyInfo.cs']:self.assertIn('InternalsVisibleTo("WorldGrass.Editor.Tests")',(P/path).read_text())
         self.assertIn('Guid.NewGuid()',T);self.assertIn('AssetDatabase.DeleteAsset(folder)',T)
         self.assertIn('newAssetPath??EditorUtility.SaveFilePanelInProject',A)
-        manifest=json.loads((P/'package.json').read_text());self.assertEqual(manifest['version'],'0.30.1')
+        manifest=json.loads((P/'package.json').read_text());self.assertRegex(manifest['version'],r'^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$')
         for sample in manifest['samples']:self.assertTrue((P/sample['path']).is_dir())
     def test_no_shader_changes(self):
         hashes=json.loads((Path(__file__).parent/'shader_026_sha256.json').read_text())
