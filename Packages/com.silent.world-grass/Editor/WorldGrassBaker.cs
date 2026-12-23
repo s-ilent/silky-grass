@@ -488,27 +488,21 @@ namespace WorldGrass.Editor
             var patch=GrassPatch.Create(path,filters.Select(f=>f.gameObject),s,false);
             try{return BakePatch(filters,s,patch);}catch{AssetDatabase.DeleteAsset(path);throw;}
         }
-        internal static GameObject BakePatch(IEnumerable<MeshFilter> sources,GrassSettings s,GrassPatch patch,Action<string,float> progress=null)
+        static GrassSpecies[] ValidateProfiles(GrassSettings s)
         {
-            progress?.Invoke("Checking settings and scene",0);
-            var previous=patch.FindOutput();
             if(s==null || s.surfaceTextureLimit<16 || s.surfaceTextureLimit>4096 || !(s.density>0 && s.tileSize>=.25f && s.tileSize<=32 && s.verticalSlice>=.25f && s.verticalSlice<=32 && s.cameraCellSize>=1 && s.cameraCellSize<=128 && s.heightMin>=.01f && s.heightMax>=s.heightMin && s.heightMax<=4 && s.widthMin>0 && s.widthMax>=s.widthMin && s.widthMax<=1 && s.nearDistance>0 && s.midDistance>s.nearDistance && s.farDistance>s.midDistance && s.farDistance<=512 && s.capacity>=16 && s.capacity<=1024 && (s.capacity&(s.capacity-1))==0 && s.regionTiles>=1 && s.clumpSize>=.1f && s.clumpSize<=128 && s.clumpDensity>=0 && s.clumpDensity<=1 && s.clumpHeight>=0 && s.clumpHeight<=1 && s.maxBlades>0 && s.maxBlades<8000000 && s.maxLookupEntries>0 && s.maxSlope>=0 && s.maxSlope<=89 && Mathf.Abs(s.rootOffset)<=1 && s.backends!=0 && (s.backends&~GrassBackend.All)==0))throw new ArgumentException("Invalid grass settings.");
             if(s.aggregateLOD && !(s.aggregateDistance>s.farDistance && s.aggregateDistance<=1024 && s.aggregateCellSize>=.25f && s.aggregateCellSize<=8 && s.aggregateMinDensity>0 && s.aggregateMinDensity<=4096 && s.aggregateMinRoots>=3 && s.aggregateMinRoots<=4096 && s.aggregateHeight>=.1f && s.aggregateHeight<=1))throw new ArgumentException("Invalid aggregate grass settings.");
             if(s.bakeWindExposure && !(s.windShelterDistance>=.5f&&s.windShelterDistance<=128&&s.windExposureCellSize>=.1f&&s.windExposureCellSize<=4&&s.windSampleHeight>=.05f&&s.windSampleHeight<=4&&s.windShelterMinimum>=0&&s.windShelterMinimum<=1))throw new ArgumentException("Invalid wind exposure settings.");
-            var wind=s.bakeWindExposure?new GrassWindExposure(s):null;
             var extraSpecies=s.species??Array.Empty<GrassSpecies>();
             if(extraSpecies.Length>255 || !(s.clumpOrientation>=0&&s.clumpOrientation<=1) || !(s.defaultSpeciesWeight>=0&&s.defaultSpeciesWeight<=10000))throw new ArgumentException("Invalid species settings (maximum 255 additional profiles).");
             foreach(var p in extraSpecies)if(p==null || !(p.weight>=0&&p.weight<=10000&&p.heightMin>=.01f&&p.heightMax>=p.heightMin&&p.heightMax<=4&&p.widthMin>0&&p.widthMax>=p.widthMin&&p.widthMax<=1&&p.bend>=0&&p.bend<=.45f&&p.windResponse>=0&&p.windResponse<=2))throw new ArgumentException("Invalid grass species profile.");
-            var profiles=new[]{new GrassSpecies{name="Default",weight=s.defaultSpeciesWeight,heightMin=s.heightMin,heightMax=s.heightMax,widthMin=s.widthMin,widthMax=s.widthMax,bend=NaturalBend,windResponse=1,rootColor=s.rootColor,tipColor=s.tipColor}}.Concat(extraSpecies).ToArray();
-            if(s.useLightVolumes)GrassLightVolumes.Generate();
-            var shader=GrassLightVolumes.GetShader(false,s.useLightVolumes);
-            if(!shader || !shader.isSupported)throw new InvalidOperationException("Grass shader is unsupported on the current editor graphics backend.");
-            if(!SystemInfo.SupportsTextureFormat(TextureFormat.RGBAFloat))throw new InvalidOperationException("RGBAFloat data textures unsupported.");
-            var b=new Baker{s=s,shader=shader,profiles=profiles,HeightMax=profiles.Max(p=>p.heightMax),WidthMax=profiles.Max(p=>p.widthMax),useTraits=extraSpecies.Length>0||s.clumpOrientation>0,aggregate=s.aggregateLOD?new GrassAggregateBuilder(s):null};var sampler=new GrassSurfaceSampler(s);var placement=new GrassPlacementMask(s,sampler);var maskRandom=new System.Random(unchecked(s.seed^0x3f2985a1));var rng=new System.Random(s.seed);var tiles=new Dictionary<Vector3Int,List<Root>>();
-            var filters=OrderedSources(sources);
-            if(filters.Any(f=>f.gameObject.scene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene()))throw new InvalidOperationException("All sources must be in the active scene.");
+            return new[]{new GrassSpecies{name="Default",weight=s.defaultSpeciesWeight,heightMin=s.heightMin,heightMax=s.heightMax,widthMin=s.widthMin,widthMax=s.widthMax,bend=NaturalBend,windResponse=1,rootColor=s.rootColor,tipColor=s.tipColor}}.Concat(extraSpecies).ToArray();
+        }
+        static Dictionary<Vector3Int,List<Root>> ScatterRoots(MeshFilter[] filters,Baker b,GrassSurfaceSampler sampler,GrassPlacementMask placement,GrassWindExposure wind,System.Random rng,System.Random maskRandom,Action<string,float> progress,double densityScale,int candidateLimit,out int visited)
+        {
+            var s=b.s;var profiles=b.profiles;var extraSpecies=s.species??Array.Empty<GrassSpecies>();
+            var tiles=new Dictionary<Vector3Int,List<Root>>();visited=0;
             var tokens=MaterialTokens(s.materialFilter);
-            var sourceAnalysis=GrassSourceAnalysis.Capture(filters,s);
             int sourceIndex=0;
             foreach(var f in filters)
             {
@@ -529,17 +523,22 @@ namespace WorldGrass.Editor
                     var cumulative=new double[profiles.Length];double totalWeight=0;
                     for(int pi=0;pi<profiles.Length;pi++){if(Matches(profiles[pi].materialFilter,material?material.name:""))totalWeight+=profiles[pi].weight;cumulative[pi]=totalWeight;}
                     if(totalWeight<=0)continue;
+                    GrassPlacementMask.ValidateMesh(s,mesh,hasUV,hasColors);
                     int[] ix=mesh.GetTriangles(sm);
                     for(int i=0;i<ix.Length;i+=3)
                     {
                         Vector3 a=verts[ix[i]],e=verts[ix[i+1]]-a,g=verts[ix[i+2]]-a,cross=Vector3.Cross(e,g);float mag=cross.magnitude;
                         if(!AcceptTriangle(cross,mag,flipped,slope))continue;
-                        double expected=(double)mag*.5*s.density;if(expected>s.maxBlades-b.total+1d)throw new InvalidOperationException("Blade budget exceeded.");
-                        int n=(int)expected;if(rng.NextDouble()<expected-n)n++;if(n>s.maxBlades-b.total)throw new InvalidOperationException("Blade budget exceeded.");
+                        double expected=(double)mag*.5*s.density;expected*=densityScale;
+                        if(candidateLimit==0 && expected>s.maxBlades-b.total+1d)throw new InvalidOperationException("Blade budget exceeded.");
+                        int n=(int)expected;if(rng.NextDouble()<expected-n)n++;
+                        if(candidateLimit==0 && n>s.maxBlades-b.total)throw new InvalidOperationException("Blade budget exceeded.");
+                        if(candidateLimit>0)n=Math.Min(n,candidateLimit-visited);
                         var aggregateSamples=b.aggregate!=null?new List<GrassAggregateBuilder.Sample>():null;
                         Vector3 face=(flipped?-cross:cross)/mag;
                         for(int j=0;j<n;j++)
                         {
+                            if(candidateLimit>0)visited++;
                             float u=(float)rng.NextDouble(),v=(float)rng.NextDouble();if(u+v>1){u=1-u;v=1-v;}
                             Vector3 surfacePoint=a+e*u+g*v,p=surfacePoint;p.y+=s.rootOffset;
                             float clump=ClumpField(p,s.clumpSize,s.seed);
@@ -563,9 +562,59 @@ namespace WorldGrass.Editor
                             if(aggregateSamples!=null)aggregateSamples.Add(new GrassAggregateBuilder.Sample{p=root.p,height=root.h,color=root.surface,exposure=root.exposure,rootTint=GrassSurfaceSampler.WorkingColor(profile.rootColor),tipTint=GrassSurfaceSampler.WorkingColor(profile.tipColor)});
                         }
                         if(aggregateSamples!=null)b.aggregate.AddTriangle(aggregateSamples,face);
+                        if(candidateLimit>0 && visited>=candidateLimit)return tiles;
                     }
                 }
             }
+            return tiles;
+        }
+        // The preview uses exactly the same scatter rules as the bake, but does not
+        // construct blocks, atlas textures, scene objects or wind shelter data.
+        internal const int PreviewCandidateLimit=8192;
+        internal struct PreviewBlade
+        {
+            internal Vector3 root;
+            internal float height,width,bend,angle;
+            internal Color baseColor,tipColor;
+        }
+        internal static List<PreviewBlade> PreviewRoots(IEnumerable<MeshFilter> sources,GrassSettings s,double candidates,out double densityScale,out int visited)
+        {
+            var profiles=ValidateProfiles(s);
+            if(double.IsNaN(candidates)||double.IsInfinity(candidates)||candidates<0)throw new ArgumentException("Invalid preview estimate.");
+            // Leave headroom for stochastic rounding on the reduced-density path.
+            densityScale=candidates<=PreviewCandidateLimit*.75?1d:PreviewCandidateLimit*.75/candidates;
+            var b=new Baker{s=s,profiles=profiles,useTraits=profiles.Length>1||s.clumpOrientation>0};
+            var sampler=new GrassSurfaceSampler(s);var placement=new GrassPlacementMask(s,sampler);
+            var tiles=ScatterRoots(OrderedSources(sources),b,sampler,placement,null,new System.Random(s.seed),new System.Random(unchecked(s.seed^0x3f2985a1)),null,densityScale,PreviewCandidateLimit,out visited);
+            var result=new List<PreviewBlade>(b.total);uint id=0;
+            foreach(var tile in tiles.OrderBy(t=>t.Key.x).ThenBy(t=>t.Key.y).ThenBy(t=>t.Key.z))
+                foreach(var root in tile.Value)
+                {
+                    var profile=profiles[root.species];float rnd=Random01(id),r2=Random01(id^0x9e3779b9u);id++;
+                    var ground=(Color)root.surface;
+                    var baseColor=GrassSurfaceSampler.WorkingColor(profile.rootColor);
+                    var tipColor=GrassSurfaceSampler.WorkingColor(profile.tipColor);
+                    if(s.inheritGroundColor){baseColor=Color.Lerp(baseColor,ground,.65f);tipColor=Color.Lerp(tipColor,ground,.15f);}
+                    result.Add(new PreviewBlade{root=root.p,height=root.h,width=Mathf.Lerp(profile.widthMin,profile.widthMax,r2),bend=profile.bend*Mathf.Lerp(.4f,1,r2),angle=(b.useTraits?root.angle/256f:rnd)*2*Mathf.PI,baseColor=baseColor,tipColor=tipColor});
+                }
+            return result;
+        }
+        internal static GameObject BakePatch(IEnumerable<MeshFilter> sources,GrassSettings s,GrassPatch patch,Action<string,float> progress=null)
+        {
+            progress?.Invoke("Checking settings and scene",0);
+            var previous=patch.FindOutput();
+            var profiles=ValidateProfiles(s);
+            var wind=s.bakeWindExposure?new GrassWindExposure(s):null;
+            var extraSpecies=s.species??Array.Empty<GrassSpecies>();
+            if(s.useLightVolumes)GrassLightVolumes.Generate();
+            var shader=GrassLightVolumes.GetShader(false,s.useLightVolumes);
+            if(!shader || !shader.isSupported)throw new InvalidOperationException("Grass shader is unsupported on the current editor graphics backend.");
+            if(!SystemInfo.SupportsTextureFormat(TextureFormat.RGBAFloat))throw new InvalidOperationException("RGBAFloat data textures unsupported.");
+            var b=new Baker{s=s,shader=shader,profiles=profiles,HeightMax=profiles.Max(p=>p.heightMax),WidthMax=profiles.Max(p=>p.widthMax),useTraits=extraSpecies.Length>0||s.clumpOrientation>0,aggregate=s.aggregateLOD?new GrassAggregateBuilder(s):null};var sampler=new GrassSurfaceSampler(s);var placement=new GrassPlacementMask(s,sampler);var maskRandom=new System.Random(unchecked(s.seed^0x3f2985a1));var rng=new System.Random(s.seed);
+            var filters=OrderedSources(sources);
+            if(filters.Any(f=>f.gameObject.scene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene()))throw new InvalidOperationException("All sources must be in the active scene.");
+            var sourceAnalysis=GrassSourceAnalysis.Capture(filters,s);
+            var tiles=ScatterRoots(filters,b,sampler,placement,wind,rng,maskRandom,progress,1d,0,out _);
             if(wind!=null)Debug.Log($"World Grass wind exposure: {wind.TriangleCount:N0} occluder triangles, {wind.SampleCount:N0} shared directional samples.");
             if(b.total==0)throw new InvalidOperationException("No grass roots. Check selection, material filter, slopes, placement mask and exclusions.");
             progress?.Invoke("Organising planted roots",.5f);

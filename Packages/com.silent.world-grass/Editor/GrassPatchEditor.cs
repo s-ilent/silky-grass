@@ -14,7 +14,9 @@ namespace WorldGrass.Editor
         static readonly string[] Tabs={"Placement","Species","Wind","Appearance","Rendering","Output"};
         int tab, speciesIndex, appearanceTarget;
         bool advancedRendering;
-        bool showBounds;
+        bool showBounds, showPreview;
+        GrassPlantingPreview plantingPreview;
+        string plantingPreviewError;
         GrassSpeciesPreset preset;
         UnityEditor.Editor materialEditor;
         Material previewMaterial;
@@ -46,6 +48,8 @@ namespace WorldGrass.Editor
             Undo.undoRedoPerformed+=RequestAnalysis;
             ObjectChangeEvents.changesPublished+=SourcesEdited;
             EditorApplication.update+=UpdateAnalysis;
+            EditorApplication.playModeStateChanged+=PreviewPlayModeChanged;
+            AssemblyReloadEvents.beforeAssemblyReload+=ClearPlantingPreview;
             RequestAnalysis();
         }
         protected void OnDisable()
@@ -56,16 +60,28 @@ namespace WorldGrass.Editor
             Undo.undoRedoPerformed-=RequestAnalysis;
             ObjectChangeEvents.changesPublished-=SourcesEdited;
             EditorApplication.update-=UpdateAnalysis;
+            EditorApplication.playModeStateChanged-=PreviewPlayModeChanged;
+            AssemblyReloadEvents.beforeAssemblyReload-=ClearPlantingPreview;
+            ClearPlantingPreview();
             if(materialEditor)DestroyImmediate(materialEditor);if(previewMaterial)DestroyImmediate(previewMaterial);SceneView.RepaintAll();
         }
+        void ClearPlantingPreview()
+        {
+            if(plantingPreview!=null){plantingPreview.Dispose();plantingPreview=null;SceneView.RepaintAll();}
+        }
+        void PreviewPlayModeChanged(PlayModeStateChange state)
+        {
+            showPreview=false;ClearPlantingPreview();
+        }
         void SourcesEdited(ref ObjectChangeEventStream stream)=>RequestAnalysis();
-        void RequestAnalysis(){analysisPending=true;analysisDue=EditorApplication.timeSinceStartup+.6;}
+        void RequestAnalysis(){analysisPending=true;analysisDue=EditorApplication.timeSinceStartup+.6;if(showPreview)SceneView.RepaintAll();}
         void UpdateAnalysis()
         {
             if(!analysisPending || !target || EditorApplication.timeSinceStartup<analysisDue ||
                 EditorApplication.isCompiling || EditorApplication.isUpdating || EditorApplication.isPlayingOrWillChangePlaymode ||
                 EditorGUIUtility.editingTextField || GUIUtility.hotControl!=0)return;
-            analysisPending=false;analysis=null;analysisError=null;
+            analysisPending=false;analysis=null;analysisError=null;plantingPreviewError=null;
+            ClearPlantingPreview();
             if(!Authoring && Patch.SceneManaged){return;}
             if(IsOpen)
             {
@@ -77,7 +93,14 @@ namespace WorldGrass.Editor
                     s.windOccluders=s.bakeWindExposure?ResolvedObjects(true):Array.Empty<GameObject>();
                     if(s.windOccluders.Any(g=>!g))throw new InvalidOperationException("Replace missing wind occluders.");
                     s.placementMask=RecipeSettings.placementMask;s.exclusionVolumes=ResolvedExclusions;
-                    analysis=GrassSourceAnalysis.Capture(GrassPatch.Filters(surfaces,IncludeChildren),s);
+                    var filters=GrassPatch.Filters(surfaces,IncludeChildren);
+                    analysis=GrassSourceAnalysis.Capture(filters,s);
+                    if(showPreview)
+                    {
+                        try{plantingPreview=new GrassPlantingPreview(filters,s,analysis);}
+                        catch(Exception ex){plantingPreviewError=ex.Message;}
+                        SceneView.RepaintAll();
+                    }
                 }
                 catch(Exception ex){analysisError=ex.Message;}
             }
@@ -85,7 +108,9 @@ namespace WorldGrass.Editor
         }
         void DrawSceneBounds(SceneView view)
         {
-            if(!showBounds||!target||!IsOpen||Event.current.type!=EventType.Repaint)return;
+            if(!target||!IsOpen||Event.current.type!=EventType.Repaint || EditorApplication.isPlayingOrWillChangePlaymode)return;
+            if(showPreview && !analysisPending)plantingPreview?.Draw();
+            if(!showBounds)return;
             var old=Handles.color;
             try
             {
@@ -162,6 +187,7 @@ namespace WorldGrass.Editor
             switch(tab){case 0:Placement();break;case 1:Species();break;case 2:Wind();break;case 3:Appearance();break;case 4:Rendering();break;case 5:Output();break;}
             if(serializedObject.ApplyModifiedProperties())RequestAnalysis();
             if(tab==0)DrawEstimate();
+            if(tab==0)DrawPreviewStatus();
             // Variable-height notices are below the editable controls, never above them.
             if(blocker!=null)EditorGUILayout.HelpBox(blocker,MessageType.Info);
             if(Patch && Patch.PendingSceneSave && tab!=5)EditorGUILayout.HelpBox(Patch.cleanupNote??"Previous grass data is retained until the scene is saved and reference checks pass.",MessageType.Info);
@@ -170,6 +196,16 @@ namespace WorldGrass.Editor
             if(!string.IsNullOrEmpty(error))EditorGUILayout.HelpBox(error,MessageType.Error);
         }
 
+        void DrawPreviewStatus()
+        {
+            if(!showPreview)return;
+            string status=analysisPending?"Updating…":plantingPreview==null?"Unavailable":
+                $"{plantingPreview.Count:N0} blades · {plantingPreview.DensityScale:P1} density";
+            if(!analysisPending && plantingPreview!=null && plantingPreview.CandidatesVisited>=WorldGrassBaker.PreviewCandidateLimit)status+=" (capped)";
+            EditorGUILayout.LabelField(Label("Preview","Static sampled geometry; final wind, lighting, LOD and shading are not simulated."),new GUIContent(status));
+            if(!analysisPending && !string.IsNullOrEmpty(plantingPreviewError))EditorGUILayout.HelpBox(plantingPreviewError,MessageType.Warning);
+            if(HasBake)EditorGUILayout.LabelField("Hide the existing grass using Scene visibility to compare the preview.",EditorStyles.wordWrappedMiniLabel);
+        }
         void DrawEstimate()
         {
             Heading("Estimated build");
@@ -296,6 +332,13 @@ namespace WorldGrass.Editor
         }
         void Placement()
         {
+            EditorGUI.BeginChangeCheck();
+            showPreview=EditorGUILayout.Toggle(Label("Planting preview","Show a temporary static blade preview in the Scene view. Large patches are sampled. Hide existing baked grass using Scene visibility to compare placement."),showPreview);
+            if(EditorGUI.EndChangeCheck())
+            {
+                if(showPreview)RequestAnalysis();else ClearPlantingPreview();
+                SceneView.RepaintAll();
+            }
             Heading("Planting surfaces");Objects(false);
             EditorGUILayout.PropertyField(serializedObject.FindProperty("includeChildren"),Label("Include child meshes","Plant on meshes below listed objects as well as the objects themselves."));
             if(IsOpen)

@@ -96,6 +96,56 @@ namespace WorldGrass.Editor.Tests
         }
 
         [Test]
+        public void PreviewUsesBakePlacementAndDisposesTransientMesh()
+        {
+            var s=authoring.settings;var filters=GrassPatch.Filters(authoring.surfaces,authoring.includeChildren);
+            var analysis=Analyze();var before=AssetDatabase.GetAllAssetPaths();int objects=Active.rootCount;
+            Mesh mesh;
+            using(var preview=new GrassPlantingPreview(filters,s,analysis))
+            {
+                Assert.AreEqual(32,preview.Count);Assert.AreEqual(1d,preview.DensityScale);
+                mesh=preview.Mesh;Assert.IsTrue(mesh);Assert.AreEqual(32*7,mesh.vertexCount);
+                Assert.IsFalse(EditorUtility.IsPersistent(mesh));Assert.AreEqual(HideFlags.HideAndDontSave,mesh.hideFlags);
+            }
+            Assert.IsFalse(mesh);Assert.AreEqual(objects,Active.rootCount);
+            CollectionAssert.AreEquivalent(before,AssetDatabase.GetAllAssetPaths());Assert.IsFalse(authoring.outputAsset);
+            var a=WorldGrassBaker.PreviewRoots(filters,s,analysis.candidates,out _,out _);
+            var b=WorldGrassBaker.PreviewRoots(filters,s,analysis.candidates,out _,out _);
+            CollectionAssert.AreEqual(a.Select(x=>x.root),b.Select(x=>x.root));
+            Assert.AreEqual(a.Count,Bake().rootCount);
+        }
+
+        [Test]
+        public void PreviewRespectsMasksHeightAndExclusions()
+        {
+            var s=authoring.settings;var filters=GrassPatch.Filters(authoring.surfaces,authoring.includeChildren);
+            var mesh=filters[0].sharedMesh;s.maskSource=GrassMaskSource.VertexColors;s.maskHeight=true;
+            s.heightMin=s.heightMax=.4f;s.maskMinimumHeight=.25f;
+            mesh.colors=Enumerable.Repeat(new Color(1,0,0,1),4).ToArray();
+            var blades=WorldGrassBaker.PreviewRoots(filters,s,Analyze().candidates,out _,out _);
+            Assert.AreEqual(32,blades.Count);Assert.IsTrue(blades.All(b=>Mathf.Abs(b.height-.1f)<1e-6f));
+            var go=new GameObject("Preview exclusion");var box=go.AddComponent<BoxCollider>();box.enabled=false;
+            go.transform.position=new Vector3(.5f,0,.5f);box.size=new Vector3(.5f,1,2);go.transform.rotation=Quaternion.Euler(0,30,0);
+            authoring.exclusions=new[]{go};s.exclusionVolumes=authoring.exclusions;
+            var mask=new GrassPlacementMask(s,new GrassSurfaceSampler(s));
+            blades=WorldGrassBaker.PreviewRoots(filters,s,Analyze().candidates,out _,out _);
+            Assert.Greater(blades.Count,0);Assert.Less(blades.Count,32);
+            Assert.IsTrue(blades.All(b=>mask.Allows(b.root-Vector3.up*s.rootOffset,Color.white,0)));
+            mesh.colors=Enumerable.Repeat(Color.black,4).ToArray();
+            using(var preview=new GrassPlantingPreview(filters,s,Analyze())){Assert.AreEqual(0,preview.Count);Assert.IsFalse(preview.Mesh);}
+        }
+
+        [Test]
+        public void PreviewBudgetBoundsCandidateWorkEvenForDenseFields()
+        {
+            var s=authoring.settings;s.density=1000000;
+            var filters=GrassPatch.Filters(authoring.surfaces,authoring.includeChildren);
+            var blades=WorldGrassBaker.PreviewRoots(filters,s,Analyze().candidates,out var scale,out var visited);
+            Assert.Less(scale,1d);Assert.LessOrEqual(visited,WorldGrassBaker.PreviewCandidateLimit);
+            Assert.Greater(blades.Count,5000);Assert.LessOrEqual(blades.Count,visited);
+        }
+
+        [Test]
         public void VertexMaskPreservesWhiteRootsAndRejectsBlackWithoutDestroyingOldBake()
         {
             var patch=Bake();Save();var mesh=authoring.surfaces[0].GetComponent<MeshFilter>().sharedMesh;
