@@ -2110,6 +2110,7 @@ Transform:
   - {fileID: 1664}
   - {fileID: 1684}
   - {fileID: 1704}
+  - {fileID: 1714}
   m_Father: {fileID: 1186}
   m_RootOrder: 0
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -2146,6 +2147,7 @@ Transform:
   - {fileID: 1648}
   - {fileID: 1668}
   - {fileID: 1688}
+  - {fileID: 1718}
   m_Father: {fileID: 1186}
   m_RootOrder: 1
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -2182,6 +2184,7 @@ Transform:
   - {fileID: 1651}
   - {fileID: 1671}
   - {fileID: 1691}
+  - {fileID: 1721}
   m_Father: {fileID: 1186}
   m_RootOrder: 2
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -15076,3 +15079,292 @@ BoxCollider:
   serializedVersion: 2
   m_Size: {x: 2, y: 2, z: 6}
   m_Center: {x: 0, y: 0, z: 0}
+
+--- !u!1 &1713
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1714}
+  - component: {fileID: 1715}
+  - component: {fileID: 1716}
+  m_Layer: 0
+  m_Name: "Painted density surface"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1714
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1713}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 21, y: 0, z: 12}
+  m_LocalScale: {x: 5, y: 1, z: 5}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1188}
+  m_RootOrder: 7
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!33 &1715
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1713}
+  m_Mesh: {fileID: 4300000, guid: c4cfcedada3c5ee0946f53ac95b57bb8, type: 2}
+--- !u!23 &1716
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1713}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: 93127d4767825f06a19534e504f0efbb, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &1717
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1718}
+  - component: {fileID: 1719}
+  m_Layer: 0
+  m_Name: "Painted density"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1718
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1717}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1190}
+  m_RootOrder: 4
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1719
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1717}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4ad16b87a0f84c498d0d205cb8fc1936, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  settings:
+    backends: 1
+    density: 512
+    tileSize: 2
+    verticalSlice: 2
+    cameraCellSize: 8
+    heightMin: 0.09
+    heightMax: 0.3
+    widthMin: 0.016
+    widthMax: 0.034
+    maxSlope: 50
+    rootOffset: -0.005
+    nearDistance: 12
+    midDistance: 24
+    farDistance: 48
+    capacity: 256
+    seed: 1978
+    maxBlades: 1000000
+    maxLookupEntries: 4000000
+    regionTiles: 32
+    compactRoots: 1
+    splitPartialBlocks: 1
+    spatialLODOrder: 1
+    adaptiveCarrierCapacity: 1
+    partitionRegionalViews: 1
+    tightCarrierBounds: 1
+    packAttributes: 1
+    specializeDataFormats: 1
+    compactCameraLists: 1
+    clumpDensity: 0
+    clumpHeight: 0.35
+    clumpSize: 1.2
+    clumpOrientation: 0.35
+    defaultSpeciesWeight: 1
+    species: []
+    aggregateLOD: 0
+    useLightVolumes: 0
+    interactiveDeformation: 0
+    bakeWindExposure: 0
+    windOccluders: []
+    windShelterDistance: 12
+    windExposureCellSize: 0.5
+    windSampleHeight: 0.35
+    windShelterMinimum: 0.15
+    aggregateDistance: 96
+    aggregateCellSize: 1.5
+    aggregateMinDensity: 48
+    aggregateMinRoots: 12
+    aggregateHeight: 0.55
+    paintFromEmpty: 0
+    paintStamps:
+    - center: {x: 773.5, y: 0, z: 314.5}
+      radius: 2
+      strength: 1
+      erase: 1
+    - center: {x: 773.5, y: 0, z: 314.5}
+      radius: 0.65
+      strength: 1
+      erase: 0
+    materialFilter: ""
+    inheritGroundColor: 1
+    inheritSurfaceNormal: 1
+    sampleAlbedoTexture: 0
+    vertexColors: 0
+    vertexColorsAreSRGB: 0
+    albedoTextureProperty: ""
+    surfaceTextureLimit: 1024
+    rootColor: {r: 0.18, g: 0.27, b: 0.07, a: 1}
+    tipColor: {r: 0.53, g: 0.64, b: 0.22, a: 1}
+  includeChildren: 0
+  surfaces:
+  - {fileID: 1713}
+  shelters: []
+  exclusions: []
+  outputAsset: {fileID: 0}
+--- !u!1 &1720
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1721}
+  - component: {fileID: 1722}
+  m_Layer: 0
+  m_Name: "Painted density camera"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1721
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1720}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.16018224, y: 0, z: 0, w: 0.98708746}
+  m_LocalPosition: {x: 23.5, y: 3, z: 7}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1192}
+  m_RootOrder: 4
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!20 &1722
+Camera:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1720}
+  m_Enabled: 0
+  serializedVersion: 2
+  m_ClearFlags: 2
+  m_BackGroundColor: {r: 0.57, g: 0.66, b: 0.75, a: 1}
+  m_projectionMatrixMode: 1
+  m_GateFitMode: 2
+  m_FOVAxisMode: 0
+  m_Iso: 200
+  m_ShutterSpeed: 0.005
+  m_Aperture: 16
+  m_FocusDistance: 10
+  m_FocalLength: 50
+  m_BladeCount: 5
+  m_Curvature: {x: 2, y: 11}
+  m_BarrelClipping: 0.25
+  m_Anamorphism: 0
+  m_SensorSize: {x: 36, y: 24}
+  m_LensShift: {x: 0, y: 0}
+  m_NormalizedViewPortRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 1
+    height: 1
+  near clip plane: 0.05
+  far clip plane: 160
+  field of view: 60
+  orthographic: 0
+  orthographic size: 5
+  m_Depth: 0
+  m_CullingMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_RenderingPath: -1
+  m_TargetTexture: {fileID: 0}
+  m_TargetDisplay: 0
+  m_TargetEye: 3
+  m_HDR: 1
+  m_AllowMSAA: 1
+  m_AllowDynamicResolution: 0
+  m_ForceIntoRT: 0
+  m_OcclusionCulling: 1
+  m_StereoConvergence: 10
+  m_StereoSeparation: 0.022

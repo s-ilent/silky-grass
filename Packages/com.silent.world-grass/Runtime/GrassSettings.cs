@@ -7,6 +7,12 @@ namespace WorldGrass.Editor
     public enum GrassVertexColorMode { Ignore, Albedo, AmbientOcclusionRGB, AmbientOcclusionAlpha, AlbedoAndAmbientOcclusionAlpha }
     public enum GrassMaskSource { None, Texture, VertexColors }
     [Flags] public enum GrassBackend { Camera=1, Native=2, Regional=4, Baked=8, All=15 }
+    [Serializable] public struct GrassPaintStamp
+    {
+        public Vector3 center;
+        public float radius, strength;
+        public bool erase;
+    }
     [Serializable] public sealed class GrassSettings
     {
         public GrassBackend backends=GrassBackend.Camera;
@@ -41,6 +47,8 @@ namespace WorldGrass.Editor
         public float aggregateDistance=96, aggregateCellSize=1.5f, aggregateMinDensity=48;
         public int aggregateMinRoots=12;
         [Range(.1f,1)] public float aggregateHeight=.55f;
+        public bool paintFromEmpty;
+        public GrassPaintStamp[] paintStamps=Array.Empty<GrassPaintStamp>();
         public GrassMaskSource maskSource;
         public Texture2D placementMask;
         public Vector2 maskScale=Vector2.one, maskOffset=Vector2.zero;

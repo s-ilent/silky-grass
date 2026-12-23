@@ -616,7 +616,7 @@ namespace WorldGrass.Editor
             var sourceAnalysis=GrassSourceAnalysis.Capture(filters,s);
             var tiles=ScatterRoots(filters,b,sampler,placement,wind,rng,maskRandom,progress,1d,0,out _);
             if(wind!=null)Debug.Log($"World Grass wind exposure: {wind.TriangleCount:N0} occluder triangles, {wind.SampleCount:N0} shared directional samples.");
-            if(b.total==0)throw new InvalidOperationException("No grass roots. Check selection, material filter, slopes, placement mask and exclusions.");
+            if(b.total==0)throw new InvalidOperationException("No grass roots. Check selection, material filter, slopes, placement mask, painted density and exclusions.");
             progress?.Invoke("Organising planted roots",.5f);
             int first=0;
             foreach(var tile in tiles.OrderBy(t=>t.Key.x).ThenBy(t=>t.Key.y).ThenBy(t=>t.Key.z))

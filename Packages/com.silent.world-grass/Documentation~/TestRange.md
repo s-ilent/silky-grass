@@ -21,3 +21,7 @@ Still pending: cross-process assembly reload, storage-fault injection, dependenc
 ## Planting preview
 
 In the existing Density, Species and Placement stations, enable Planting preview before baking. Check that the preview updates after edits, including mask and exclusion changes. Check reduced-density sampling on the long LOD plots, disable the preview, change selection, and enter Play Mode. No scene objects or assets should be added. Compare root distribution with a normal bake; the static preview is not a final shading reference.
+
+## Painted density
+
+The Placement station includes a saved Painted density plot with an erased circular area and a small restored centre. Build or preview it, then paint and erase, change radius/strength, undo and redo, fill and clear, save/reopen, and discard edits. Verify the source assets remain unchanged, the brush releases Scene view input on Escape or leaving Placement, and the preview refreshes after each completed stroke. Verify that a completely cleared recipe does not replace a previous successful bake.

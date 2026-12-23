@@ -137,6 +137,12 @@ namespace WorldGrass.Editor
                         }
                     }
                 }
+                if(GrassPaintMask.Active(s))
+                {
+                    w.Write("Painted density");w.Write(s.paintFromEmpty);
+                    var stamps=s.paintStamps??Array.Empty<GrassPaintStamp>();w.Write(stamps.Length);
+                    foreach(var stamp in stamps){Write(w,stamp.center);w.Write(stamp.radius);w.Write(stamp.strength);w.Write(stamp.erase);}
+                }
                 if(s.maskSource!=GrassMaskSource.None)
                 {
                     w.Write("Placement mask");w.Write((int)s.maskSource);

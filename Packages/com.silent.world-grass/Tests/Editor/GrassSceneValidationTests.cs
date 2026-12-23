@@ -141,17 +141,18 @@ namespace WorldGrass.Editor.Tests
             foreach (var station in Stations)
                 Assert.IsTrue(scene.GetRootGameObjects().Any(g => g.name == station), "Missing station root: " + station);
             var systems = AuthoringInScene();
-            Assert.AreEqual(43, systems.Length, "Test Range must contain 43 Grass System components");
+            Assert.AreEqual(44, systems.Length, "Test Range must contain 44 Grass System components");
             foreach (var system in systems) AssertAuthoringResolves("Test Range", system);
             var cameras = Object.FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            Assert.AreEqual(47, cameras.Length, "Test Range should retain its 47 supplied cameras");
+            Assert.AreEqual(48, cameras.Length, "Test Range should retain its 48 supplied cameras");
             var enabled = cameras.Where(c => c.enabled && c.gameObject.activeInHierarchy).ToArray();
             Assert.AreEqual(1, enabled.Length, "Exactly the first supplied inspection camera should start enabled");
             int variants = Object.FindObjectsByType<WorldGrassAuthoring>(FindObjectsInactive.Include, FindObjectsSortMode.None)
                 .Count(a => a.settings.species != null && a.settings.species.Length > 0);
             Assert.GreaterOrEqual(variants, 7, "Expected the six species plots plus the mixture to have profiles");
             int densities = systems.Count(a => a.settings.density > 0);
-            Assert.GreaterOrEqual(densities, 43);
+            Assert.GreaterOrEqual(densities, 44);
+            Assert.AreEqual(1,systems.Count(a=>(a.settings.paintStamps?.Length??0)==2));
             Assert.AreEqual(1,systems.Count(a=>a.settings.maskSource==GrassMaskSource.Texture && a.settings.placementMask));
             Assert.AreEqual(1,systems.Count(a=>a.settings.maskSource==GrassMaskSource.VertexColors));
             Assert.AreEqual(1,systems.Count(a=>a.exclusions.Length>0 && a.exclusions.All(g=>g && g.GetComponent<BoxCollider>())));

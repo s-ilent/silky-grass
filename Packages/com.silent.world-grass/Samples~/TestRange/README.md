@@ -50,3 +50,5 @@ See the benchmark sample README for analysis scripts and caveats. Use GPU captur
 ## Edit Mode tests
 
 See `Documentation~/TestRange.md` in the package for the optional Unity Test Framework lifecycle suite and instructions. Offline tests do not execute Unity APIs.
+
+**Painted density:** inspect the saved erased circle with a restored centre in Placement and inheritance, then try Paint/Erase, Undo, Fill/Clear and rebuild.

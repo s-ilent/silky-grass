@@ -23,8 +23,10 @@ class Authoring(unittest.TestCase):
                 else:part+=c
             parts.append(part)
             fields.update(x.split('=')[0].strip() for x in parts)
-        shown=set(re.findall(r'Field\("(\w+)"',I))|{'species','windOccluders','exclusionVolumes'}
+        shown=set(re.findall(r'Field\("(\w+)"',I))|{'species','windOccluders','exclusionVolumes','paintFromEmpty','paintStamps'}
         self.assertEqual(fields-shown,set())
+        paint=(P/'Editor/GrassPatchEditor.Paint.cs').read_text()
+        self.assertIn('RecipeSettings.paintFromEmpty=fromEmpty;RecipeSettings.paintStamps=stamps',paint)
     def test_shader_public_controls_grouped(self):
         controls=set(re.findall(r'C\("(_\w+)"',M))
         for name in ['WorldGrass.shader','WorldGrassAggregate.shader']:

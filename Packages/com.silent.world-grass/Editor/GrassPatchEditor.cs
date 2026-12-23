@@ -9,7 +9,7 @@ using Object=UnityEngine.Object;
 namespace WorldGrass.Editor
 {
     [CustomEditor(typeof(GrassPatch))]
-    public class GrassPatchEditor : UnityEditor.Editor
+    public partial class GrassPatchEditor : UnityEditor.Editor
     {
         static readonly string[] Tabs={"Placement","Species","Wind","Appearance","Rendering","Output"};
         int tab, speciesIndex, appearanceTarget;
@@ -50,6 +50,7 @@ namespace WorldGrass.Editor
             EditorApplication.update+=UpdateAnalysis;
             EditorApplication.playModeStateChanged+=PreviewPlayModeChanged;
             AssemblyReloadEvents.beforeAssemblyReload+=ClearPlantingPreview;
+            AssemblyReloadEvents.beforeAssemblyReload+=StopBrush;
             RequestAnalysis();
         }
         protected void OnDisable()
@@ -62,6 +63,8 @@ namespace WorldGrass.Editor
             EditorApplication.update-=UpdateAnalysis;
             EditorApplication.playModeStateChanged-=PreviewPlayModeChanged;
             AssemblyReloadEvents.beforeAssemblyReload-=ClearPlantingPreview;
+            AssemblyReloadEvents.beforeAssemblyReload-=StopBrush;
+            StopBrush();
             ClearPlantingPreview();
             if(materialEditor)DestroyImmediate(materialEditor);if(previewMaterial)DestroyImmediate(previewMaterial);SceneView.RepaintAll();
         }
@@ -71,10 +74,11 @@ namespace WorldGrass.Editor
         }
         void PreviewPlayModeChanged(PlayModeStateChange state)
         {
+            StopBrush();
             showPreview=false;ClearPlantingPreview();
         }
         void SourcesEdited(ref ObjectChangeEventStream stream)=>RequestAnalysis();
-        void RequestAnalysis(){analysisPending=true;analysisDue=EditorApplication.timeSinceStartup+.6;if(showPreview)SceneView.RepaintAll();}
+        void RequestAnalysis(){InvalidateBrushPicker();analysisPending=true;analysisDue=EditorApplication.timeSinceStartup+.6;if(showPreview)SceneView.RepaintAll();}
         void UpdateAnalysis()
         {
             if(!analysisPending || !target || EditorApplication.timeSinceStartup<analysisDue ||
@@ -108,7 +112,9 @@ namespace WorldGrass.Editor
         }
         void DrawSceneBounds(SceneView view)
         {
-            if(!target||!IsOpen||Event.current.type!=EventType.Repaint || EditorApplication.isPlayingOrWillChangePlaymode)return;
+            if(!target||!IsOpen||EditorApplication.isPlayingOrWillChangePlaymode)return;
+            DrawBrush(view);
+            if(Event.current.type!=EventType.Repaint)return;
             if(showPreview && !analysisPending)plantingPreview?.Draw();
             if(!showBounds)return;
             var old=Handles.color;
@@ -183,6 +189,7 @@ namespace WorldGrass.Editor
             EditorGUILayout.Space(5);
             // Two rows fit Unity's narrow default inspector without a horizontal scroll or truncated labels.
             tab=GUILayout.SelectionGrid(tab,Tabs,3,EditorStyles.miniButton);
+            if(tab!=0 && brushMode!=0)StopBrush();
             EditorGUILayout.Space(6);
             switch(tab){case 0:Placement();break;case 1:Species();break;case 2:Wind();break;case 3:Appearance();break;case 4:Rendering();break;case 5:Output();break;}
             if(serializedObject.ApplyModifiedProperties())RequestAnalysis();
@@ -376,6 +383,7 @@ namespace WorldGrass.Editor
                 Field("maskHeight","Mask height","Use green to scale blade height independently of red density.");
                 using(new EditorGUI.DisabledScope(!On("maskHeight")))Field("maskMinimumHeight","Minimum height scale","Height multiplier at green=0; green=1 leaves blade height unchanged.");
             }
+            DrawBrushControls();
             Heading("Exclusion volumes");Exclusions();
             Heading("Clumping");
             Field("clumpSize","Clump size (m)","World-space scale of the continuous clump field.");

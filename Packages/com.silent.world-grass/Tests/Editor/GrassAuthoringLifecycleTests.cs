@@ -96,6 +96,60 @@ namespace WorldGrass.Editor.Tests
         }
 
         [Test]
+        public void PaintedDensityIndexedOrderMatchesSequentialReference()
+        {
+            var random=new System.Random(123);var s=authoring.settings;s.paintFromEmpty=true;
+            s.paintStamps=Enumerable.Range(0,200).Select(i=>new GrassPaintStamp{
+                center=new Vector3((float)random.NextDouble()*4-2,(float)random.NextDouble(),(float)random.NextDouble()*4-2),
+                radius=.1f+(float)random.NextDouble()*3,strength=(float)random.NextDouble(),erase=i%3==0}).ToArray();
+            var mask=new GrassPaintMask(s);
+            for(int i=0;i<1000;i++)
+            {
+                var point=new Vector3((float)random.NextDouble()*8-4,(float)random.NextDouble()*3-1,(float)random.NextDouble()*8-4);
+                float expected=0;foreach(var stamp in s.paintStamps)expected=GrassPaintMask.Apply(expected,stamp,point);
+                Assert.AreEqual(expected,mask.Density(point),1e-6f);
+            }
+        }
+        [Test]
+        public void PaintedDensityPreviewAndBakeAgreeAcrossReload()
+        {
+            var s=authoring.settings;var filters=GrassPatch.Filters(authoring.surfaces,false);
+            var before=Analyze().fingerprint;
+            s.paintStamps=new[]{new GrassPaintStamp{center=new Vector3(.5f,0,.5f),radius=2,strength=1,erase=true},
+                new GrassPaintStamp{center=new Vector3(.5f,0,.5f),radius=.4f,strength=1}};
+            var fp=Analyze().fingerprint;Assert.AreNotEqual(before,fp);
+            var preview=WorldGrassBaker.PreviewRoots(filters,s,Analyze().candidates,out _,out _);
+            Assert.Greater(preview.Count,0);Assert.Less(preview.Count,32);
+            Assert.IsTrue(preview.All(x=>Vector2.Distance(new Vector2(x.root.x,x.root.z),new Vector2(.5f,.5f))<.4f));
+            Assert.AreEqual(preview.Count,Bake().rootCount);Save();Reload();
+            Assert.AreEqual(fp,Analyze().fingerprint);Assert.AreEqual(2,authoring.settings.paintStamps.Length);
+            Assert.AreEqual(preview.Count,GrassSceneAuthoring.OwnedPatch(authoring).rootCount);
+        }
+        [Test]
+        public void PaintedDensityUndoAndFullClearPreservePreviousBake()
+        {
+            var patch=Bake();Save();var output=patch.FindOutput();
+            Undo.IncrementCurrentGroup();Undo.RegisterCompleteObjectUndo(authoring,"Clear grass mask");
+            authoring.settings.paintFromEmpty=true;GrassSceneAuthoring.Dirty(authoring);Undo.FlushUndoRecordObjects();
+            Assert.AreEqual(0,new GrassPaintMask(authoring.settings).Density(Vector3.zero));
+            Assert.Throws<InvalidOperationException>(()=>Bake());Assert.AreEqual(output,patch.FindOutput());
+            Undo.PerformUndo();Assert.IsFalse(authoring.settings.paintFromEmpty);
+            Assert.AreEqual(1,new GrassPaintMask(authoring.settings).Density(Vector3.zero));
+            Assert.AreEqual(output,patch.FindOutput());
+        }
+        [Test]
+        public void BrushPickerUsesEligibleTrianglesWithoutColliders()
+        {
+            var filters=GrassPatch.Filters(authoring.surfaces,false);var s=authoring.settings;
+            var ray=new Ray(new Vector3(.25f,2,.25f),Vector3.down);
+            var picker=new GrassBrushPicker(filters,s);
+            Assert.IsTrue(picker.Hit(ray,out var hit,out var normal));Assert.AreEqual(new Vector3(.25f,0,.25f),hit);Assert.AreEqual(Vector3.up,normal);
+            Assert.IsFalse(picker.Hit(new Ray(new Vector3(2,2,2),Vector3.down),out _,out _));
+            s.materialFilter="not a ground material";Assert.IsFalse(new GrassBrushPicker(filters,s).Hit(ray,out _,out _));
+            Assert.IsNull(filters[0].GetComponent<Collider>());
+        }
+
+        [Test]
         public void PreviewUsesBakePlacementAndDisposesTransientMesh()
         {
             var s=authoring.settings;var filters=GrassPatch.Filters(authoring.surfaces,authoring.includeChildren);

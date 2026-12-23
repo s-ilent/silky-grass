@@ -22,7 +22,8 @@ namespace WorldGrass.Editor
         readonly GrassSettings settings;
         readonly GrassSurfaceSampler.Image image;
         readonly Box[] boxes;
-        internal bool Active => settings.maskSource!=GrassMaskSource.None || boxes.Length!=0;
+        readonly GrassPaintMask paint;
+        internal bool Active => settings.maskSource!=GrassMaskSource.None || boxes.Length!=0 || paint!=null;
         internal static string RecipeSettings(GrassSettings s)
         {
             // JsonUtility encodes Unity object references as session-local instance IDs.
@@ -52,7 +53,8 @@ namespace WorldGrass.Editor
         internal static void Validate(GrassSettings s)
         {
             if(!Enum.IsDefined(typeof(GrassMaskSource),s.maskSource))throw new InvalidOperationException("Invalid placement mask source.");
-            if(s.aggregateLOD && (s.maskSource!=GrassMaskSource.None || (s.exclusionVolumes?.Length??0)>0))throw new InvalidOperationException("Disable distant canopy when using placement masks or exclusion volumes; canopy footprints can bridge gaps.");
+            GrassPaintMask.Validate(s);
+            if(s.aggregateLOD && (s.maskSource!=GrassMaskSource.None || (s.exclusionVolumes?.Length??0)>0 || GrassPaintMask.Active(s)))throw new InvalidOperationException("Disable distant canopy when using placement masks or exclusion volumes; canopy footprints can bridge gaps.");
             if(s.maskSource==GrassMaskSource.None)return;
             if(s.maskHeight && !(s.maskMinimumHeight>=.1f && s.maskMinimumHeight<=1))throw new InvalidOperationException("Minimum mask height must be between 0.1 and 1.");
             if(s.maskSource!=GrassMaskSource.Texture)return;
@@ -71,6 +73,7 @@ namespace WorldGrass.Editor
         internal GrassPlacementMask(GrassSettings s,GrassSurfaceSampler sampler)
         {
             settings=s;Validate(s);boxes=Boxes(s);
+            if(GrassPaintMask.Active(s))paint=new GrassPaintMask(s);
             if(s.maskSource==GrassMaskSource.Texture)image=sampler.Snapshot(s.placementMask);
         }
         internal Color Sample(Vector2 uv,Color vertex) => settings.maskSource==GrassMaskSource.VertexColors?vertex:
@@ -78,7 +81,9 @@ namespace WorldGrass.Editor
         internal bool Allows(Vector3 surfacePoint,Color mask,double draw)
         {
             foreach(var box in boxes)if(box.Contains(surfacePoint))return false;
-            return settings.maskSource==GrassMaskSource.None || draw<Mathf.Clamp01(mask.r);
+            if(paint==null)return settings.maskSource==GrassMaskSource.None || draw<Mathf.Clamp01(mask.r);
+            float density=settings.maskSource==GrassMaskSource.None?1:Mathf.Clamp01(mask.r);
+            return draw<density*paint.Density(surfacePoint);
         }
         internal float HeightScale(Color mask) => settings.maskSource!=GrassMaskSource.None && settings.maskHeight?Mathf.Lerp(settings.maskMinimumHeight,1,Mathf.Clamp01(mask.g)):1;
     }
