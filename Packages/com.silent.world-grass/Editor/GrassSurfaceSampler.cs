@@ -43,7 +43,7 @@ namespace WorldGrass.Editor
             public Image image;
             public Vector2 scale, offset;
         }
-        Image Snapshot(Texture2D texture)
+        internal Image Snapshot(Texture2D texture)
         {
             if (images.TryGetValue(texture, out var image)) return image;
             float scale=Mathf.Min(1f,settings.surfaceTextureLimit/(float)Mathf.Max(texture.width,texture.height));

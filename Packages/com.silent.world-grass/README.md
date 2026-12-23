@@ -28,7 +28,7 @@ Source geometry must have readable MeshFilter/MeshRenderer meshes in the active 
 
 | Tab | What to edit |
 |---|---|
-| Placement | Surfaces, material-name filters, density, slope, clumping, source colour and normal inheritance |
+| Placement | Surfaces, material-name filters, density, slope, clumping, source colour and normal inheritance, masks and exclusions |
 | Species | Default grass, weighted additional species and material restrictions |
 | Wind | Shelter meshes and exposure bake; optional interaction receiver |
 | Appearance | Live colour, lighting, wind and detail controls; blade and canopy materials separately |
@@ -39,7 +39,7 @@ Each editable bake setting has a tooltip. The build/rebuild button and status ro
 
 ### Grass coverage
 
-New patches use 512 candidate blades/m², 16–34 mm default blade widths, 9–30 cm height and 0.20 density variation. These are intentionally denser than the original 128/m², 8–18 mm defaults. Actual root count depends on slope, material filters, thinning and surface area. To update an existing patch, use **Placement > Use dense grass defaults**, then rebuild and save. This changes only candidate density, default species widths and density variation; other species and settings are preserved. For sparse verges or very large scenes, lower density or use narrower blades. The three-million-root budget and all LOD/geometry limits are unchanged. Density is a geometry and memory cost, not a free quality slider. New bakes also inherit less ground colour at the base (0.65 instead of 0.85); old live material settings are retained on rebuild. Use a grass-coloured planting material or reduce ground colour influence if the source is a grey checkerboard.
+New patches use 512 candidate blades/m², 16–34 mm default blade widths, 9–30 cm height and 0.20 density variation. These are intentionally denser than the original 128/m², 8–18 mm defaults. Actual root count depends on slope, material filters, thinning, placement masks, exclusions and surface area. To update an existing patch, use **Placement > Use dense grass defaults**, then rebuild and save. This changes only candidate density, default species widths and density variation; other species and settings are preserved. For sparse verges or very large scenes, lower density or use narrower blades. The three-million-root budget and all LOD/geometry limits are unchanged. Density is a geometry and memory cost, not a free quality slider. New bakes also inherit less ground colour at the base (0.65 instead of 0.85); old live material settings are retained on rebuild. Use a grass-coloured planting material or reduce ground colour influence if the source is a grey checkerboard.
 
 ### Species
 
@@ -71,6 +71,12 @@ New individual-blade bakes enable specular highlights by default. For existing g
 ### Transmission
 
 In the **Lighting** section of **Appearance**, enable Transmission for the blades, then adjust strength, colour, distortion, power and shadow strength. The effect models main-light backlighting; it does not introduce transparency, new textures, or a new render pass. Default strength is 0.5 when enabled, with full scene shadow attenuation. Enable it on the canopy as well using **Match blade settings** in its Appearance tab if the patch has a distant canopy. Blade orientation distortion fades out near the canopy handoff; the canopy uses the orientation-independent lobe. Existing assets need no rebake. The new keyword is shared between vertex and fragment stages because they exchange a scalar interpolant. The default disabled variant retains the original shader path. This adaptation uses the Crispy Foliage transmission lobe as a reference, but does not port its full material BRDF, transmission map, ambient term, or additional-light/Light Volumes transmission. Light Volumes ambient sampling is unchanged. Regenerate optional Light Volumes shaders after upgrading.
+
+## Placement masks and exclusion volumes
+
+In Placement, set the mask source to **Texture** or **Vertex Colors**. Red scales the chance of planting each candidate (0 = none, 1 = unchanged). Enable Mask height to use green for height, interpolating between Minimum height scale and 1. Blue and alpha are unused. A texture uses UV0, tiling and offset; disable sRGB in its importer. Read/Write is not required. Sampling uses the existing temporary linear texture snapshot and its sample texture limit. Vertex colours are interpolated as linear data, independent of ground colour inheritance. All eligible source meshes must have the selected attribute.
+
+Assign scene objects with Box Colliders in Exclusion volumes. Disabled colliders are supported and recommended for authoring-only boxes. The actual local box, including transform, center and size, excludes roots before the root offset. Show surface bounds displays these boxes in red. Exclusions affect roots, not blade tips extending beyond the box. Removing the reference never deletes the scene object. Rebuild to apply changes; masks and boxes add no runtime sampling or rendering passes. Distant canopy is not compatible with these controls because its convex hull footprints may bridge excluded areas. Estimates remain pre-mask and pre-exclusion; a fully excluded bake reports no roots and retains prior output (use Remove Grass to clear it intentionally).
 
 ## Asset ownership and rebuilding
 

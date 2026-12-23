@@ -80,6 +80,8 @@ namespace WorldGrass.Editor
         {
             if(s==null || !(s.density>0) || float.IsInfinity(s.density) || !(s.maxSlope>=0 && s.maxSlope<=89))
                 throw new InvalidOperationException("Enter valid density and slope settings.");
+            GrassPlacementMask.Validate(s);
+            var boxes=GrassPlacementMask.Boxes(s);
             var filters=WorldGrassBaker.OrderedSources(sources);
             var result=new GrassSourceAnalysis{meshes=filters.Length};
             var tokens=WorldGrassBaker.MaterialTokens(s.materialFilter);
@@ -98,7 +100,7 @@ namespace WorldGrass.Editor
                     var vertices=mesh.vertices;w.Write(vertices.Length);foreach(var v in vertices)Write(w,v);
                     var uv=mesh.uv;w.Write(uv.Length);foreach(var v in uv)Write(w,v);
                     if(s.inheritSurfaceNormal){var normals=mesh.normals;w.Write(normals.Length);foreach(var v in normals)Write(w,v);}
-                    if(s.vertexColors!=GrassVertexColorMode.Ignore){var colors=mesh.colors;w.Write(colors.Length);foreach(var c in colors)Write(w,c);}
+                    if(s.vertexColors!=GrassVertexColorMode.Ignore || s.maskSource==GrassMaskSource.VertexColors){var colors=mesh.colors;w.Write(colors.Length);foreach(var c in colors)Write(w,c);}
                     for(int i=0;i<vertices.Length;i++)vertices[i]=matrix.MultiplyPoint3x4(vertices[i]);
                     bool flipped=matrix.determinant<0;
                     var materials=f.GetComponent<MeshRenderer>().sharedMaterials;w.Write(mesh.subMeshCount);
@@ -110,6 +112,7 @@ namespace WorldGrass.Editor
                         WriteMaterial(w,mat,s,uv.Length==vertices.Length,textures);
                         var ix=mesh.GetTriangles(sm);w.Write(ix.Length);foreach(int i in ix)w.Write(i);
                         if(!WorldGrassBaker.MaterialAllowed(tokens,mat) || !HasSpecies(s,mat))continue;
+                        GrassPlacementMask.ValidateMesh(s,mesh,uv.Length==vertices.Length,s.maskSource!=GrassMaskSource.VertexColors || mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Color));
                         for(int i=0;i<ix.Length;i+=3)
                         {
                             Vector3 a=vertices[ix[i]],cross=Vector3.Cross(vertices[ix[i+1]]-a,vertices[ix[i+2]]-a);
@@ -133,6 +136,17 @@ namespace WorldGrass.Editor
                             var ix=mesh.GetTriangles(sm);w.Write(ix.Length);foreach(int i in ix)w.Write(i);
                         }
                     }
+                }
+                if(s.maskSource!=GrassMaskSource.None)
+                {
+                    w.Write("Placement mask");w.Write((int)s.maskSource);
+                    if(s.maskSource==GrassMaskSource.Texture){WriteTexture(w,s.placementMask);Write(w,s.maskScale);Write(w,s.maskOffset);}
+                    w.Write(s.maskHeight);w.Write(s.maskMinimumHeight);
+                }
+                if(boxes.Length!=0)
+                {
+                    w.Write("Exclusion boxes");w.Write(boxes.Length);
+                    foreach(var box in boxes){WriteTransform(w,box.worldToLocal);Write(w,box.center);Write(w,box.size);}
                 }
                 w.Flush();crypto.FlushFinalBlock();result.fingerprint=BitConverter.ToString(hash.Hash).Replace("-","");
             }

@@ -23,7 +23,7 @@ class Authoring(unittest.TestCase):
                 else:part+=c
             parts.append(part)
             fields.update(x.split('=')[0].strip() for x in parts)
-        shown=set(re.findall(r'Field\("(\w+)"',I))|{'species','windOccluders'}
+        shown=set(re.findall(r'Field\("(\w+)"',I))|{'species','windOccluders','exclusionVolumes'}
         self.assertEqual(fields-shown,set())
     def test_shader_public_controls_grouped(self):
         controls=set(re.findall(r'C\("(_\w+)"',M))

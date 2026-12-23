@@ -91,8 +91,52 @@ namespace WorldGrass.Editor.Tests
         GrassSourceAnalysis Analyze()
         {
             var s=JsonUtility.FromJson<GrassSettings>(JsonUtility.ToJson(authoring.settings));
-            s.windOccluders=authoring.shelters;
+            s.windOccluders=authoring.shelters;s.exclusionVolumes=authoring.exclusions;
             return GrassSourceAnalysis.Capture(GrassPatch.Filters(authoring.surfaces,authoring.includeChildren),s);
+        }
+
+        [Test]
+        public void VertexMaskPreservesWhiteRootsAndRejectsBlackWithoutDestroyingOldBake()
+        {
+            var patch=Bake();Save();var mesh=authoring.surfaces[0].GetComponent<MeshFilter>().sharedMesh;
+            mesh.colors=Enumerable.Repeat(Color.white,4).ToArray();
+            authoring.settings.maskSource=GrassMaskSource.VertexColors;
+            patch=Bake();Assert.AreEqual(32,patch.rootCount);Save();var old=patch.generated.ToArray();var fingerprint=Analyze().fingerprint;
+            mesh.colors=Enumerable.Repeat(Color.black,4).ToArray();
+            Assert.AreNotEqual(fingerprint,Analyze().fingerprint);
+            Assert.Throws<InvalidOperationException>(()=>Bake());
+            CollectionAssert.AreEquivalent(old,patch.generated);Assert.IsTrue(patch.OutputIsCurrent(patch.FindOutput()));
+        }
+
+        [Test]
+        public void TextureMaskUsesLinearChannelsAndSurvivesSceneReload()
+        {
+            var mesh=authoring.surfaces[0].GetComponent<MeshFilter>().sharedMesh;
+            mesh.uv=new[]{Vector2.zero,Vector2.right,Vector2.up,Vector2.one};EditorUtility.SetDirty(mesh);
+            var tex=new Texture2D(2,2,TextureFormat.RGBA32,false,true);tex.SetPixels(Enumerable.Repeat(Color.red,4).ToArray());tex.Apply();
+            AssetDatabase.CreateAsset(tex,folder+"/Mask.asset");
+            var s=authoring.settings;s.maskSource=GrassMaskSource.Texture;s.placementMask=tex;s.maskHeight=true;s.maskMinimumHeight=.25f;
+            var mask=new GrassPlacementMask(s,new GrassSurfaceSampler(s));var value=mask.Sample(new Vector2(.5f,.5f),Color.white);
+            Assert.AreEqual(1f,value.r,.01f);Assert.AreEqual(.25f,mask.HeightScale(value),.01f);Assert.IsTrue(mask.Allows(Vector3.zero,value,.999));
+            Save();var patch=Bake();Save();Assert.AreEqual(32,patch.rootCount);var fp=Analyze().fingerprint;
+            Reload();Assert.IsNotNull(authoring.settings.placementMask);Assert.AreEqual(fp,Analyze().fingerprint);
+            patch=GrassSceneAuthoring.OwnedPatch(authoring);Assert.IsFalse(GrassSceneAuthoring.SettingsChanged(authoring,patch));
+            tex=authoring.settings.placementMask;tex.SetPixel(0,0,Color.black);tex.Apply();Assert.AreNotEqual(fp,Analyze().fingerprint);
+        }
+
+        [Test]
+        public void RotatedDisabledBoxExcludesOnlyItsInteriorAndTracksChanges()
+        {
+            var go=new GameObject("Exclusion");var box=go.AddComponent<BoxCollider>();box.enabled=false;box.size=new Vector3(.5f,1,2);
+            go.transform.position=new Vector3(.5f,0,.5f);go.transform.rotation=Quaternion.Euler(0,30,0);
+            authoring.exclusions=new[]{go};var s=authoring.settings;s.exclusionVolumes=authoring.exclusions;
+            var mask=new GrassPlacementMask(s,new GrassSurfaceSampler(s));
+            Assert.IsFalse(mask.Allows(go.transform.position,Color.white,0));
+            Assert.IsTrue(mask.Allows(go.transform.TransformPoint(Vector3.right),Color.white,0));
+            Save();var patch=Bake();Save();Assert.Greater(patch.rootCount,0);Assert.Less(patch.rootCount,32);
+            var original=Analyze().fingerprint;go.transform.position+=Vector3.right*5;Assert.AreNotEqual(original,Analyze().fingerprint);
+            patch=Bake();Assert.AreEqual(32,patch.rootCount);Reload();patch=GrassSceneAuthoring.OwnedPatch(authoring);patch.RetireAfterSceneSave(Active);
+            Assert.AreEqual(original,patch.bakedSourceFingerprint);Assert.AreEqual(original,Analyze().fingerprint);
         }
 
         [Test]

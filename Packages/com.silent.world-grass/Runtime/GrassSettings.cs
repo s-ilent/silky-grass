@@ -5,6 +5,7 @@ using UnityEngine;
 namespace WorldGrass.Editor
 {
     public enum GrassVertexColorMode { Ignore, Albedo, AmbientOcclusionRGB, AmbientOcclusionAlpha, AlbedoAndAmbientOcclusionAlpha }
+    public enum GrassMaskSource { None, Texture, VertexColors }
     [Flags] public enum GrassBackend { Camera=1, Native=2, Regional=4, Baked=8, All=15 }
     [Serializable] public sealed class GrassSettings
     {
@@ -40,6 +41,12 @@ namespace WorldGrass.Editor
         public float aggregateDistance=96, aggregateCellSize=1.5f, aggregateMinDensity=48;
         public int aggregateMinRoots=12;
         [Range(.1f,1)] public float aggregateHeight=.55f;
+        public GrassMaskSource maskSource;
+        public Texture2D placementMask;
+        public Vector2 maskScale=Vector2.one, maskOffset=Vector2.zero;
+        public bool maskHeight;
+        [Range(.1f,1)] public float maskMinimumHeight=.25f;
+        [NonSerialized] public GameObject[] exclusionVolumes=Array.Empty<GameObject>();
         public string materialFilter="";
         public bool inheritGroundColor=true, inheritSurfaceNormal=true, sampleAlbedoTexture=true;
         public GrassVertexColorMode vertexColors=GrassVertexColorMode.Ignore;

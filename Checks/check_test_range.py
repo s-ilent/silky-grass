@@ -12,8 +12,8 @@ class TestRange(unittest.TestCase):
         f=V/'World Grass Test Range.unity';s=f.read_text()
         for i,n in enumerate(['Density','Species','Slopes and layers','Placement and inheritance','Wind shelter','Interaction - optional SDK','Lighting','LOD and canopy','Large coordinates'],1):
             self.assertIn(f'm_Name: "{i:02d} {n}"',s)
-        self.assertEqual(s.count('guid: '+AUTHOR),40)
-        self.assertEqual(len(re.findall(r'^--- !u!20 ',s,re.M)),44)
+        self.assertEqual(s.count('guid: '+AUTHOR),43)
+        self.assertEqual(len(re.findall(r'^--- !u!20 ',s,re.M)),47)
         for d in [64,128,256,512,1024]:self.assertIn(f'density: {d}\n',s)
         for p in [1000,10000,100000]:self.assertIn(f'm_Name: "{p}m FP32"',s)
         self.assertIn('vertexColors: 3',s); self.assertIn('aggregateLOD: 1',s);self.assertIn('bakeWindExposure: 1',s)

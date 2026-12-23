@@ -14,6 +14,7 @@ namespace WorldGrass
         [SerializeField] internal bool includeChildren = true;
         [SerializeField] internal GameObject[] surfaces = Array.Empty<GameObject>();
         [SerializeField] internal GameObject[] shelters = Array.Empty<GameObject>();
+        [SerializeField] internal GameObject[] exclusions = Array.Empty<GameObject>();
         // The editor-only GrassPatch asset holds the grouped generated sub-assets.
         [SerializeField, HideInInspector] internal ScriptableObject outputAsset;
 #if UNITY_EDITOR

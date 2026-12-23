@@ -1,0 +1,85 @@
+using System;
+using System.Linq;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace WorldGrass.Editor
+{
+    // Editor-only placement controls. Neither masks nor exclusion objects are sampled by the renderer.
+    internal sealed class GrassPlacementMask
+    {
+        internal struct Box
+        {
+            internal Matrix4x4 worldToLocal;
+            internal Vector3 center, size;
+            internal bool Contains(Vector3 world)
+            {
+                var d=worldToLocal.MultiplyPoint3x4(world)-center;
+                return Mathf.Abs(d.x)<=size.x*.5f && Mathf.Abs(d.y)<=size.y*.5f && Mathf.Abs(d.z)<=size.z*.5f;
+            }
+        }
+        readonly GrassSettings settings;
+        readonly GrassSurfaceSampler.Image image;
+        readonly Box[] boxes;
+        internal bool Active => settings.maskSource!=GrassMaskSource.None || boxes.Length!=0;
+        internal static string RecipeSettings(GrassSettings s)
+        {
+            // JsonUtility encodes Unity object references as session-local instance IDs.
+            // Use the asset GUID and local file ID instead so save/reopen is stable.
+            var copy=JsonUtility.FromJson<GrassSettings>(JsonUtility.ToJson(s));
+            copy.placementMask=null;
+            string id="";
+            if(s.maskSource==GrassMaskSource.Texture && s.placementMask && AssetDatabase.TryGetGUIDAndLocalFileIdentifier(s.placementMask,out string guid,out long localId))id=guid+":"+localId;
+            return JsonUtility.ToJson(copy)+"\nmask:"+id;
+        }
+        internal static Box[] Boxes(GrassSettings s)
+        {
+            return (s.exclusionVolumes??Array.Empty<GameObject>()).Distinct().SelectMany(go=>
+            {
+                if(!go || go.scene!=SceneManager.GetActiveScene())throw new InvalidOperationException("Choose exclusion objects in the active scene.");
+                var colliders=go.GetComponents<BoxCollider>();
+                if(colliders.Length==0)throw new InvalidOperationException(go.name+" needs a Box Collider for grass exclusion.");
+                return colliders.Select(c=>
+                {
+                    var matrix=c.transform.localToWorldMatrix;
+                    var size=c.size;
+                    if(!(Mathf.Abs(matrix.determinant)>1e-12f) || !(size.x>0 && size.y>0 && size.z>0))throw new InvalidOperationException("Exclusion boxes must have nonzero dimensions: "+go.name);
+                    return new Box{worldToLocal=matrix.inverse,center=c.center,size=size};
+                });
+            }).ToArray();
+        }
+        internal static void Validate(GrassSettings s)
+        {
+            if(!Enum.IsDefined(typeof(GrassMaskSource),s.maskSource))throw new InvalidOperationException("Invalid placement mask source.");
+            if(s.aggregateLOD && (s.maskSource!=GrassMaskSource.None || (s.exclusionVolumes?.Length??0)>0))throw new InvalidOperationException("Disable distant canopy when using placement masks or exclusion volumes; canopy footprints can bridge gaps.");
+            if(s.maskSource==GrassMaskSource.None)return;
+            if(s.maskHeight && !(s.maskMinimumHeight>=.1f && s.maskMinimumHeight<=1))throw new InvalidOperationException("Minimum mask height must be between 0.1 and 1.");
+            if(s.maskSource!=GrassMaskSource.Texture)return;
+            if(!s.placementMask)throw new InvalidOperationException("Assign a placement mask texture.");
+            if(!AssetDatabase.Contains(s.placementMask))throw new InvalidOperationException("Save the placement mask as a project asset first.");
+            var importer=AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(s.placementMask)) as TextureImporter;
+            if(importer!=null && importer.sRGBTexture)throw new InvalidOperationException("Disable sRGB (Color Texture) on the placement mask; its channels are linear data.");
+            foreach(float v in new[]{s.maskScale.x,s.maskScale.y,s.maskOffset.x,s.maskOffset.y})
+                if(float.IsNaN(v)||float.IsInfinity(v)||Mathf.Abs(v)>10000)throw new InvalidOperationException("Invalid mask tiling or offset.");
+        }
+        internal static void ValidateMesh(GrassSettings s,Mesh mesh,bool hasUV,bool hasColors)
+        {
+            if(s.maskSource==GrassMaskSource.Texture && !hasUV)throw new InvalidOperationException(mesh.name+" needs UV0 for the placement mask.");
+            if(s.maskSource==GrassMaskSource.VertexColors && !hasColors)throw new InvalidOperationException(mesh.name+" needs vertex colours for the placement mask.");
+        }
+        internal GrassPlacementMask(GrassSettings s,GrassSurfaceSampler sampler)
+        {
+            settings=s;Validate(s);boxes=Boxes(s);
+            if(s.maskSource==GrassMaskSource.Texture)image=sampler.Snapshot(s.placementMask);
+        }
+        internal Color Sample(Vector2 uv,Color vertex) => settings.maskSource==GrassMaskSource.VertexColors?vertex:
+            image!=null?image.Sample(Vector2.Scale(uv,settings.maskScale)+settings.maskOffset):Color.white;
+        internal bool Allows(Vector3 surfacePoint,Color mask,double draw)
+        {
+            foreach(var box in boxes)if(box.Contains(surfacePoint))return false;
+            return settings.maskSource==GrassMaskSource.None || draw<Mathf.Clamp01(mask.r);
+        }
+        internal float HeightScale(Color mask) => settings.maskSource!=GrassMaskSource.None && settings.maskHeight?Mathf.Lerp(settings.maskMinimumHeight,1,Mathf.Clamp01(mask.g)):1;
+    }
+}

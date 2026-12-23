@@ -44,12 +44,12 @@ namespace WorldGrass.Editor
             EditorUtility.SetDirty(a);PrefabUtility.RecordPrefabInstancePropertyModifications(a);
             EditorSceneManager.MarkSceneDirty(a.gameObject.scene);
         }
-        internal static string Recipe(WorldGrassAuthoring a) => a.includeChildren+"\n"+JsonUtility.ToJson(SettingsCopy(a))+"\n"+
-            string.Join("\n",Objects(a,false).Select(GrassPatch.ObjectId))+"\n--\n"+string.Join("\n",Objects(a,true).Select(GrassPatch.ObjectId));
+        internal static string Recipe(WorldGrassAuthoring a) => a.includeChildren+"\n"+GrassPlacementMask.RecipeSettings(SettingsCopy(a))+"\n"+
+            string.Join("\n",Objects(a,false).Select(GrassPatch.ObjectId))+"\n--\n"+string.Join("\n",Objects(a,true).Select(GrassPatch.ObjectId))+"\n--\n"+string.Join("\n",(a.exclusions??Array.Empty<GameObject>()).Select(GrassPatch.ObjectId));
         static GrassSettings SettingsCopy(WorldGrassAuthoring a)
         {
             var s=JsonUtility.FromJson<GrassSettings>(JsonUtility.ToJson(a.settings));
-            s.windOccluders=Array.Empty<GameObject>();return s;
+            s.placementMask=a.settings.placementMask;s.windOccluders=Array.Empty<GameObject>();return s;
         }
         internal static bool SettingsChanged(WorldGrassAuthoring a,GrassPatch p)
         {
@@ -59,11 +59,12 @@ namespace WorldGrass.Editor
         {
             if(!IsActive(a))return "Open this system's scene outside Prefab Mode to build.";
             if(string.IsNullOrEmpty(OwnerId(a)))return "Save the scene before building this grass system.";
-            var surfaces=Objects(a,false);var shelters=Objects(a,true);
+            var surfaces=Objects(a,false);var shelters=Objects(a,true);var exclusions=a.exclusions??Array.Empty<GameObject>();
             if(surfaces.Length==0)return "Add a planting surface to build.";
             if(surfaces.Any(g=>!g))return "Replace or remove missing planting surfaces.";
             if(shelters.Any(g=>!g))return "Replace or remove missing wind occluders in Wind.";
-            if(surfaces.Concat(shelters).Any(g=>g.scene!=a.gameObject.scene))return "Use objects in this system's scene.";
+            if(exclusions.Any(g=>!g))return "Replace or remove missing exclusion volumes.";
+            if(surfaces.Concat(shelters).Concat(exclusions).Any(g=>g.scene!=a.gameObject.scene))return "Use objects in this system's scene.";
             if(!thorough)return null;
             // A copied scene may contain an independent copy of the old rendered root.
             // Never remove that root automatically or silently add a second overlapping bake.
@@ -76,7 +77,7 @@ namespace WorldGrass.Editor
             }
             if(GrassPatch.Filters(surfaces,a.includeChildren).Length==0)return "Add a mesh with a MeshFilter and MeshRenderer.";
             if(a.GetComponentsInChildren<MeshFilter>(true).Any(GrassPatch.IsGrass))return "Keep the authoring component outside generated grass hierarchies.";
-            try{foreach(var g in surfaces.Concat(shelters))GrassPatch.ObjectId(g);}catch(Exception ex){return ex.Message;}
+            try{foreach(var g in surfaces.Concat(shelters).Concat(exclusions))GrassPatch.ObjectId(g);}catch(Exception ex){return ex.Message;}
             return null;
         }
         internal static void Build(WorldGrassAuthoring a,Action<string,float> progress,string newAssetPath=null)
@@ -105,19 +106,20 @@ namespace WorldGrass.Editor
                 p.sceneOwnerId=OwnerId(a);p.sceneGuid=AssetDatabase.AssetPathToGUID(a.gameObject.scene.path);
                 AssetDatabase.CreateAsset(p,path);
             }
-            var oldSettings=p.settings;var oldSurfaces=p.surfaceIds;var oldShelters=p.shelterIds;bool oldChildren=p.includeChildren;
+            var oldSettings=p.settings;var oldSurfaces=p.surfaceIds;var oldShelters=p.shelterIds;var oldExclusions=p.exclusionIds;bool oldChildren=p.includeChildren;
             try
             {
                 p.settings=SettingsCopy(a);p.includeChildren=a.includeChildren;
                 p.surfaceIds=Objects(a,false).Select(GrassPatch.ObjectId).ToArray();
                 p.shelterIds=Objects(a,true).Select(GrassPatch.ObjectId).ToArray();
+                p.exclusionIds=(a.exclusions??Array.Empty<GameObject>()).Select(GrassPatch.ObjectId).ToArray();
                 var bake=p.BakeSettings();
                 WorldGrassBaker.BakePatch(GrassPatch.Filters(Objects(a,false),a.includeChildren),bake,p,progress);
             }
             catch
             {
                 if(created)AssetDatabase.DeleteAsset(AssetDatabase.GetAssetPath(p));
-                else{p.settings=oldSettings;p.surfaceIds=oldSurfaces;p.shelterIds=oldShelters;p.includeChildren=oldChildren;EditorUtility.SetDirty(p);AssetDatabase.SaveAssets();}
+                else{p.settings=oldSettings;p.surfaceIds=oldSurfaces;p.shelterIds=oldShelters;p.exclusionIds=oldExclusions;p.includeChildren=oldChildren;EditorUtility.SetDirty(p);AssetDatabase.SaveAssets();}
                 throw;
             }
             // Do not link an uncommitted bake. The scene recipe remains independent of asset data.

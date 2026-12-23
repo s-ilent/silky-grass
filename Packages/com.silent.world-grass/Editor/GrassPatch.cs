@@ -22,6 +22,7 @@ namespace WorldGrass.Editor
         [SerializeField] internal bool includeChildren=true;
         [SerializeField] internal string[] surfaceIds = Array.Empty<string>();
         [SerializeField] internal string[] shelterIds = Array.Empty<string>();
+        [SerializeField] internal string[] exclusionIds = Array.Empty<string>();
         [SerializeField, HideInInspector] internal Object[] generated = Array.Empty<Object>();
         [SerializeField, HideInInspector] internal Object[] retired = Array.Empty<Object>();
         [SerializeField, HideInInspector] internal string bakedRecipe = "";
@@ -62,7 +63,7 @@ namespace WorldGrass.Editor
         }
         internal string ScenePath => AssetDatabase.GUIDToAssetPath(sceneGuid);
         internal bool SceneIsOpen => SceneManager.GetActiveScene().path == ScenePath && !string.IsNullOrEmpty(ScenePath);
-        internal string Recipe => includeChildren + "\n" + JsonUtility.ToJson(settings) + "\n" + string.Join("\n",surfaceIds) + "\n--\n" + string.Join("\n",shelterIds);
+        internal string Recipe => includeChildren + "\n" + GrassPlacementMask.RecipeSettings(settings) + "\n" + string.Join("\n",surfaceIds) + "\n--\n" + string.Join("\n",shelterIds) + "\n--\n" + string.Join("\n",exclusionIds);
         internal bool HasBake => generated != null && generated.Any(o=>o);
         internal bool SettingsChanged => HasBake && bakedRecipe != Recipe;
         internal bool PendingSceneSave => retired!=null && retired.Any(o=>o);
@@ -109,6 +110,8 @@ namespace WorldGrass.Editor
         {
             var copy=JsonUtility.FromJson<GrassSettings>(JsonUtility.ToJson(settings));
             copy.windOccluders=copy.bakeWindExposure?ResolveRequired(shelterIds,"wind occluders"):Array.Empty<GameObject>();
+            copy.placementMask=settings.placementMask;
+            copy.exclusionVolumes=ResolveRequired(exclusionIds??Array.Empty<string>(),"exclusion volumes");
             return copy;
         }
         internal GameObject FindOutput()
@@ -279,11 +282,11 @@ namespace WorldGrass.Editor
         internal static GrassPatch Create(string path,IEnumerable<GameObject> surfaces,GrassSettings initial=null,bool children=true)
         {
             var patch=CreateInstance<GrassPatch>();patch.name=System.IO.Path.GetFileNameWithoutExtension(path);patch.includeChildren=children;
-            if(initial!=null)patch.settings=JsonUtility.FromJson<GrassSettings>(JsonUtility.ToJson(initial));
+            if(initial!=null){patch.settings=JsonUtility.FromJson<GrassSettings>(JsonUtility.ToJson(initial));patch.settings.placementMask=initial.placementMask;}
             try
             {
                 patch.SetObjects(surfaces,false);
-                if(initial!=null)patch.SetObjects(initial.windOccluders??Array.Empty<GameObject>(),true);
+                if(initial!=null){patch.SetObjects(initial.windOccluders??Array.Empty<GameObject>(),true);patch.exclusionIds=(initial.exclusionVolumes??Array.Empty<GameObject>()).Select(ObjectId).ToArray();}
                 patch.settings.windOccluders=Array.Empty<GameObject>(); // Scene references live as GlobalObjectIds, never asset object references.
                 AssetDatabase.CreateAsset(patch,path);AssetDatabase.SaveAssets();return patch;
             }
