@@ -1,6 +1,6 @@
-# Editor acceptance checklist — 0.29.0
+# Editor acceptance checklist
 
-Run in a disposable Unity 2022.3 Built-in project first. The new inspector has not been rendered or compiled in Unity in the offline development environment.
+Run in a disposable Unity 2022.3 Built-in project first. desktop-validated the v0.30.1 desktop baseline; rerun these checks for the integrated appearance preview.
 
 - Import the package and verify clean C# and shader compilation (including optional generated Light Volumes shader variants).
 - Create example surfaces; save the scene; create a Grass Patch via the Hierarchy context menu. Confirm all six tabs fit a normal and narrow Inspector, in light/dark skins, and tooltips appear. Build action stays above tabs. Try Undo on density, species, and surface-reference edits.
