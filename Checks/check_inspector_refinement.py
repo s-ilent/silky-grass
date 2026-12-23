@@ -58,4 +58,33 @@ class InspectorRefinement(unittest.TestCase):
         self.assertNotIn('AssetDatabase',add)
         self.assertNotIn('defaultSpeciesWeight=',add)
         self.assertNotIn('density=',add)
+    def test_production_rendering_view(self):
+        rendering=I.split('void Rendering()',1)[1].split('void Output()',1)[0]
+        normal,advanced=rendering.split('if(!advancedRendering)return;',1)
+        for field in ['useLightVolumes','nearDistance','midDistance','farDistance']:
+            self.assertIn('Field("'+field+'"',normal)
+        self.assertIn('BackendLabel((GrassBackend)backend.intValue)',normal)
+        self.assertIn('EditorGUILayout.Foldout(advancedRendering',normal)
+        self.assertIn('Advanced (canopy enabled)',normal)
+        self.assertNotIn('backend.intValue=',normal)
+        self.assertNotIn('EditorGUILayout.Popup',normal)
+        self.assertNotIn('GUILayout.Toolbar',rendering)
+        self.assertIn('if(choice!=selected)backend.intValue=modes[choice]',advanced)
+        self.assertIn('Field("backends"',advanced)
+    def test_advanced_controls_retained(self):
+        advanced=I.split('if(!advancedRendering)return;',1)[1].split('void Output()',1)[0]
+        for field in ['aggregateLOD','aggregateDistance','aggregateCellSize','aggregateMinDensity','aggregateMinRoots','aggregateHeight','tileSize','verticalSlice','cameraCellSize','capacity','regionTiles','compactRoots','packAttributes','specializeDataFormats','compactCameraLists','splitPartialBlocks','adaptiveCarrierCapacity','tightCarrierBounds','partitionRegionalViews','spatialLODOrder','maxBlades','maxLookupEntries']:
+            self.assertIn('Field("'+field+'"',advanced)
+        self.assertIn('using(new EditorGUI.DisabledScope(!On("aggregateLOD")))',advanced)
+        self.assertNotIn('if(On("aggregateLOD"))',advanced)
+    def test_production_defaults_unchanged(self):
+        settings=(P/'Runtime/GrassSettings.cs').read_text()
+        shader=(P/'Shaders/WorldGrass.shader').read_text()
+        self.assertIn('backends=GrassBackend.Camera',settings)
+        self.assertIn('DenseDensity=512',settings)
+        self.assertIn('nearDistance=12, midDistance=24, farDistance=48',settings)
+        self.assertIn('aggregateLOD=false',settings)
+        self.assertIn('useLightVolumes=false',settings)
+        for prop in ['_MixedPrecision','_RelativeGeometry','_Transmission']:
+            self.assertRegex(shader, r'(?m)^.*'+prop+r'\s*\([^\n]+?=\s*0\s*$')
 if __name__=='__main__':unittest.main(verbosity=2)

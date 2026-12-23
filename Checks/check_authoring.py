@@ -64,7 +64,7 @@ class Authoring(unittest.TestCase):
         self.assertIn('GrassMaterialGUI.Draw',I)
         self.assertIn('Undo.RecordObject(Patch',I)
         self.assertIn('SceneView.duringSceneGui',I)
-        self.assertIn('"Renderer & LOD","Allocation"',I)
+        self.assertIn('if(!advancedRendering)return;',I)
     def test_shader_programs_unchanged_when_transmission_disabled(self):
         # Hashes of the 0.23 shader programs, excluding inspector and opt-in transmission additions.
         # Remove only the new keyword-gated blocks; retain the original #else body verbatim.

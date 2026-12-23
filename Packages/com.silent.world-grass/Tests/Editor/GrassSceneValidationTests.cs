@@ -11,6 +11,22 @@ using Object = UnityEngine.Object;
 
 namespace WorldGrass.Editor.Tests
 {
+    public sealed class GrassRenderingInspectorTests
+    {
+        [Test]
+        public void RendererSummaryIdentifiesAllSerializedModes()
+        {
+            Assert.AreEqual("Camera (recommended)", GrassPatchEditor.BackendLabel(GrassBackend.Camera));
+            Assert.AreEqual("Native instancing", GrassPatchEditor.BackendLabel(GrassBackend.Native));
+            Assert.AreEqual("Regional carriers", GrassPatchEditor.BackendLabel(GrassBackend.Regional));
+            Assert.AreEqual("Baked geometry", GrassPatchEditor.BackendLabel(GrassBackend.Baked));
+            Assert.AreEqual("Comparison (2 backends)", GrassPatchEditor.BackendLabel(GrassBackend.Camera | GrassBackend.Baked));
+            Assert.AreEqual("Comparison (4 backends)", GrassPatchEditor.BackendLabel(GrassBackend.All));
+            Assert.AreEqual("Invalid selection", GrassPatchEditor.BackendLabel((GrassBackend)0));
+            Assert.AreEqual("Invalid selection", GrassPatchEditor.BackendLabel((GrassBackend)16));
+        }
+    }
+
     // Opens each shipped sample scene in Unity and checks the serialized objects that the editor
     // and baker will actually consume. This is intentionally independent of the offline YAML checks.
     public sealed class GrassSceneValidationTests
@@ -37,7 +53,7 @@ namespace WorldGrass.Editor.Tests
             // Support both the explicit validation fixture directory and the Package Manager import path.
             const string fixture = "Assets/WorldGrassSamples";
             var package = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(GrassPatch).Assembly);
-            string imported = "Assets/Samples/World Grass/" + (package != null ? package.version : "0.31.0-preview.2");
+            string imported = "Assets/Samples/World Grass/" + (package != null ? package.version : "0.31.0-preview.4");
             TestRangeFolder = AssetDatabase.IsValidFolder(fixture + "/TestRange") ? fixture + "/TestRange" : imported + "/Visual Test Range";
             BenchmarkFolder = AssetDatabase.IsValidFolder(fixture + "/RendererBenchmark") ? fixture + "/RendererBenchmark" : imported + "/Standalone Renderer Benchmark (not for VRChat)";
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
