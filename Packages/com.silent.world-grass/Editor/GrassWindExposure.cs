@@ -24,18 +24,27 @@ namespace WorldGrass.Editor
         readonly GrassSettings settings;
         internal int TriangleCount=>triangles.Length;
         internal int SampleCount=>cache.Count;
-        internal GrassWindExposure(GrassSettings s)
+        internal static MeshFilter[] OccluderFilters(GrassSettings s)
         {
-            settings=s;
             var filters=(s.windOccluders??Array.Empty<GameObject>()).Where(g=>g)
                 .SelectMany(g=>g.GetComponentsInChildren<MeshFilter>(false)).Where(f=>f&&f.sharedMesh).Distinct().ToArray();
-            var list=new List<Triangle>();
+            var result=new List<MeshFilter>();
             foreach(var filter in filters)
             {
                 if(filter.gameObject.scene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene())
                     throw new InvalidOperationException("Wind occluders must belong to the active scene.");
                 var renderer=filter.GetComponent<MeshRenderer>();
                 if(!renderer||!renderer.enabled||renderer.sharedMaterials.Any(m=>m&&m.shader&&m.shader.name.StartsWith("World Grass/",StringComparison.Ordinal)))continue;
+                result.Add(filter);
+            }
+            return result.ToArray();
+        }
+        internal GrassWindExposure(GrassSettings s)
+        {
+            settings=s;
+            var list=new List<Triangle>();
+            foreach(var filter in OccluderFilters(s))
+            {
                 var mesh=filter.sharedMesh;
                 if(!mesh.isReadable)throw new InvalidOperationException("Wind occluder mesh is not readable: "+mesh.name);
                 var verts=mesh.vertices;var transform=filter.transform.localToWorldMatrix;

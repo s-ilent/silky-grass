@@ -458,7 +458,7 @@ namespace WorldGrass.Editor
             Vector2 dir=Vector2.Lerp(r,field,strength);if(dir.sqrMagnitude<1e-8f)dir=r;
             return (byte)(Mathf.RoundToInt(Mathf.Atan2(dir.y,dir.x)*(256f/(2*Mathf.PI)))&255);
         }
-        static bool Matches(string filter,string material)=>string.IsNullOrWhiteSpace(filter)||filter.Split(',').Any(t=>!string.IsNullOrWhiteSpace(t)&&material.IndexOf(t.Trim(),StringComparison.OrdinalIgnoreCase)>=0);
+        internal static bool Matches(string filter,string material)=>string.IsNullOrWhiteSpace(filter)||filter.Split(',').Any(t=>!string.IsNullOrWhiteSpace(t)&&material.IndexOf(t.Trim(),StringComparison.OrdinalIgnoreCase)>=0);
         static int PickSpecies(double[] cumulative,double total,double random)
         {
             if(total<=0)throw new ArgumentException("No eligible species.");double target=random*total;
@@ -471,6 +471,10 @@ namespace WorldGrass.Editor
             for(int bit=0;bit<10;bit++){key|=((x>>bit)&1u)<<(3*bit);key|=((z>>bit)&1u)<<(3*bit+1);key|=((y>>bit)&1u)<<(3*bit+2);}return key;
         }
         static string Key(Transform t)=>t.parent?Key(t.parent)+"/"+t.GetSiblingIndex().ToString("D8"):t.GetSiblingIndex().ToString("D8");
+        internal static MeshFilter[] OrderedSources(IEnumerable<MeshFilter> sources) => sources.Where(f=>f&&f.sharedMesh&&f.GetComponent<MeshRenderer>()&&!GrassPatch.IsGrass(f)).Distinct().OrderBy(f=>Key(f.transform),StringComparer.Ordinal).ToArray();
+        internal static string[] MaterialTokens(string filter) => (filter??"").Split(',').Select(x=>x.Trim()).Where(x=>x.Length>0).ToArray();
+        internal static bool MaterialAllowed(string[] tokens,Material material) => tokens.Length==0 || (material && tokens.Any(t=>material.name.IndexOf(t,StringComparison.OrdinalIgnoreCase)>=0));
+        internal static bool AcceptTriangle(Vector3 cross,float mag,bool flipped,float slope) => mag>1e-8f && (flipped?-cross.y:cross.y)>=slope*mag;
         public static GameObject Bake(IEnumerable<MeshFilter> sources,GrassSettings s)
         {
             if(s==null)throw new ArgumentNullException(nameof(s));
@@ -501,9 +505,10 @@ namespace WorldGrass.Editor
             if(!shader || !shader.isSupported)throw new InvalidOperationException("Grass shader is unsupported on the current editor graphics backend.");
             if(!SystemInfo.SupportsTextureFormat(TextureFormat.RGBAFloat))throw new InvalidOperationException("RGBAFloat data textures unsupported.");
             var b=new Baker{s=s,shader=shader,profiles=profiles,HeightMax=profiles.Max(p=>p.heightMax),WidthMax=profiles.Max(p=>p.widthMax),useTraits=extraSpecies.Length>0||s.clumpOrientation>0,aggregate=s.aggregateLOD?new GrassAggregateBuilder(s):null};var sampler=new GrassSurfaceSampler(s);var rng=new System.Random(s.seed);var tiles=new Dictionary<Vector3Int,List<Root>>();
-            var filters=sources.Where(f=>f&&f.sharedMesh&&f.GetComponent<MeshRenderer>()&&!GrassPatch.IsGrass(f)).Distinct().OrderBy(f=>Key(f.transform),StringComparer.Ordinal).ToArray();
+            var filters=OrderedSources(sources);
             if(filters.Any(f=>f.gameObject.scene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene()))throw new InvalidOperationException("All sources must be in the active scene.");
-            var tokens=(s.materialFilter??"").Split(',').Select(x=>x.Trim()).Where(x=>x.Length>0).ToArray();
+            var tokens=MaterialTokens(s.materialFilter);
+            var sourceAnalysis=GrassSourceAnalysis.Capture(filters,s);
             int sourceIndex=0;
             foreach(var f in filters)
             {
@@ -518,8 +523,8 @@ namespace WorldGrass.Editor
                 for(int sm=0;sm<mesh.subMeshCount;sm++)
                 {
                     if(mesh.GetTopology(sm)!=MeshTopology.Triangles)continue;
-                    if(tokens.Length>0&&(sm>=mats.Length||!mats[sm]||!tokens.Any(t=>mats[sm].name.IndexOf(t,StringComparison.OrdinalIgnoreCase)>=0)))continue;
                     var material=sm<mats.Length?mats[sm]:null;
+                    if(!MaterialAllowed(tokens,material))continue;
                     var source=sampler.GetSource(material,hasUV);
                     var cumulative=new double[profiles.Length];double totalWeight=0;
                     for(int pi=0;pi<profiles.Length;pi++){if(Matches(profiles[pi].materialFilter,material?material.name:""))totalWeight+=profiles[pi].weight;cumulative[pi]=totalWeight;}
@@ -528,7 +533,7 @@ namespace WorldGrass.Editor
                     for(int i=0;i<ix.Length;i+=3)
                     {
                         Vector3 a=verts[ix[i]],e=verts[ix[i+1]]-a,g=verts[ix[i+2]]-a,cross=Vector3.Cross(e,g);float mag=cross.magnitude;
-                        if(!(mag>1e-8f)||(flipped?-cross.y:cross.y)<slope*mag)continue;
+                        if(!AcceptTriangle(cross,mag,flipped,slope))continue;
                         double expected=(double)mag*.5*s.density;if(expected>s.maxBlades-b.total+1d)throw new InvalidOperationException("Blade budget exceeded.");
                         int n=(int)expected;if(rng.NextDouble()<expected-n)n++;if(n>s.maxBlades-b.total)throw new InvalidOperationException("Blade budget exceeded.");
                         var aggregateSamples=b.aggregate!=null?new List<GrassAggregateBuilder.Sample>():null;
@@ -600,7 +605,7 @@ namespace WorldGrass.Editor
                 progress?.Invoke("Saving generated assets",.95f);
                 // Carry live material settings forward; only bake-dependent fields come from the recipe.
                 GrassMaterialGUI.CopyLiveSettings(patch,b.pending.OfType<Material>());
-                patch.Commit(b.root,b.pending,previous,b.total,b.blocks.Count,(int)b.rendererCount);committed=true;
+                patch.Commit(b.root,b.pending,previous,b.total,b.blocks.Count,(int)b.rendererCount,sourceAnalysis.fingerprint);committed=true;
                 patch.RememberAppearance();
                 if(!patch.SceneManaged)AssetDatabase.SaveAssetIfDirty(patch);
                 Debug.Log($"World Grass: {b.total:N0} roots, {b.blocks.Count:N0} blocks, raw root payload {b.total*8/1048576.0:F2} MiB ({(b.wideRoots?"RGBA16 UNorm":"2x RGBA8")}), assets {AssetDatabase.GetAssetPath(patch)}",b.root);

@@ -1,0 +1,46 @@
+"""Source contracts only; numeric and Unity API tests live in GrassAuthoringLifecycleTests."""
+import unittest
+from pathlib import Path
+P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+A=(P/'Editor/GrassSourceAnalysis.cs').read_text()
+B=(P/'Editor/WorldGrassBaker.cs').read_text()
+W=(P/'Editor/GrassWindExposure.cs').read_text()
+G=(P/'Editor/GrassPatch.cs').read_text()
+I=(P/'Editor/GrassPatchEditor.cs').read_text()
+class SourceAnalysis(unittest.TestCase):
+    def test_shared_eligibility(self):
+        for name in ['OrderedSources','MaterialTokens','MaterialAllowed','AcceptTriangle']:
+            self.assertIn('WorldGrassBaker.'+name+'(',A)
+            self.assertGreaterEqual(B.count(name+'('),2)
+        self.assertIn('GrassWindExposure.OccluderFilters(s)',A)
+        self.assertIn('foreach(var filter in OccluderFilters(s))',W)
+    def test_content_not_just_asset_identity(self):
+        for name in ['localToWorldMatrix','mesh.vertices','mesh.GetTriangles(sm)','mesh.uv','mesh.normals','mesh.colors','material.GetColor','GetTextureScale','GetTextureOffset','imageContentsHash','GetRawTextureData<byte>']:
+            self.assertIn(name,A)
+        self.assertNotIn('GetInstanceID()',A)
+    def test_generation_metadata_transaction(self):
+        self.assertIn('sourceFingerprint=bakedSourceFingerprint',G)
+        self.assertIn('bakedSourceFingerprint=g.sourceFingerprint',G)
+        self.assertIn('bakedSourceFingerprint=sourceFingerprint',G)
+        self.assertLess(B.index('GrassSourceAnalysis.Capture(filters,s)'),B.index('patch.Commit(b.root'))
+        self.assertIn('sourceAnalysis.fingerprint);committed=true',B)
+        self.assertIn('SetGeneration(oldGeneration)',G)
+        self.assertIn('SetGeneration(saved)',G)
+    def test_analysis_not_in_gui_repaint(self):
+        self.assertIn('EditorApplication.update+=UpdateAnalysis',I)
+        self.assertIn('EditorApplication.update-=UpdateAnalysis',I)
+        self.assertIn('EditorApplication.timeSinceStartup+.6',I)
+        self.assertIn('EditorGUIUtility.editingTextField || GUIUtility.hotControl!=0',I)
+        self.assertEqual(I.count('GrassSourceAnalysis.Capture('),1)
+        self.assertLess(I.index('switch(tab)'),I.index('if(tab==0)DrawEstimate();'))
+    def test_estimate_scope_is_explicit(self):
+        self.assertIn('result.candidates=result.area*s.density',A)
+        self.assertIn('result.placementBytes=result.candidates*result.bytesPerRoot',A)
+        self.assertIn('before stochastic rounding and clump thinning',I)
+        self.assertIn('Excludes block headers, lookup tables, meshes, materials and CPU copies',I)
+    def test_legacy_requires_rebuild_and_no_new_menu(self):
+        self.assertIn('string.IsNullOrEmpty(Patch.bakedSourceFingerprint)',I)
+        self.assertIn('settingsChanged||sourcesChanged||legacy?"Rebuild needed"',I)
+        self.assertNotIn('[MenuItem(',A)
+        self.assertNotIn('AssetDatabase.CreateAsset',A)
+if __name__=='__main__':unittest.main(verbosity=2)

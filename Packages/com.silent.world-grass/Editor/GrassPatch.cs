@@ -25,6 +25,7 @@ namespace WorldGrass.Editor
         [SerializeField, HideInInspector] internal Object[] generated = Array.Empty<Object>();
         [SerializeField, HideInInspector] internal Object[] retired = Array.Empty<Object>();
         [SerializeField, HideInInspector] internal string bakedRecipe = "";
+        [SerializeField, HideInInspector] internal string bakedSourceFingerprint = "";
         [SerializeField, HideInInspector] internal int rootCount, blockCount, rendererCount;
         [SerializeField, HideInInspector] internal bool bakedInheritGroundColor;
 
@@ -32,7 +33,7 @@ namespace WorldGrass.Editor
         [Serializable] internal sealed class BakeGeneration
         {
             public Object[] assets;
-            public string recipe, hierarchy;
+            public string recipe, hierarchy, sourceFingerprint;
             public int roots, blocks, renderers;
             public bool inheritGroundColor;
         }
@@ -40,10 +41,10 @@ namespace WorldGrass.Editor
         [SerializeField, HideInInspector] internal string bakedHierarchy="";
         [NonSerialized] internal string cleanupNote;
         internal Object[] AllGenerated => (generated??Array.Empty<Object>()).Concat(retired??Array.Empty<Object>()).Where(o=>o).Distinct().ToArray();
-        internal BakeGeneration CurrentGeneration() => new BakeGeneration { assets=generated??Array.Empty<Object>(),recipe=bakedRecipe,hierarchy=bakedHierarchy,roots=rootCount,blocks=blockCount,renderers=rendererCount,inheritGroundColor=bakedInheritGroundColor };
+        internal BakeGeneration CurrentGeneration() => new BakeGeneration { assets=generated??Array.Empty<Object>(),recipe=bakedRecipe,hierarchy=bakedHierarchy,sourceFingerprint=bakedSourceFingerprint,roots=rootCount,blocks=blockCount,renderers=rendererCount,inheritGroundColor=bakedInheritGroundColor };
         void SetGeneration(BakeGeneration g)
         {
-            generated=g.assets; bakedRecipe=g.recipe; bakedHierarchy=g.hierarchy;
+            generated=g.assets; bakedRecipe=g.recipe; bakedHierarchy=g.hierarchy; bakedSourceFingerprint=g.sourceFingerprint;
             rootCount=g.roots; blockCount=g.blocks; rendererCount=g.renderers; bakedInheritGroundColor=g.inheritGroundColor;
         }
         // Structural signature, deliberately independent of display names and activation state.
@@ -144,7 +145,7 @@ namespace WorldGrass.Editor
             if(filters.Length==0)throw new InvalidOperationException("Add at least one readable mesh surface.");
             WorldGrassBaker.BakePatch(filters,BakeSettings(),this,progress);
         }
-        internal void Commit(GameObject output, List<Object> pending, GameObject previous, int roots,int blocks,int renderers)
+        internal void Commit(GameObject output, List<Object> pending, GameObject previous, int roots,int blocks,int renderers,string sourceFingerprint)
         {
             var old=generated;var oldRetired=retired;var oldHistory=previousBakes;var oldGeneration=CurrentGeneration();
             try
@@ -152,7 +153,7 @@ namespace WorldGrass.Editor
                 StorePending(pending);
                 RememberCurrent();
                 retired=(retired??Array.Empty<Object>()).Concat(old??Array.Empty<Object>()).Distinct().ToArray();
-                generated=pending.ToArray();bakedRecipe=Recipe;bakedHierarchy=HierarchySignature(output);bakedInheritGroundColor=settings.inheritGroundColor;rootCount=roots;blockCount=blocks;rendererCount=renderers;
+                generated=pending.ToArray();bakedRecipe=Recipe;bakedSourceFingerprint=sourceFingerprint;bakedHierarchy=HierarchySignature(output);bakedInheritGroundColor=settings.inheritGroundColor;rootCount=roots;blockCount=blocks;rendererCount=renderers;
                 EditorUtility.SetDirty(this);AssetDatabase.SaveAssets();
             }
             catch

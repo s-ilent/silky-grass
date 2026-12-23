@@ -19,6 +19,11 @@ namespace WorldGrass.Editor
         Material previewMaterial;
         string previewKey;
         string error;
+        GrassSourceAnalysis analysis;
+        string analysisError;
+        bool analysisPending;
+        double analysisDue;
+
         WorldGrassAuthoring Authoring => target as WorldGrassAuthoring;
         GrassPatch Patch => Authoring ? GrassSceneAuthoring.OwnedPatch(Authoring) : target as GrassPatch;
         GrassSettings RecipeSettings => Authoring ? Authoring.settings : Patch.settings;
@@ -31,8 +36,50 @@ namespace WorldGrass.Editor
             !Patch.SceneIsOpen ? "Open the patch's saved scene to build." : Patch.surfaceIds.Length==0 ? "Add a planting surface to build." :
             Patch.surfaceIds.Any(id=>!GrassPatch.Resolve(id)) ? "Replace or remove missing surface references." : null;
         SerializedProperty Settings => serializedObject.FindProperty("settings");
-        protected void OnEnable(){SceneView.duringSceneGui+=DrawSceneBounds;}
-        protected void OnDisable(){SceneView.duringSceneGui-=DrawSceneBounds;if(materialEditor)DestroyImmediate(materialEditor);if(previewMaterial)DestroyImmediate(previewMaterial);SceneView.RepaintAll();}
+        protected void OnEnable()
+        {
+            SceneView.duringSceneGui+=DrawSceneBounds;
+            EditorApplication.hierarchyChanged+=RequestAnalysis;
+            EditorApplication.projectChanged+=RequestAnalysis;
+            Undo.undoRedoPerformed+=RequestAnalysis;
+            ObjectChangeEvents.changesPublished+=SourcesEdited;
+            EditorApplication.update+=UpdateAnalysis;
+            RequestAnalysis();
+        }
+        protected void OnDisable()
+        {
+            SceneView.duringSceneGui-=DrawSceneBounds;
+            EditorApplication.hierarchyChanged-=RequestAnalysis;
+            EditorApplication.projectChanged-=RequestAnalysis;
+            Undo.undoRedoPerformed-=RequestAnalysis;
+            ObjectChangeEvents.changesPublished-=SourcesEdited;
+            EditorApplication.update-=UpdateAnalysis;
+            if(materialEditor)DestroyImmediate(materialEditor);if(previewMaterial)DestroyImmediate(previewMaterial);SceneView.RepaintAll();
+        }
+        void SourcesEdited(ref ObjectChangeEventStream stream)=>RequestAnalysis();
+        void RequestAnalysis(){analysisPending=true;analysisDue=EditorApplication.timeSinceStartup+.6;}
+        void UpdateAnalysis()
+        {
+            if(!analysisPending || !target || EditorApplication.timeSinceStartup<analysisDue ||
+                EditorApplication.isCompiling || EditorApplication.isUpdating || EditorApplication.isPlayingOrWillChangePlaymode ||
+                EditorGUIUtility.editingTextField || GUIUtility.hotControl!=0)return;
+            analysisPending=false;analysis=null;analysisError=null;
+            if(!Authoring && Patch.SceneManaged){return;}
+            if(IsOpen)
+            {
+                try
+                {
+                    var surfaces=ResolvedObjects(false);
+                    if(surfaces.Any(g=>!g))throw new InvalidOperationException("Replace missing planting surfaces.");
+                    var s=JsonUtility.FromJson<GrassSettings>(JsonUtility.ToJson(RecipeSettings));
+                    s.windOccluders=s.bakeWindExposure?ResolvedObjects(true):Array.Empty<GameObject>();
+                    if(s.windOccluders.Any(g=>!g))throw new InvalidOperationException("Replace missing wind occluders.");
+                    analysis=GrassSourceAnalysis.Capture(GrassPatch.Filters(surfaces,IncludeChildren),s);
+                }
+                catch(Exception ex){analysisError=ex.Message;}
+            }
+            Repaint();
+        }
         void DrawSceneBounds(SceneView view)
         {
             if(!showBounds||!target||!IsOpen||Event.current.type!=EventType.Repaint)return;
@@ -60,6 +107,7 @@ namespace WorldGrass.Editor
             try{serializedObject.ApplyModifiedProperties();action();error=null;serializedObject.Update();}
             catch(OperationCanceledException){error=null;serializedObject.Update();}
             catch(Exception ex){error=ex.Message;Debug.LogException(ex);}
+            finally{RequestAnalysis();}
         }
         public override void OnInspectorGUI()
         {
@@ -81,8 +129,10 @@ namespace WorldGrass.Editor
             bool hasBake=HasBake;
             bool settingsChanged=hasBake && (Authoring?GrassSceneAuthoring.SettingsChanged(Authoring,Patch):Patch.SettingsChanged);
             string blocker=BuildBlocker;
-            string status=blocker!=null?"Cannot build":!hasBake?"Not built":settingsChanged?"Rebuild needed":Patch.PendingSceneSave?"Save scene":"Built";
-            string statusTip=blocker??(settingsChanged?"Placement settings changed. Rebuild to update the grass.":Patch && Patch.PendingSceneSave?"Save the scene to release previous grass data.":"The current planting recipe and generated data.");
+            bool legacy=hasBake && string.IsNullOrEmpty(Patch.bakedSourceFingerprint);
+            bool sourcesChanged=hasBake && !analysisPending && analysis!=null && !legacy && analysis.fingerprint!=Patch.bakedSourceFingerprint;
+            string status=blocker!=null?"Cannot build":!hasBake?"Not built":settingsChanged||sourcesChanged||legacy?"Rebuild needed":analysisPending?"Checking sources":analysis==null?"Check sources":Patch.PendingSceneSave?"Save scene":"Built";
+            string statusTip=blocker??(settingsChanged?"Placement settings changed. Rebuild to update the grass.":legacy?"This bake predates source tracking. Rebuild once to establish a baseline.":sourcesChanged?"Planting geometry, ground appearance or wind shelter changed. Rebuild to update the grass.":analysisPending?"Checking source changes.":analysis==null?analysisError??"Open the owning scene to check sources.":Patch.PendingSceneSave?"Save the scene to release previous grass data.":"The current planting recipe and generated data.");
             EditorGUILayout.LabelField("Last bake",hasBake?$"{Patch.rootCount:N0} blades · {Patch.rendererCount:N0} renderers":"Not built");
             EditorGUILayout.LabelField(new GUIContent("Status",statusTip),new GUIContent(status,statusTip));
             EditorGUILayout.Space(10);
@@ -100,7 +150,8 @@ namespace WorldGrass.Editor
             tab=GUILayout.SelectionGrid(tab,Tabs,3,EditorStyles.miniButton);
             EditorGUILayout.Space(6);
             switch(tab){case 0:Placement();break;case 1:Species();break;case 2:Wind();break;case 3:Appearance();break;case 4:Rendering();break;case 5:Output();break;}
-            serializedObject.ApplyModifiedProperties();
+            if(serializedObject.ApplyModifiedProperties())RequestAnalysis();
+            if(tab==0)DrawEstimate();
             // Variable-height notices are below the editable controls, never above them.
             if(blocker!=null)EditorGUILayout.HelpBox(blocker,MessageType.Info);
             if(Patch && Patch.PendingSceneSave && tab!=5)EditorGUILayout.HelpBox(Patch.cleanupNote??"Previous grass data is retained until the scene is saved and reference checks pass.",MessageType.Info);
@@ -109,6 +160,18 @@ namespace WorldGrass.Editor
             if(!string.IsNullOrEmpty(error))EditorGUILayout.HelpBox(error,MessageType.Error);
         }
 
+        void DrawEstimate()
+        {
+            Heading("Estimated build");
+            bool ready=!analysisPending && analysis!=null;
+            string unavailable=analysisPending?"Checking…":"—";
+            EditorGUILayout.LabelField(Label("Eligible surface area","World-space triangle area after material, slope and species filtering."),new GUIContent(ready?$"{analysis.area:N1} m²":unavailable));
+            EditorGUILayout.LabelField(Label("Candidate roots","Expected count before stochastic rounding and clump thinning; not a hard upper bound."),new GUIContent(ready?$"{analysis.candidates:N0}":unavailable));
+            EditorGUILayout.LabelField(Label("Placement payload","Estimated unpadded root and attribute texture bytes at candidate density. Excludes block headers, lookup tables, meshes, materials and CPU copies."),new GUIContent(ready?$"{analysis.placementBytes/1048576.0:N2} MiB":unavailable));
+            if(GUILayout.Button(Label("Recheck sources","Recalculate the estimate and compare source geometry and materials to the last bake."),EditorStyles.miniButton))RequestAnalysis();
+            if(ready && analysis.ExceedsCandidateBudget(RecipeSettings))EditorGUILayout.HelpBox("Candidate count exceeds the root budget before thinning. Reduce density or split the planting area if the build exceeds its budget.",MessageType.Warning);
+            if(!analysisPending && !string.IsNullOrEmpty(analysisError))EditorGUILayout.HelpBox(analysisError,MessageType.Warning);
+        }
         void Objects(bool shelter)
         {
             if(Authoring){SceneObjects(shelter);return;}
@@ -231,7 +294,7 @@ namespace WorldGrass.Editor
             using(new EditorGUI.DisabledScope(speciesIndex==0))removeSpecies=GUILayout.Button("Remove",EditorStyles.miniButton);
             EditorGUILayout.EndHorizontal();
             if(addSpecies){Run(()=>AddSpecies(new GrassSpecies()));GUIUtility.ExitGUI();}
-            if(removeSpecies){list.DeleteArrayElementAtIndex(speciesIndex-1);speciesIndex=Mathf.Max(0,speciesIndex-1);serializedObject.ApplyModifiedProperties();GUIUtility.ExitGUI();}
+            if(removeSpecies){list.DeleteArrayElementAtIndex(speciesIndex-1);speciesIndex=Mathf.Max(0,speciesIndex-1);serializedObject.ApplyModifiedProperties();RequestAnalysis();GUIUtility.ExitGUI();}
             Rect presetRect=EditorGUILayout.GetControlRect();
             if(GUI.Button(presetRect,Label("Add built-in preset…","Choose a bundled grass species. Adds an independent editable copy without changing the existing mixture or density."),EditorStyles.miniButton))
             {

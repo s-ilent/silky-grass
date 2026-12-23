@@ -88,6 +88,102 @@ namespace WorldGrass.Editor.Tests
             return (bool)method.Invoke(null, new object[] { patch });
         }
 
+        GrassSourceAnalysis Analyze()
+        {
+            var s=JsonUtility.FromJson<GrassSettings>(JsonUtility.ToJson(authoring.settings));
+            s.windOccluders=authoring.shelters;
+            return GrassSourceAnalysis.Capture(GrassPatch.Filters(authoring.surfaces,authoring.includeChildren),s);
+        }
+
+        [Test]
+        public void EstimateUsesWorldAreaSlopeAndMaterialSpeciesEligibility()
+        {
+            var ground=authoring.surfaces[0];
+            var a=Analyze();Assert.AreEqual(1d,a.area,1e-6);Assert.AreEqual(32d,a.candidates,1e-6);
+            ground.transform.localScale=new Vector3(2,1,3);
+            a=Analyze();Assert.AreEqual(6d,a.area,1e-6);Assert.AreEqual(192d,a.candidates,1e-6);
+            ground.transform.rotation=Quaternion.Euler(0,0,60);
+            Assert.AreEqual(0d,Analyze().candidates,1e-6);
+            ground.transform.rotation=Quaternion.identity;
+            ground.transform.localScale=new Vector3(-2,1,3);
+            Assert.AreEqual(192d,Analyze().candidates,1e-6,"Mirrored meshes use the same winding correction as the baker.");
+            var s=authoring.settings;s.materialFilter="no match";
+            Assert.AreEqual(0d,Analyze().candidates,1e-6);
+            s.materialFilter="";s.defaultSpeciesWeight=0;
+            s.species=new[]{new GrassSpecies{weight=1,materialFilter="no match"}};
+            Assert.AreEqual(0d,Analyze().candidates,1e-6);
+            s.species[0].materialFilter=ground.GetComponent<MeshRenderer>().sharedMaterial.name;
+            Assert.AreEqual(192d,Analyze().candidates,1e-6);
+            s.maxBlades=100;Assert.IsTrue(Analyze().ExceedsCandidateBudget(s));
+        }
+
+        [Test]
+        public void PlacementPayloadMatchesRootAndAttributeFormats()
+        {
+            var s=new GrassSettings{inheritGroundColor=false,inheritSurfaceNormal=false,clumpOrientation=0};
+            Assert.AreEqual(8,GrassSourceAnalysis.BytesPerRoot(s,true));
+            s.inheritGroundColor=true;s.inheritSurfaceNormal=true;s.clumpOrientation=.35f;
+            Assert.AreEqual(16,GrassSourceAnalysis.BytesPerRoot(s,true));
+            Assert.AreEqual(16,GrassSourceAnalysis.BytesPerRoot(s,false));
+            s.bakeWindExposure=true;Assert.AreEqual(20,GrassSourceAnalysis.BytesPerRoot(s,true));
+            s.packAttributes=false;Assert.AreEqual(24,GrassSourceAnalysis.BytesPerRoot(s,false));
+        }
+
+        [Test]
+        public void SourceFingerprintTracksTransformsAndMeshEditsWithoutBoundsChanges()
+        {
+            var patch=Bake();Save();var original=patch.bakedSourceFingerprint;
+            Assert.IsNotEmpty(original);Assert.AreEqual(original,Analyze().fingerprint);
+            Reload();Assert.AreEqual(original,Analyze().fingerprint,"Stable across scene reload.");
+            var ground=authoring.surfaces[0];ground.transform.position=Vector3.right;
+            Assert.AreNotEqual(original,Analyze().fingerprint);
+            ground.transform.position=Vector3.zero;Assert.AreEqual(original,Analyze().fingerprint);
+            var mesh=ground.GetComponent<MeshFilter>().sharedMesh;var bounds=mesh.bounds;
+            var vertices=mesh.vertices;vertices[3]=new Vector3(.7f,0,1);mesh.vertices=vertices;mesh.RecalculateBounds();
+            Assert.AreEqual(bounds,mesh.bounds);
+            Assert.AreNotEqual(original,Analyze().fingerprint,"Content edits must be detected even when the mesh reference and bounds are unchanged.");
+        }
+
+        [Test]
+        public void SourceFingerprintTracksInheritedMaterialAndTextureEdits()
+        {
+            var ground=authoring.surfaces[0];var mesh=ground.GetComponent<MeshFilter>().sharedMesh;
+            mesh.uv=new[]{Vector2.zero,Vector2.right,Vector2.up,Vector2.one};
+            var material=ground.GetComponent<MeshRenderer>().sharedMaterial;
+            var texture=new Texture2D(2,2,TextureFormat.RGBA32,false,true);
+            try
+            {
+                texture.SetPixels(new[]{Color.white,Color.white,Color.white,Color.white});texture.Apply();
+                material.SetTexture("_MainTex",texture);
+                var baseline=Analyze().fingerprint;
+                material.SetColor("_Color",Color.red);var tint=Analyze().fingerprint;Assert.AreNotEqual(baseline,tint);
+                material.SetTextureScale("_MainTex",new Vector2(2,1));var scale=Analyze().fingerprint;Assert.AreNotEqual(tint,scale);
+                texture.SetPixel(0,0,Color.black);texture.Apply();Assert.AreNotEqual(scale,Analyze().fingerprint);
+                authoring.settings.inheritGroundColor=false;var ignored=Analyze().fingerprint;
+                material.SetColor("_Color",Color.blue);Assert.AreEqual(ignored,Analyze().fingerprint);
+            }
+            finally{material.SetTexture("_MainTex",null);Object.DestroyImmediate(texture);}
+        }
+
+        [Test]
+        public void SourceFingerprintTracksEnabledWindOccludersAndDiscardRestoresOldFingerprint()
+        {
+            var shelter=GameObject.CreatePrimitive(PrimitiveType.Cube);shelter.name="Shelter";
+            shelter.transform.position=new Vector3(3,0,0);
+            authoring.shelters=new[]{shelter};authoring.settings.bakeWindExposure=true;
+            // Unity's primitive mesh may be non-readable in some editor configurations.
+            shelter.GetComponent<MeshFilter>().sharedMesh=authoring.surfaces[0].GetComponent<MeshFilter>().sharedMesh;
+            Save();var patch=Bake();Save();var old=patch.bakedSourceFingerprint;
+            shelter.transform.position+=Vector3.right;
+            Assert.AreNotEqual(old,Analyze().fingerprint);
+            shelter.GetComponent<MeshRenderer>().enabled=false;var disabled=Analyze().fingerprint;
+            shelter.transform.position+=Vector3.right;Assert.AreEqual(disabled,Analyze().fingerprint);
+            shelter.GetComponent<MeshRenderer>().enabled=true;
+            Bake();Assert.AreNotEqual(old,patch.bakedSourceFingerprint);
+            Reload();patch=GrassSceneAuthoring.OwnedPatch(authoring);patch.RetireAfterSceneSave(Active);
+            Assert.AreEqual(old,patch.bakedSourceFingerprint);Assert.AreEqual(old,Analyze().fingerprint);
+        }
+
         [Test]
         public void RepeatedRebuildsRetainThenReleaseOnlyObsoleteGenerations()
         {
