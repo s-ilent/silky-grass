@@ -10,6 +10,7 @@ namespace WorldGrass
     public sealed class WorldGrassAuthoring : MonoBehaviour
     {
         [SerializeField] internal GrassSettings settings = new GrassSettings();
+        [SerializeField, HideInInspector] internal GrassAppearance appearance = new GrassAppearance();
         [SerializeField] internal bool includeChildren = true;
         [SerializeField] internal GameObject[] surfaces = Array.Empty<GameObject>();
         [SerializeField] internal GameObject[] shelters = Array.Empty<GameObject>();

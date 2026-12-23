@@ -16,6 +16,8 @@ namespace WorldGrass.Editor
         bool showBounds;
         GrassSpeciesPreset preset;
         UnityEditor.Editor materialEditor;
+        Material previewMaterial;
+        string previewKey;
         string error;
         WorldGrassAuthoring Authoring => target as WorldGrassAuthoring;
         GrassPatch Patch => Authoring ? GrassSceneAuthoring.OwnedPatch(Authoring) : target as GrassPatch;
@@ -30,7 +32,7 @@ namespace WorldGrass.Editor
             Patch.surfaceIds.Any(id=>!GrassPatch.Resolve(id)) ? "Replace or remove missing surface references." : null;
         SerializedProperty Settings => serializedObject.FindProperty("settings");
         protected void OnEnable(){SceneView.duringSceneGui+=DrawSceneBounds;}
-        protected void OnDisable(){SceneView.duringSceneGui-=DrawSceneBounds;if(materialEditor)DestroyImmediate(materialEditor);SceneView.RepaintAll();}
+        protected void OnDisable(){SceneView.duringSceneGui-=DrawSceneBounds;if(materialEditor)DestroyImmediate(materialEditor);if(previewMaterial)DestroyImmediate(previewMaterial);SceneView.RepaintAll();}
         void DrawSceneBounds(SceneView view)
         {
             if(!showBounds||!target||!IsOpen||Event.current.type!=EventType.Repaint)return;
@@ -277,28 +279,67 @@ namespace WorldGrass.Editor
                 Field("windShelterMinimum","Minimum exposure","Residual wind behind a nearby obstacle.");
             }
             Heading("Interaction");Field("interactiveDeformation","React to players and vehicles","Enable the optional shared deformation-field receiver. Requires the separate interaction sample/controller.");
-            EditorGUILayout.LabelField("Wind speed, strength and direction can be adjusted after building in Appearance.",EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("Wind speed, strength and direction can be adjusted in Appearance.",EditorStyles.wordWrappedMiniLabel);
+        }
+        Object AppearanceOwner => Authoring ? (Object)Authoring : Patch;
+        Material AppearancePreview(bool canopy)
+        {
+            var recipe=GrassMaterialGUI.Recipe(AppearanceOwner).Get(canopy);
+            string key=canopy+"/"+JsonUtility.ToJson(recipe)+"/"+JsonUtility.ToJson(RecipeSettings);
+            if(previewMaterial && previewKey==key)return previewMaterial;
+            var fresh=GrassMaterialGUI.Preview(canopy,RecipeSettings);
+            GrassMaterialGUI.Apply(recipe,fresh,RecipeSettings.inheritGroundColor);
+            if(previewMaterial && previewMaterial.shader==fresh.shader)
+            {
+                previewMaterial.CopyPropertiesFromMaterial(fresh);DestroyImmediate(fresh);
+            }
+            else
+            {
+                if(materialEditor){DestroyImmediate(materialEditor);materialEditor=null;}
+                if(previewMaterial)DestroyImmediate(previewMaterial);
+                previewMaterial=fresh;
+            }
+            previewKey=key;return previewMaterial;
         }
         void Appearance()
         {
-            if(!HasBake){EditorGUILayout.LabelField("Build the patch to edit its live material settings. Set base colours in Species.",EditorStyles.wordWrappedLabel);return;}
-            if(Patch.PendingSceneSave && IsOpen)
+            if(HasBake && Patch.PendingSceneSave && IsOpen)
             {
                 try{if(!Patch.OutputIsCurrent(Patch.FindOutput())){EditorGUILayout.HelpBox("The scene contains an earlier bake. Rebuild before editing the current materials.",MessageType.Warning);return;}}
                 catch(Exception ex){EditorGUILayout.HelpBox(ex.Message,MessageType.Warning);return;}
             }
             appearanceTarget=GUILayout.Toolbar(appearanceTarget,new[]{"Blades","Distant canopy"});
-            var mats=Patch.Materials(appearanceTarget==1);
-            if(mats.Length==0){EditorGUILayout.LabelField("No materials for this representation.",EditorStyles.wordWrappedLabel);return;}
+            bool canopy=appearanceTarget==1;
+            var mats=HasBake?Patch.Materials(canopy):Array.Empty<Material>();
+            bool live=mats.Length>0;
+            if(!live)
+            {
+                try{mats=new[]{AppearancePreview(canopy)};}
+                catch(Exception ex){EditorGUILayout.HelpBox(ex.Message,MessageType.Warning);return;}
+            }
             if(mats.Any(m=>m.shader!=mats[0].shader)){EditorGUILayout.HelpBox("These materials use different shaders. Select them individually in Output.",MessageType.Warning);return;}
-            EditorGUILayout.LabelField("Live material settings",$"{mats.Length} materials");
+            EditorGUILayout.LabelField("Appearance",live?$"{mats.Length} materials":"Applied on build");
             UnityEditor.Editor.CreateCachedEditor(mats,typeof(MaterialEditor),ref materialEditor);
+            EditorGUI.BeginChangeCheck();
             GrassMaterialGUI.Draw((MaterialEditor)materialEditor,MaterialEditor.GetMaterialProperties(mats),true);
-            if(appearanceTarget==1 && Patch.Materials(false).Length>0)
-                if(GUILayout.Button(new GUIContent("Match blade settings","Copy wind direction, speed, frequency, transition fraction and transmission from the first blade material."),EditorStyles.miniButton))
+            if(EditorGUI.EndChangeCheck())
+            {
+                GrassMaterialGUI.SaveAppearance(AppearanceOwner,canopy,mats[0]);
+                serializedObject.Update();
+            }
+            if(canopy)
+                if(GUILayout.Button(new GUIContent("Match blade settings","Copy wind direction, speed, frequency, transition fraction and transmission from blade settings."),EditorStyles.miniButton))
                 {
-                    var blade=Patch.Materials(false)[0];Undo.RecordObjects(mats,"Match canopy blade settings");
-                    foreach(var m in mats){m.SetVector("_WindDirection",blade.GetVector("_WindDirection"));foreach(var key in new[]{"_WindSpeed","_WindFrequency","_Transition"})m.SetFloat(key,blade.GetFloat(key));GrassMaterialGUI.CopyTransmission(blade,m);EditorUtility.SetDirty(m);}
+                    var blade=HasBake?Patch.Materials(false).FirstOrDefault():null;
+                    bool temporary=!blade;
+                    try
+                    {
+                        if(temporary){blade=GrassMaterialGUI.Preview(false,RecipeSettings);GrassMaterialGUI.Apply(GrassMaterialGUI.Recipe(AppearanceOwner).blades,blade,RecipeSettings.inheritGroundColor);}
+                        Undo.RecordObjects(mats,"Match canopy blade settings");
+                        foreach(var m in mats){m.SetVector("_WindDirection",blade.GetVector("_WindDirection"));foreach(var key in new[]{"_WindSpeed","_WindFrequency","_Transition"})m.SetFloat(key,blade.GetFloat(key));GrassMaterialGUI.CopyTransmission(blade,m);if(live)EditorUtility.SetDirty(m);}
+                        GrassMaterialGUI.SaveAppearance(AppearanceOwner,canopy,mats[0]);serializedObject.Update();
+                    }
+                    finally{if(temporary && blade)DestroyImmediate(blade);}
                 }
         }
         void Rendering()
@@ -359,7 +400,7 @@ namespace WorldGrass.Editor
             {
                 using(new EditorGUI.DisabledScope(!IsOpen))
                     if(GUILayout.Button(new GUIContent("Remove Grass","Remove the generated hierarchy, retaining the planting recipe. Old resources are released after scene save if unreferenced.")))
-                        if(EditorUtility.DisplayDialog("Remove grass?","Remove the generated grass and its live materials, keeping the planting recipe and source objects. Save the scene to release unused resources. This is not an Undo operation; discarding scene changes restores the saved output.","Remove Grass","Cancel"))Run(()=>Patch.RemoveGrass());
+                        if(EditorUtility.DisplayDialog("Remove grass?","Remove generated grass and materials, keeping the planting and appearance settings and source objects. Save the scene to release unused resources. This is not an Undo operation; discarding scene changes restores the saved output.","Remove Grass","Cancel"))Run(()=>Patch.RemoveGrass());
             }
         }
     }

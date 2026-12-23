@@ -106,7 +106,7 @@ namespace WorldGrass.Editor
                         if(EditorGUI.EndChangeCheck()&&field.name=="_LVMode")foreach(var m in materials)GrassLightVolumes.SpecializeMode(m);
                     }
                 }
-                if(patch && group==0 && displayed)EditorGUILayout.LabelField("Base colours are set in Species. These controls update the built grass immediately.",EditorStyles.wordWrappedMiniLabel);
+                if(patch && group==0 && displayed)EditorGUILayout.LabelField("Base colours are set in Species. Changes are saved in the grass recipe and update built grass immediately.",EditorStyles.wordWrappedMiniLabel);
             }
             // Future public properties must still be discoverable until deliberately grouped.
             var known=new HashSet<string>(Groups.SelectMany(g=>g).Select(c=>c.name));
@@ -126,6 +126,70 @@ namespace WorldGrass.Editor
             if(source.IsKeywordEnabled("WG_TRANSMISSION"))target.EnableKeyword("WG_TRANSMISSION");
             else target.DisableKeyword("WG_TRANSMISSION");
         }
+        static readonly string[] AppearanceKeywords={"WG_MIXED_PRECISION","WG_RELATIVE_GEOMETRY","WG_TRANSMISSION","WG_SPECULAR","_LVMODE_REPLACEAMBIENT","_LVMODE_ADDITIVEONLY"};
+        internal static GrassAppearance Recipe(UnityEngine.Object owner)=>owner is WorldGrassAuthoring a?a.appearance:((GrassPatch)owner).appearance;
+        internal static GrassAppearance.Profile Capture(Material source,GrassAppearance.Profile previous)
+        {
+            // Keep unavailable optional shader values when changing lighting variants.
+            var values=(previous.values??Array.Empty<GrassAppearance.Value>()).ToDictionary(v=>v.name);
+            foreach(var c in Groups.SelectMany(g=>g))
+            {
+                if(c.name=="_RootColor"||c.name=="_TipColor"||!source.HasProperty(c.name))continue;
+                Vector4 value=c.name=="_WindDirection"?source.GetVector(c.name):c.name=="_TransmissionColor"?(Vector4)source.GetColor(c.name):new Vector4(source.GetFloat(c.name),0,0,0);
+                values[c.name]=new GrassAppearance.Value{name=c.name,value=value};
+            }
+            var keywords=new HashSet<string>(previous.keywords??Array.Empty<string>());
+            foreach(var k in AppearanceKeywords)if(source.shader.keywordSpace.FindKeyword(k).isValid)
+            {if(source.IsKeywordEnabled(k))keywords.Add(k);else keywords.Remove(k);}
+            return new GrassAppearance.Profile{initialized=true,values=values.Values.OrderBy(v=>v.name,StringComparer.Ordinal).ToArray(),keywords=keywords.OrderBy(k=>k,StringComparer.Ordinal).ToArray()};
+        }
+        internal static bool Apply(GrassAppearance.Profile profile,Material material,bool inheritGroundColor)
+        {
+            if(!profile.initialized)return false;
+            bool changed=false;
+            foreach(var v in profile.values??Array.Empty<GrassAppearance.Value>())
+            {
+                if(v.name=="_RootColor"||v.name=="_TipColor"||!material.HasProperty(v.name)||!Groups.Any(g=>g.Any(c=>c.name==v.name)))continue;
+                if(v.name=="_WindDirection")
+                {if(!material.GetVector(v.name).Equals(v.value)){material.SetVector(v.name,v.value);changed=true;}}
+                else if(v.name=="_TransmissionColor")
+                {if(!material.GetColor(v.name).Equals((Color)v.value)){material.SetColor(v.name,(Color)v.value);changed=true;}}
+                else
+                {
+                    float value=v.name=="_GroundColorInfluence"&&!inheritGroundColor?0:v.value.x;
+                    if(!material.GetFloat(v.name).Equals(value)){material.SetFloat(v.name,value);changed=true;}
+                }
+            }
+            bool hasLV=(profile.values??Array.Empty<GrassAppearance.Value>()).Any(v=>v.name=="_LVMode");
+            foreach(var k in AppearanceKeywords)if(material.shader.keywordSpace.FindKeyword(k).isValid)
+            {
+                // A profile captured without the optional LV shader has no LV mode to restore.
+                if(!hasLV && k.StartsWith("_LVMODE_",StringComparison.Ordinal))continue;
+                bool enabled=(profile.keywords??Array.Empty<string>()).Contains(k);
+                if(material.IsKeywordEnabled(k)==enabled)continue;
+                if(enabled)material.EnableKeyword(k);else material.DisableKeyword(k);changed=true;
+            }
+            return changed;
+        }
+        internal static void SaveAppearance(UnityEngine.Object owner,bool canopy,Material source,bool undo=true)
+        {
+            if(undo)Undo.RecordObject(owner,"Edit grass appearance");
+            var recipe=Recipe(owner);recipe.Set(canopy,Capture(source,recipe.Get(canopy)));
+            if(owner is WorldGrassAuthoring a)GrassSceneAuthoring.Dirty(a);else EditorUtility.SetDirty(owner);
+        }
+        internal static Material Preview(bool canopy,GrassSettings settings)
+        {
+            // Use the actual shader defaults and the baker's explicit default overrides.
+            var shader=GrassLightVolumes.GetShader(canopy,settings.useLightVolumes);
+            var m=new Material(shader){hideFlags=HideFlags.HideAndDontSave};
+            m.SetFloat("_GroundColorInfluence",settings.inheritGroundColor?.65f:0f);
+            if(m.HasProperty("_Specular")){m.SetFloat("_Specular",1);m.EnableKeyword("WG_SPECULAR");}
+            if(settings.useLightVolumes)GrassLightVolumes.SpecializeMode(m);
+            if(settings.bakeWindExposure)m.EnableKeyword("WG_WIND_EXPOSURE");
+            if(settings.interactiveDeformation)m.EnableKeyword("WG_INTERACTION");
+            if(settings.inheritSurfaceNormal&&!canopy)m.EnableKeyword("WG_NORMALS");
+            return m;
+        }
         internal static void CopyLiveSettings(GrassPatch patch,IEnumerable<Material> fresh)
         {
             // Patch-wide live appearance edits survive rebuilds. Individual generated-material
@@ -133,7 +197,10 @@ namespace WorldGrass.Editor
             var oldBlade=patch.Materials(false).FirstOrDefault();var oldCanopy=patch.Materials(true).FirstOrDefault();
             foreach(var m in fresh)
             {
-                var source=m.shader.name.IndexOf("Aggregate",StringComparison.Ordinal)>=0?oldCanopy:oldBlade;
+                bool canopy=m.shader.name.IndexOf("Aggregate",StringComparison.Ordinal)>=0;
+                var profile=patch.Appearance.Get(canopy);
+                if(profile.initialized){Apply(profile,m,patch.settings.inheritGroundColor);continue;}
+                var source=canopy?oldCanopy:oldBlade;
                 if(!source){if(oldBlade && m.HasProperty("_Transmission"))CopyTransmission(oldBlade,m);continue;}
                 foreach(var c in Groups.SelectMany(g=>g))
                 {

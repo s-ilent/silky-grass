@@ -14,6 +14,7 @@ namespace WorldGrass.Editor
     public sealed class GrassPatch : ScriptableObject
     {
         [SerializeField] internal GrassSettings settings = new GrassSettings();
+        [SerializeField, HideInInspector] internal GrassAppearance appearance = new GrassAppearance();
         [SerializeField] internal string sceneGuid = "";
         [SerializeField, HideInInspector] internal string sceneOwnerId = "";
         internal bool SceneManaged => !string.IsNullOrEmpty(sceneOwnerId);
@@ -230,6 +231,7 @@ namespace WorldGrass.Editor
             if(SceneManaged && (!SceneOwner || SceneOwner.outputAsset!=this))
                 throw new InvalidOperationException("Remove grass from its owning component. If the component is gone, remove the rendered root manually and use Clean Unused Grass Data.");
             var output=FindOutput();
+            RememberAppearance();
             var before=CurrentGeneration();var oldRetired=retired;var oldHistory=previousBakes;
             try
             {
@@ -261,6 +263,17 @@ namespace WorldGrass.Editor
             if(HasBake && !OutputIsCurrent(output)){cleanupNote="Previous data retained: current grass output is missing. Rebuild or use Remove Grass.";return;}
             GrassAssetCleanup.Retire(this,scene);
         }
+        internal Object AppearanceOwner => SceneManaged && SceneOwner ? (Object)SceneOwner : this;
+        internal GrassAppearance Appearance => AppearanceOwner is WorldGrassAuthoring a ? a.appearance : appearance;
+        internal void RememberAppearance()
+        {
+            foreach(bool canopy in new[]{false,true})
+            {
+                if(Appearance.Get(canopy).initialized)continue;
+                var material=Materials(canopy).FirstOrDefault();
+                if(material)GrassMaterialGUI.SaveAppearance(AppearanceOwner,canopy,material,false);
+            }
+        }
         internal Material[] Materials(bool canopy) => (generated??Array.Empty<Object>()).OfType<Material>().Where(m=>m && m.shader && (m.shader.name.IndexOf("Aggregate",StringComparison.Ordinal)>=0)==canopy).ToArray();
         internal static GrassPatch Create(string path,IEnumerable<GameObject> surfaces,GrassSettings initial=null,bool children=true)
         {
@@ -282,7 +295,30 @@ namespace WorldGrass.Editor
         static GrassPatchSceneSave()
         {
             EditorSceneManager.sceneSaved+=Saved;
-            EditorSceneManager.sceneOpened+=(scene,mode)=>Saved(scene);
+            EditorSceneManager.sceneOpened+=Opened;
+        }
+        static void Opened(Scene scene,OpenSceneMode mode)
+        {
+            Saved(scene); // Recover the saved generation before touching its materials.
+            string path=scene.path;
+            EditorApplication.delayCall+=()=>
+            {
+                var current=SceneManager.GetSceneByPath(path);
+                if(!current.isLoaded||current.isDirty||current!=SceneManager.GetActiveScene()||EditorApplication.isPlayingOrWillChangePlaymode)return;
+                foreach(var a in current.GetRootGameObjects().SelectMany(g=>g.GetComponentsInChildren<WorldGrassAuthoring>(true)))
+                {
+                    var patch=GrassSceneAuthoring.OwnedPatch(a);
+                    if(!patch||!patch.HasBake)continue;
+                    try
+                    {
+                        if(!patch.OutputIsCurrent(patch.FindOutput()))continue;
+                        foreach(bool canopy in new[]{false,true})
+                            foreach(var m in patch.Materials(canopy))
+                                if(GrassMaterialGUI.Apply(a.appearance.Get(canopy),m,a.settings.inheritGroundColor))EditorUtility.SetDirty(m);
+                    }
+                    catch(Exception ex){Debug.LogWarning("World Grass: appearance could not be restored: "+ex.Message,a);}
+                }
+            };
         }
         static void Saved(Scene scene)
         {

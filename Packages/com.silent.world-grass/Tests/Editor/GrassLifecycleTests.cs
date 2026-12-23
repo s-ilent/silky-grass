@@ -79,6 +79,50 @@ namespace WorldGrass.Editor.Tests
             var patch=Bake();Save();patch.RemoveGrass();Assert.IsFalse(patch.HasBake);Assert.IsTrue(patch.PendingSceneSave);
             Save();patch.RetireAfterSceneSave(SceneManager.GetActiveScene());Assert.IsFalse(patch.PendingSceneSave,patch.cleanupNote);Bake();
         }
+        [Test] public void AppearanceBeforeBuildAndAfterRemoval()
+        {
+            var preview=GrassMaterialGUI.Preview(false,authoring.settings);
+            try
+            {
+                preview.SetFloat("_SpecularRoughness",.73f);
+                preview.SetColor("_TransmissionColor",new Color(.2f,.6f,.8f,1));
+                preview.SetFloat("_Transmission",1);preview.EnableKeyword("WG_TRANSMISSION");
+                GrassMaterialGUI.SaveAppearance(authoring,false,preview,false);
+            }
+            finally{Object.DestroyImmediate(preview);}
+            Save();Reload();
+            var patch=Bake();
+            AssertAppearance(patch);Save();patch.RemoveGrass();Save();patch.RetireAfterSceneSave(SceneManager.GetActiveScene());
+            Reload();patch=Bake();AssertAppearance(patch);
+        }
+        static void AssertAppearance(GrassPatch patch)
+        {
+            foreach(var m in patch.Materials(false))
+            {
+                Assert.AreEqual(.73f,m.GetFloat("_SpecularRoughness"),.0001f);
+                Assert.AreEqual(new Color(.2f,.6f,.8f,1),m.GetColor("_TransmissionColor"));
+                Assert.IsTrue(m.IsKeywordEnabled("WG_TRANSMISSION"));
+            }
+        }
+        [Test] public void AppearanceDuplicateDoesNotShareRecipe()
+        {
+            var patch=Bake();var m=patch.Materials(false)[0];
+            m.SetFloat("_SpecularRoughness",.73f);m.SetColor("_TransmissionColor",new Color(.2f,.6f,.8f,1));
+            m.SetFloat("_Transmission",1);m.EnableKeyword("WG_TRANSMISSION");
+            GrassMaterialGUI.SaveAppearance(authoring,false,m,false);Save();
+            var duplicate=Object.Instantiate(authoring.gameObject).GetComponent<WorldGrassAuthoring>();Save();
+            GrassSceneAuthoring.Build(duplicate,null,folder+"/Duplicate.asset");
+            AssertAppearance(GrassSceneAuthoring.OwnedPatch(duplicate));
+            Assert.AreNotSame(authoring.appearance,duplicate.appearance);
+        }
+        [Test] public void LegacyAppearanceSurvivesRemoval()
+        {
+            var patch=Bake();authoring.appearance=new GrassAppearance();
+            var m=patch.Materials(false)[0];m.SetFloat("_SpecularRoughness",.73f);
+            m.SetColor("_TransmissionColor",new Color(.2f,.6f,.8f,1));m.SetFloat("_Transmission",1);m.EnableKeyword("WG_TRANSMISSION");
+            Save();patch.RemoveGrass();Save();patch.RetireAfterSceneSave(SceneManager.GetActiveScene());
+            AssertAppearance(Bake());
+        }
         [Test] public void FailedRebuildPreservesPreviousOutput()
         {
             var patch=Bake();Save();var old=patch.generated.ToArray();var root=patch.FindOutput();authoring.settings.density=0;

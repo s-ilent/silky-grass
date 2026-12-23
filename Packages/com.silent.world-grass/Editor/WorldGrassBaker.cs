@@ -601,6 +601,8 @@ namespace WorldGrass.Editor
                 // Carry live material settings forward; only bake-dependent fields come from the recipe.
                 GrassMaterialGUI.CopyLiveSettings(patch,b.pending.OfType<Material>());
                 patch.Commit(b.root,b.pending,previous,b.total,b.blocks.Count,(int)b.rendererCount);committed=true;
+                patch.RememberAppearance();
+                if(!patch.SceneManaged)AssetDatabase.SaveAssetIfDirty(patch);
                 Debug.Log($"World Grass: {b.total:N0} roots, {b.blocks.Count:N0} blocks, raw root payload {b.total*8/1048576.0:F2} MiB ({(b.wideRoots?"RGBA16 UNorm":"2x RGBA8")}), assets {AssetDatabase.GetAssetPath(patch)}",b.root);
                 int normalTraitBytes=b.packedNormalTraits?4:
                     (b.traits?(b.traits.graphicsFormat==GraphicsFormat.R8G8_UNorm?2:4):0)+
