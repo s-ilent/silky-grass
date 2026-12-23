@@ -842,7 +842,7 @@ class VertexHotPathCheck(unittest.TestCase):
         from pathlib import Path
         import re
         pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders'
-        for name,count in [('WorldGrass.shader',768),('WorldGrassAggregate.shader',8)]:
+        for name,count in [('WorldGrass.shader',1536),('WorldGrassAggregate.shader',8)]:
             src=(pkg/name).read_text()
             sets=re.findall(r'^\s*#pragma shader_feature_local_vertex (.+)$',src,re.M)
             self.assertEqual(math.prod(len(x.split()) for x in sets),count)

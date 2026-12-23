@@ -120,6 +120,37 @@ namespace WorldGrass.Editor.Tests
             return sum / count;
         }
 
+        int CountMagentaPixels()
+        {
+            var rt=new RenderTexture(512,512,24,RenderTextureFormat.ARGB32);Texture2D pixels=null;var old=RenderTexture.active;
+            try
+            {
+                rt.Create();capture.targetTexture=rt;capture.Render();RenderTexture.active=rt;
+                pixels=new Texture2D(512,512,TextureFormat.RGB24,false);pixels.ReadPixels(new Rect(0,0,512,512),0,0,false);pixels.Apply(false,false);
+                return pixels.GetPixels32().Count(p=>p.r>80 && p.b>80 && p.r>p.g+30 && p.b>p.g+30);
+            }
+            finally
+            {
+                capture.targetTexture=null;RenderTexture.active=old;if(pixels)Object.DestroyImmediate(pixels);rt.Release();Object.DestroyImmediate(rt);
+            }
+        }
+
+        [Test]
+        public void FlowerPigmentRendersIndependentlyFromGroundColour()
+        {
+            var profile=GrassSpeciesLibrary.Profiles().First(p=>p.geometry==GrassGeometryFamily.Flower);
+            profile.heightMin=.28f;profile.heightMax=.36f;profile.widthMin=.14f;profile.widthMax=.18f;profile.bloomColor=Color.magenta;
+            authoring.settings.defaultSpeciesWeight=0;authoring.settings.species=new[]{profile};authoring.settings.density=48;
+            capture.transform.position=new Vector3(0,3,-3);capture.transform.rotation=Quaternion.Euler(45,0,0);
+            Assert.IsTrue(EditorSceneManager.SaveScene(SceneManager.GetActiveScene()));
+            GrassSceneAuthoring.Build(authoring,null,assetPath);patch=GrassSceneAuthoring.OwnedPatch(authoring);
+            Assert.IsTrue(patch.Materials(false).All(m=>m.IsKeywordEnabled("WG_PLANT")));
+            int magenta=CountMagentaPixels();Assert.Greater(magenta,16,"Expected visible flower pigment, not ground-tinted petals.");
+            Assert.IsTrue(EditorSceneManager.SaveScene(SceneManager.GetActiveScene()));
+            authoring.settings.species[0].bloomColor=Color.green;GrassSceneAuthoring.Build(authoring,null,assetPath);
+            int green=CountMagentaPixels();Assert.Less(green,magenta*.2,"Changing bloom pigment should remove magenta pixels.");
+        }
+
         [Test]
         public void MixedPrecisionTintMatchesFp32Brightness()
         {

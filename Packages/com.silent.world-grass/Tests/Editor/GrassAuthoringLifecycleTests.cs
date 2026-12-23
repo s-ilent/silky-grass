@@ -96,6 +96,73 @@ namespace WorldGrass.Editor.Tests
         }
 
         [Test]
+        public void WholePlantTemplatesAreIndexedNondegenerateAndFitCarriers()
+        {
+            var expected=new Dictionary<GrassGeometryFamily,int>{{GrassGeometryFamily.FoldedBlade,10},{GrassGeometryFamily.Tuft,25},{GrassGeometryFamily.SeedHead,48},{GrassGeometryFamily.Flower,60},{GrassGeometryFamily.Rosette,25}};
+            foreach(var pair in expected)
+            {
+                var m=GrassPlantGeometry.Get(pair.Key,0);
+                Assert.AreEqual(pair.Value,m.vertices.Count,pair.Key.ToString());
+                Assert.AreEqual(m.vertices.Count,m.normals.Count);
+                Assert.LessOrEqual(m.vertices.Count*1024,65535);
+                Assert.AreEqual(0,m.indices.Count%3);
+                Assert.IsTrue(m.vertices.All(v=>v.y>=0 && v.y<=1 && new Vector2(v.x,v.z).magnitude<=.65f));
+                Assert.IsTrue(m.normals.All(n=>Mathf.Abs(n.sqrMagnitude-1)<.001f));
+                for(int i=0;i<m.indices.Count;i+=3)
+                {
+                    int a=m.indices[i],b=m.indices[i+1],c=m.indices[i+2];
+                    Assert.That(a,Is.InRange(0,m.vertices.Count-1));Assert.That(b,Is.InRange(0,m.vertices.Count-1));Assert.That(c,Is.InRange(0,m.vertices.Count-1));
+                    Assert.Greater(Vector3.Cross((Vector3)m.vertices[b]-(Vector3)m.vertices[a],(Vector3)m.vertices[c]-(Vector3)m.vertices[a]).sqrMagnitude,1e-10f);
+                }
+                Assert.AreSame(m,GrassPlantGeometry.Get(pair.Key,1));Assert.AreSame(m,GrassPlantGeometry.Get(pair.Key,2));
+            }
+        }
+
+        [Test]
+        public void MixedFamiliesBakeThroughAllFourBackends()
+        {
+            authoring.settings.density=512;authoring.settings.backends=GrassBackend.All;
+            authoring.settings.species=GrassSpeciesLibrary.Profiles().Where(p=>p.geometry!=GrassGeometryFamily.Ribbon).ToArray();
+            foreach(var p in authoring.settings.species)p.weight=1;
+            var patch=Bake();Assert.AreEqual(512,patch.rootCount);
+            var output=patch.FindOutput();Assert.IsTrue(output);
+            foreach(var mode in new[]{GrassBackend.Camera,GrassBackend.Native,GrassBackend.Regional,GrassBackend.Baked})
+            {
+                var group=output.transform.Find(mode.ToString());Assert.IsNotNull(group);
+                foreach(GrassGeometryFamily family in Enum.GetValues(typeof(GrassGeometryFamily)))
+                {
+                    var f=group.Find(family.ToString());Assert.IsNotNull(f,mode+" "+family);
+                    var renderers=f.GetComponentsInChildren<MeshRenderer>(true);Assert.IsNotEmpty(renderers);
+                    foreach(var renderer in renderers)
+                    {
+                        bool plant=family!=GrassGeometryFamily.Ribbon;
+                        Assert.AreEqual(plant,renderer.sharedMaterial.IsKeywordEnabled("WG_PLANT"));
+                        var mesh=renderer.GetComponent<MeshFilter>().sharedMesh;
+                        var uv=new List<Vector4>();mesh.GetUVs(5,uv);
+                        Assert.AreEqual(plant?mesh.vertexCount:0,uv.Count);
+                        Assert.LessOrEqual(mesh.vertexCount,65535);
+                    }
+                }
+            }
+            Assert.AreEqual(1,patch.generated.OfType<Texture2D>().Count(t=>t.name=="speciesPalette"));
+            Save();Reload();Assert.IsTrue(GrassSceneAuthoring.OwnedPatch(authoring).OutputIsCurrent(GrassSceneAuthoring.OwnedPatch(authoring).FindOutput()));
+        }
+
+        [Test]
+        public void FlowerPreviewUsesWholeTemplateAndIndependentBloomColour()
+        {
+            var s=authoring.settings;s.defaultSpeciesWeight=0;s.species=new[]{GrassSpeciesLibrary.Profiles().First(p=>p.geometry==GrassGeometryFamily.Flower)};
+            s.species[0].bloomColor=Color.magenta;
+            var sources=GrassPatch.Filters(authoring.surfaces,authoring.includeChildren);
+            using(var preview=new GrassPlantingPreview(sources,s,Analyze()))
+            {
+                Assert.Greater(preview.Count,0);
+                Assert.AreEqual(preview.Count*GrassPlantGeometry.VertexCount(GrassGeometryFamily.Flower,0),preview.Mesh.vertexCount);
+                Assert.IsTrue(preview.Mesh.colors.Any(c=>c.r>.8f && c.b>.8f && c.g<.1f));
+            }
+        }
+
+        [Test]
         public void PaintedDensityIndexedOrderMatchesSequentialReference()
         {
             var random=new System.Random(123);var s=authoring.settings;s.paintFromEmpty=true;
@@ -639,8 +706,8 @@ namespace WorldGrass.Editor.Tests
 
             var libraryA = GrassSpeciesLibrary.Profiles();
             var libraryB = GrassSpeciesLibrary.Profiles();
-            Assert.AreEqual(6, libraryA.Length);
-            Assert.AreEqual(6, libraryB.Length);
+            Assert.AreEqual(12, libraryA.Length);
+            Assert.AreEqual(12, libraryB.Length);
             Assert.AreNotSame(libraryA[0], libraryB[0]);
             var edited = JsonUtility.FromJson<GrassSpecies>(JsonUtility.ToJson(libraryA[0]));
             edited.name = "Edited meadow";

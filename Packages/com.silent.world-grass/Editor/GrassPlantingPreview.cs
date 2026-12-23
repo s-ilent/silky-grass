@@ -30,29 +30,42 @@ namespace WorldGrass.Editor
                 material.SetInt("_ZTest",(int)CompareFunction.LessEqual);
                 material.SetInt("_SrcBlend",(int)BlendMode.One);
                 material.SetInt("_DstBlend",(int)BlendMode.Zero);
-                // Same seven-vertex rest ribbon as the baked carrier, with a simple colour gradient.
-                var vertices=new Vector3[Count*7];var colors=new Color[vertices.Length];var indices=new int[Count*15];
-                int cursor=0;
+                // Ribbons and whole plants use the same rest templates as the baker.
+                var vertices=new List<Vector3>(Count*7);var colors=new List<Color>(Count*7);var indices=new List<int>(Count*15);
                 for(int i=0;i<Count;i++)
                 {
                     var b=blades[i];var dir=new Vector2(Mathf.Cos(b.angle),Mathf.Sin(b.angle));var sideDir=new Vector2(-dir.y,dir.x);
-                    int start=i*7;
+                    int start=vertices.Count;
+                    if(b.family!=GrassGeometryFamily.Ribbon)
+                    {
+                        var plant=GrassPlantGeometry.Get(b.family,0);
+                        foreach(var q in plant.vertices)
+                        {
+                            Vector2 off=b.height*b.bend*dir*q.y*q.y+b.width*(dir*q.x+sideDir*q.z);
+                            vertices.Add(b.root+new Vector3(off.x,b.height*q.y,off.y));
+                            Color color=q.w>1.5f?new Color(.9f,.57f,.045f):q.w>.5f?b.bloomColor:Color.Lerp(b.baseColor,b.tipColor,q.y);
+                            color.a=1;colors.Add(color);
+                        }
+                        foreach(int index in plant.indices)indices.Add(start+index);
+                        continue;
+                    }
                     for(int j=0;j<7;j++)
                     {
                         float t=j==6?1:(j/2)/3f,side=j==6?0:(j%2==0?-1:1);
                         Vector2 off=b.height*b.bend*dir*t*t+sideDir*(side*b.width*.5f*(1-t*t));
-                        vertices[start+j]=b.root+new Vector3(off.x,b.height*t,off.y);
-                        var color=Color.Lerp(b.baseColor,b.tipColor,t);color.a=1;colors[start+j]=color;
+                        vertices.Add(b.root+new Vector3(off.x,b.height*t,off.y));
+                        var color=Color.Lerp(b.baseColor,b.tipColor,t);color.a=1;colors.Add(color);
                     }
                     for(int j=0;j<2;j++)
                     {
-                        int a=start+j*2;indices[cursor++]=a;indices[cursor++]=a+2;indices[cursor++]=a+1;
-                        indices[cursor++]=a+1;indices[cursor++]=a+2;indices[cursor++]=a+3;
+                        int a=start+j*2;indices.Add(a);indices.Add(a+2);indices.Add(a+1);
+                        indices.Add(a+1);indices.Add(a+2);indices.Add(a+3);
                     }
-                    indices[cursor++]=start+4;indices[cursor++]=start+6;indices[cursor++]=start+5;
+                    indices.Add(start+4);indices.Add(start+6);indices.Add(start+5);
                 }
                 Mesh=new Mesh{name="Grass planting preview",hideFlags=HideFlags.HideAndDontSave,indexFormat=IndexFormat.UInt16};
-                Mesh.vertices=vertices;Mesh.colors=colors;Mesh.SetIndices(indices,MeshTopology.Triangles,0);
+                Mesh.SetVertices(vertices);Mesh.SetColors(colors);Mesh.SetIndices(indices,MeshTopology.Triangles,0);
+
             }
             catch{Dispose();throw;}
         }

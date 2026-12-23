@@ -74,7 +74,7 @@ In the **Lighting** section of **Appearance**, enable Transmission for the blade
 
 ## Planting preview
 
-Enable **Planting preview** in Placement to see static blades in the Scene view before building. It updates after editing stops, including species changes, masks, exclusions and source geometry changes. Small patches use full candidate density; larger patches use a reduced-density sample with an 8,192-candidate cap. The preview status reports the sampling density and number of blades. Very large source meshes can still take time to inspect.
+Enable **Planting preview** in Placement to see static blades in the Scene view before building. It updates after editing stops, including species changes, masks, exclusions and source geometry changes. Small patches use full candidate density; larger patches use a reduced-density sample with an 8,192-candidate cap (reduced further for whole-plant templates to keep the temporary mesh within 65,535 vertices). The preview status reports the sampling density and number of roots. Very large source meshes can still take time to inspect.
 
 The preview uses the baker's placement rules but approximates the final blade colours, width variation and rest shape; it does not simulate final lighting, wind, interaction, LODs or canopy. To compare against a new recipe, hide the old generated hierarchy with Unity's Scene visibility control. The preview never changes that visibility itself. It creates no scene objects or permanent assets, and is released when disabled, the inspector closes, or Play Mode begins. Build Grass remains the explicit operation that creates the actual renderer.
 
@@ -123,3 +123,11 @@ CPU numerical and source-contract tests are in `Checks`. The authoring update re
 ### Troubleshooting asset storage
 
 Version 0.28.1 saves generated sub-assets before verifying their import metadata. If the editor still reports a storage error, use **Tools > World Grass > Utilities > Test generated asset storage** for an isolated test of the same storage code. It creates and removes a uniquely named temporary asset. Check the Console for the result. Existing patches need no migration.
+
+### Additional vegetation
+
+The Species tab includes twelve presets: six original ribbon profiles and six new plant profiles (folded sedge, bunchgrass, golden seed heads, white and pink meadow flowers, and broadleaf groundcover). Select a geometry family for any additional species. For whole plants, width represents the overall spread rather than an individual leaf width. Flower / seed colour is independent of ground inheritance. The flower centre is a fixed golden accent.
+
+Density counts **roots**, not individual leaves or petals. The additional species presets use small mixture weights suitable as starting points in a grass field. For pure beds set Default grass weight to zero and lower density: e.g. 32–64 plants/m² for small flowers, 20–40 plants/m² for broadleaf cover, then inspect the preview. Existing ribbon recipes retain their geometry.
+
+Whole plants use opaque indexed templates, separate batches by geometry family, shared placement textures and the existing wind, lighting, masks, interactions and camera carriers. They retain their template at all distance bands while the existing density thinning reduces the number of roots. Aggregate canopy is not supported with whole-plant species. See `Documentation~/PlantGeometry.md` and the saved Test Range's Plant geometry station.

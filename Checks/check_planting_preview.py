@@ -7,7 +7,7 @@ class PlantingPreview(unittest.TestCase):
     def test_shared_scatter(self):
         self.assertEqual(B.count('ScatterRoots('),3)
         self.assertIn('progress,1d,0,out _',B)
-        self.assertIn('null,densityScale,PreviewCandidateLimit,out visited',B)
+        self.assertIn('null,densityScale,candidateLimit,out visited',B)
         self.assertEqual(B.count('placement.Allows(surfacePoint'),1)
     def test_budget_bounds_candidates(self):
         self.assertIn('PreviewCandidateLimit=8192',B)

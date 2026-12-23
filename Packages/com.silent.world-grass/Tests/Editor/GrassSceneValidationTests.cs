@@ -38,7 +38,7 @@ namespace WorldGrass.Editor.Tests
         {
             "01 Density", "02 Species", "03 Slopes and layers", "04 Placement and inheritance",
             "05 Wind shelter", "06 Interaction - optional SDK", "07 Lighting", "08 LOD and canopy",
-            "09 Large coordinates"
+            "09 Large coordinates", "10 Plant geometry"
         };
 
         [SetUp]
@@ -53,7 +53,7 @@ namespace WorldGrass.Editor.Tests
             // Support both the explicit validation fixture directory and the Package Manager import path.
             const string fixture = "Assets/WorldGrassSamples";
             var package = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(GrassPatch).Assembly);
-            string imported = "Assets/Samples/World Grass/" + (package != null ? package.version : "0.31.0-preview.4");
+            string imported = "Assets/Samples/World Grass/" + (package != null ? package.version : "0.31.0-preview.8");
             TestRangeFolder = AssetDatabase.IsValidFolder(fixture + "/TestRange") ? fixture + "/TestRange" : imported + "/Visual Test Range";
             BenchmarkFolder = AssetDatabase.IsValidFolder(fixture + "/RendererBenchmark") ? fixture + "/RendererBenchmark" : imported + "/Standalone Renderer Benchmark (not for VRChat)";
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -141,17 +141,17 @@ namespace WorldGrass.Editor.Tests
             foreach (var station in Stations)
                 Assert.IsTrue(scene.GetRootGameObjects().Any(g => g.name == station), "Missing station root: " + station);
             var systems = AuthoringInScene();
-            Assert.AreEqual(44, systems.Length, "Test Range must contain 44 Grass System components");
+            Assert.AreEqual(51, systems.Length, "Test Range must contain 51 Grass System components");
             foreach (var system in systems) AssertAuthoringResolves("Test Range", system);
             var cameras = Object.FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            Assert.AreEqual(48, cameras.Length, "Test Range should retain its 48 supplied cameras");
+            Assert.AreEqual(55, cameras.Length, "Test Range should retain its 55 supplied cameras");
             var enabled = cameras.Where(c => c.enabled && c.gameObject.activeInHierarchy).ToArray();
             Assert.AreEqual(1, enabled.Length, "Exactly the first supplied inspection camera should start enabled");
             int variants = Object.FindObjectsByType<WorldGrassAuthoring>(FindObjectsInactive.Include, FindObjectsSortMode.None)
                 .Count(a => a.settings.species != null && a.settings.species.Length > 0);
             Assert.GreaterOrEqual(variants, 7, "Expected the six species plots plus the mixture to have profiles");
             int densities = systems.Count(a => a.settings.density > 0);
-            Assert.GreaterOrEqual(densities, 44);
+            Assert.GreaterOrEqual(densities, 51);
             Assert.AreEqual(1,systems.Count(a=>(a.settings.paintStamps?.Length??0)==2));
             Assert.AreEqual(1,systems.Count(a=>a.settings.maskSource==GrassMaskSource.Texture && a.settings.placementMask));
             Assert.AreEqual(1,systems.Count(a=>a.settings.maskSource==GrassMaskSource.VertexColors));

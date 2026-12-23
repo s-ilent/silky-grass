@@ -1,3 +1,4 @@
+from plant_variant import without_plants
 """Source contracts for the scene authoring workflow. No Unity API execution."""
 import json, re, unittest, zipfile, hashlib
 from pathlib import Path
@@ -56,5 +57,5 @@ class SceneAuthoring(unittest.TestCase):
             self.assertIn('GrassSceneAuthoring.SelectedPatches()', (P/'Editor'/name).read_text())
     def test_no_rendering_change(self):
         hashes=json.loads((Path(__file__).parent/'shader_026_sha256.json').read_text())
-        for n,h in hashes.items():self.assertEqual(hashlib.sha256((P/'Shaders'/n).read_bytes()).hexdigest(),h,n)
+        for n,h in hashes.items():self.assertEqual(hashlib.sha256(without_plants((P/'Shaders'/n).read_text()).encode()).hexdigest(),h,n)
 if __name__=='__main__':unittest.main(verbosity=2)

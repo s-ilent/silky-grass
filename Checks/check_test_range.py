@@ -1,3 +1,4 @@
+from plant_variant import without_plants
 """Offline serialized sample contracts; not a Unity import or bake test."""
 import json,re,unittest,hashlib,struct
 from pathlib import Path
@@ -10,10 +11,10 @@ AUTHOR='4ad16b87a0f84c498d0d205cb8fc1936';RUNNER='f306e278ada15e84887f9848b29ccc
 class TestRange(unittest.TestCase):
     def test_visual_scene(self):
         f=V/'World Grass Test Range.unity';s=f.read_text()
-        for i,n in enumerate(['Density','Species','Slopes and layers','Placement and inheritance','Wind shelter','Interaction - optional SDK','Lighting','LOD and canopy','Large coordinates'],1):
+        for i,n in enumerate(['Density','Species','Slopes and layers','Placement and inheritance','Wind shelter','Interaction - optional SDK','Lighting','LOD and canopy','Large coordinates','Plant geometry'],1):
             self.assertIn(f'm_Name: "{i:02d} {n}"',s)
-        self.assertEqual(s.count('guid: '+AUTHOR),44)
-        self.assertEqual(len(re.findall(r'^--- !u!20 ',s,re.M)),48)
+        self.assertEqual(s.count('guid: '+AUTHOR),51)
+        self.assertEqual(len(re.findall(r'^--- !u!20 ',s,re.M)),55)
         for d in [64,128,256,512,1024]:self.assertIn(f'density: {d}\n',s)
         for p in [1000,10000,100000]:self.assertIn(f'm_Name: "{p}m FP32"',s)
         self.assertIn('vertexColors: 3',s); self.assertIn('aggregateLOD: 1',s);self.assertIn('bakeWindExposure: 1',s)
@@ -52,5 +53,5 @@ class TestRange(unittest.TestCase):
         for sample in manifest['samples']:self.assertTrue((P/sample['path']).is_dir())
     def test_no_shader_changes(self):
         hashes=json.loads((Path(__file__).parent/'shader_026_sha256.json').read_text())
-        for n,h in hashes.items():self.assertEqual(hashlib.sha256((P/'Shaders'/n).read_bytes()).hexdigest(),h,n)
+        for n,h in hashes.items():self.assertEqual(hashlib.sha256(without_plants((P/'Shaders'/n).read_text()).encode()).hexdigest(),h,n)
 if __name__=='__main__':unittest.main(verbosity=2)

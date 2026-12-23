@@ -16,13 +16,15 @@ namespace WorldGrass.Editor
         const int AtlasWidth=1024, MaxCarrierVertices=65535;
         const float NaturalBend=.22f;
         struct Root { public Vector3 p; public float h; public Color32 surface, normal, exposure; public byte species, angle; }
-        sealed class Block { public Vector3Int key; public int page, id, first; public Root[] roots; }
+        sealed class Block { public GrassGeometryFamily family; public Vector3Int key; public int page, id, first; public Root[] roots; }
         sealed class Baker
         {
             public GrassSettings s; public Shader shader; public GameObject root;
             public readonly List<Object> pending=new List<Object>();
             public GrassAggregateBuilder aggregate;
             public List<Block> blocks=new List<Block>(); public Texture2D roots, headers, surface, normals, traits, palette, exposure;
+            public GrassGeometryFamily family;
+            public int VerticesPerRoot(int lod)=>GrassPlantGeometry.VertexCount(family,lod);
             public GrassSpecies[] profiles; public bool useTraits, packedNormalTraits, packedSurfaceExposure;
             public float HeightMax, WidthMax;
             public readonly Dictionary<string,Mesh> meshes=new Dictionary<string,Mesh>();
@@ -45,6 +47,7 @@ namespace WorldGrass.Editor
                 if(m.HasProperty("_Specular")){m.SetFloat("_Specular",1);m.EnableKeyword("WG_SPECULAR");}
                 if(s.useLightVolumes)GrassLightVolumes.SpecializeMode(m);
                 if(keyword!=null)m.EnableKeyword(keyword);
+                if(family!=GrassGeometryFamily.Ribbon)m.EnableKeyword("WG_PLANT");
                 if(s.interactiveDeformation)m.EnableKeyword("WG_INTERACTION");
                 m.enableInstancing=keyword=="WG_NATIVE";
                 if(surface){m.EnableKeyword("WG_SURFACE");if(keyword!="WG_BAKED"){m.SetTexture("_Surface",surface);m.SetFloat("_SurfaceWidth",surface.width);}}
@@ -153,9 +156,9 @@ namespace WorldGrass.Editor
                     // Orientation-only bakes keep material styling and need no palette.
                     if(profiles.Length>1)
                     {
-                    // One four-texel row per profile; three texels used, no cross-row indirection.
+                    // One four-texel row per profile; the fourth is used only by plant geometry.
                     var data=new Color[4*profiles.Length];
-                    for(int i=0;i<profiles.Length;i++){var p=profiles[i];data[i*4]=new Color(p.widthMin,p.widthMax,p.bend,p.windResponse);data[i*4+1]=GrassSurfaceSampler.WorkingColor(p.rootColor);data[i*4+2]=GrassSurfaceSampler.WorkingColor(p.tipColor);}
+                    for(int i=0;i<profiles.Length;i++){var p=profiles[i];data[i*4]=new Color(p.widthMin,p.widthMax,p.bend,p.windResponse);data[i*4+1]=GrassSurfaceSampler.WorkingColor(p.rootColor);data[i*4+2]=GrassSurfaceSampler.WorkingColor(p.tipColor);data[i*4+3]=GrassSurfaceSampler.WorkingColor(p.bloomColor);}
                     palette=new Texture2D(4,profiles.Length,TextureFormat.RGBAFloat,false,true);Setup(palette);palette.SetPixels(data);palette.Apply(false,false);Save(palette,"speciesPalette");
                     }
                 }
@@ -189,18 +192,23 @@ namespace WorldGrass.Editor
             { int h=Mathf.Max(1,(count+width-1)/width);if(width>SystemInfo.maxTextureSize||h>SystemInfo.maxTextureSize)throw new InvalidOperationException("Data atlas exceeds maximum texture dimensions.");return h; }
             public Mesh Carrier(int lod,int slots,Bounds bounds,string key)
             {
+                key=family==GrassGeometryFamily.Ribbon?key:family+"_"+key;
                 if(meshes.TryGetValue(key,out var existing))return existing;
                 var m=BuildMesh(lod,slots,bounds,null);meshes.Add(key,Save(m,"carrier_"+key));return m;
             }
             Mesh BuildMesh(int lod,int slots,Bounds bounds,List<(Root r,int rank,int id)> baked)
             {
-                int sections=3-lod,vpb=sections*2+1;
+                var plant=family!=GrassGeometryFamily.Ribbon?GrassPlantGeometry.Get(family,lod):null;
+                int sections=3-lod,vpb=VerticesPerRoot(lod);
+                if((long)slots*vpb>MaxCarrierVertices)throw new InvalidOperationException("Carrier exceeds 16-bit vertex limit.");
+                var plantUV=plant==null?null:new List<Vector4>(slots*vpb);
+                var plantNormals=plant==null?null:new List<Vector3>(slots*vpb);
                 var verts=new Vector3[slots*vpb];var uv=baked==null?null:new List<Vector4>(verts.Length);
                 var uv1=baked==null?null:new List<Vector4>(verts.Length);var uv2=baked==null?null:new List<Vector2>(verts.Length);
                 var colors=baked!=null&&surface?new List<Color32>(verts.Length):null;
                 var uv3=baked!=null&&normals?new List<Vector2>(verts.Length):null;
                 var uv4=baked!=null&&exposure?new List<Vector4>(verts.Length):null;
-                var ix=new int[slots*(sections*2-1)*3];int cursor=0;
+                var ix=new int[slots*(plant==null?(sections*2-1)*3:plant.indices.Count)];int cursor=0;
                 for(int i=0;i<slots;i++)
                 {
                     var br=baked==null?default:baked[i];Vector2 sideDir=default,lean=default;float width=0;
@@ -209,13 +217,15 @@ namespace WorldGrass.Editor
                     {
                         float t=j==vpb-1?1:(j/2)/(float)sections, side=j==vpb-1?0:(j%2==0?-1:1);
                         int vi=i*vpb+j;
+                        if(plant!=null){t=plant.vertices[j].y;side=0;plantUV.Add(plant.vertices[j]);plantNormals.Add(plant.normals[j]);}
                         // Explicit codes in POSITION survive index/vertex reordering. No UV stream for procedural carriers.
-                        if(baked==null)verts[vi]=new Vector3((i%256)/256f,(i/256)/256f,(j+lod*8)/32f);
+                        if(baked==null)verts[vi]=new Vector3((i%256)/256f,(i/256)/256f,((plant==null?j:0)+lod*8)/32f);
                         else uv.Add(new Vector4(br.rank,t,side,lod));
                         if(baked!=null)
                         {
                             Vector2 off=br.r.h*lean*t*t+sideDir*(side*width*.5f*(1-t*t));
                             verts[vi]=br.r.p+new Vector3(off.x,br.r.h*t,off.y);
+                            if(plant!=null){var q=plant.vertices[j];Vector2 radial=new Vector2(sideDir.y,-sideDir.x)*q.x+sideDir*q.z;verts[vi]+=new Vector3(radial.x*width,0,radial.y*width);}
                             uv1.Add(new Vector4(br.r.p.x,br.r.p.y,br.r.p.z,br.r.h));uv2.Add(new Vector2(br.id,useTraits?br.r.species+256*br.r.angle:0));
                             if(colors!=null)colors.Add(br.r.surface);
                             if(uv3!=null)uv3.Add(new Vector2(br.r.normal.r/255f,br.r.normal.g/255f));
@@ -223,11 +233,13 @@ namespace WorldGrass.Editor
                         }
                     }
                     int start=i*vpb;
+                    if(plant!=null){foreach(int index in plant.indices)ix[cursor++]=start+index;continue;}
                     for(int j=0;j<sections-1;j++){int a=start+j*2;ix[cursor++]=a;ix[cursor++]=a+2;ix[cursor++]=a+1;ix[cursor++]=a+1;ix[cursor++]=a+2;ix[cursor++]=a+3;}
                     ix[cursor++]=start+vpb-3;ix[cursor++]=start+vpb-1;ix[cursor++]=start+vpb-2;
                 }
                 var mesh=new Mesh {indexFormat=IndexFormat.UInt16};mesh.vertices=verts;if(baked!=null)mesh.SetUVs(0,uv);
                 if(baked!=null){mesh.SetUVs(1,uv1);mesh.SetUVs(2,uv2);if(colors!=null)mesh.SetColors(colors);if(uv3!=null)mesh.SetUVs(3,uv3);if(uv4!=null)mesh.SetUVs(4,uv4);}
+                if(plant!=null){mesh.SetUVs(5,plantUV);mesh.SetUVs(6,plantNormals);}
                 mesh.SetIndices(ix,MeshTopology.Triangles,0,false);
                 var sub=mesh.GetSubMesh(0);sub.bounds=bounds;sub.firstVertex=0;sub.vertexCount=verts.Length;
                 mesh.SetSubMesh(0,sub,MeshUpdateFlags.DontRecalculateBounds);mesh.bounds=bounds;
@@ -265,17 +277,17 @@ namespace WorldGrass.Editor
                     }
                     if(max==0)continue;
                     int stride=1<<(2*lod);
-                    var plan=GrassCapacityPlanner.Choose(lists,rootCounts,s.capacity,lod,s.splitPartialBlocks,s.adaptiveCarrierCapacity,MaxCarrierVertices);
+                    var plan=GrassCapacityPlanner.Choose(lists,rootCounts,s.capacity,lod,s.splitPartialBlocks,s.adaptiveCarrierCapacity,MaxCarrierVertices,VerticesPerRoot(lod));
                     if(s.adaptiveCarrierCapacity)
                     {
-                        var legacy=GrassCapacityPlanner.Choose(lists,rootCounts,s.capacity,lod,s.splitPartialBlocks,false,MaxCarrierVertices);
-                        Debug.Log($"World Grass {label} LOD {lod}: carrier slots {GrassCapacityPlanner.Slots(legacy):N0} -> {GrassCapacityPlanner.Slots(plan):N0}; draws {GrassCapacityPlanner.Draws(legacy,MaxCarrierVertices,7-2*lod)} -> {GrassCapacityPlanner.Draws(plan,MaxCarrierVertices,7-2*lod)}.",parent);
+                        var legacy=GrassCapacityPlanner.Choose(lists,rootCounts,s.capacity,lod,s.splitPartialBlocks,false,MaxCarrierVertices,VerticesPerRoot(lod));
+                        Debug.Log($"World Grass {label} LOD {lod}: carrier slots {GrassCapacityPlanner.Slots(legacy):N0} -> {GrassCapacityPlanner.Slots(plan):N0}; draws {GrassCapacityPlanner.Draws(legacy,MaxCarrierVertices,VerticesPerRoot(lod))} -> {GrassCapacityPlanner.Draws(plan,MaxCarrierVertices,VerticesPerRoot(lod))}.",parent);
                     }
                     // Optional regional subdivision: all blocks still belong to exactly one
                     // carrier group. Camera lists remain omnidirectional and conservative.
                     List<Block>[] splitGroups=null;List<int>[][] splitLists=null;
                     List<GrassCapacityPlanner.Bucket>[] splitPlans=null;
-                    int vpb=7-2*lod;
+                    int vpb=VerticesPerRoot(lod);
                     long baseSlots=GrassCapacityPlanner.Slots(plan);
                     int baseDraws=GrassCapacityPlanner.Draws(plan,MaxCarrierVertices,vpb);
                     if(allowViewPartition && s.partitionRegionalViews && group.Count>1 && baseSlots>0)
@@ -309,7 +321,7 @@ namespace WorldGrass.Editor
                                     if(children[child][i]==null)children[child][i]=new List<int>();
                                     children[child][i].Add(id);
                                 }
-                            var plans=children.Select(c=>GrassCapacityPlanner.Choose(c,rootCounts,s.capacity,lod,s.splitPartialBlocks,s.adaptiveCarrierCapacity,MaxCarrierVertices)).ToArray();
+                            var plans=children.Select(c=>GrassCapacityPlanner.Choose(c,rootCounts,s.capacity,lod,s.splitPartialBlocks,s.adaptiveCarrierCapacity,MaxCarrierVertices,VerticesPerRoot(lod))).ToArray();
                             if(plans.Any(p=>p.Count==0))continue;
                             long sumSlots=plans.Sum(p=>GrassCapacityPlanner.Slots(p));
                             int sumDraws=plans.Sum(p=>GrassCapacityPlanner.Draws(p,MaxCarrierVertices,vpb));
@@ -348,7 +360,7 @@ namespace WorldGrass.Editor
                         var data=GrassCameraLookup.Encode(selected,Include,s.compactCameraLists,out int storedEntries,out long logicalEntries);
                         if(s.compactCameraLists)Debug.Log($"World Grass {carrierLabel} LOD {lod} capacity {capacity}: {logicalEntries:N0} logical references, {storedEntries:N0} stream references (singleton IDs inline; identical lists shared).",parent);
                         var lookup=FloatTexture(data,carrierLabel+"_lookup"+lod+"_c"+capacity);lookupTexels+=lookup.width*(long)lookup.height;
-                        int slots=capacity>>(2*lod),maxBlocks=MaxCarrierVertices/((7-2*lod)*slots);
+                        int slots=capacity>>(2*lod),maxBlocks=MaxCarrierVertices/(VerticesPerRoot(lod)*slots);
                         // Exact union over every cell, using the same ordered filtering as Encode.
                         // A draw's slot interval is fixed, even though its block IDs vary by cell.
                         var drawIDs=s.tightCarrierBounds?GrassCameraLookup.DrawMembership(selected,Include,peak,maxBlocks):null;
@@ -370,12 +382,12 @@ namespace WorldGrass.Editor
                     }
                 }
             }
-            public void Native(Transform parent)
+            public void Native(Transform parent,List<Block> familyBlocks)
             {
                 Vector3 ext=Size*.5f;float pad=HeightMax+2*WidthMax+.025f;
                 Bounds bounds=new Bounds(Vector3.zero,Size+new Vector3(2*pad,2*HeightMax+.05f,2*pad));
                 var carriers=Enumerable.Range(0,3).Select(l=>Carrier(l,s.capacity>>(2*l),bounds,"native_"+l)).ToArray();
-                foreach(var group in blocks.GroupBy(b=>(region:new Vector3Int(FloorDiv(b.key.x,8),FloorDiv(b.key.y,8),FloorDiv(b.key.z,8)),b.page)))
+                foreach(var group in familyBlocks.GroupBy(b=>(region:new Vector3Int(FloorDiv(b.key.x,8),FloorDiv(b.key.y,8),FloorDiv(b.key.z,8)),b.page)))
                 {
                     var start=group.Key.region*8;var map=new Color[512];
                     foreach(var b in group){var k=b.key-start;map[k.x+8*(k.z+8*k.y)]=new Color(b.id+1,0,0,0);}
@@ -412,15 +424,15 @@ namespace WorldGrass.Editor
                 }
                 Debug.Log($"World Grass aggregate: {aggregate.patches.Count:N0} footprints, {aggregate.representedRoots:N0} source roots, {vertices:N0} vertices, {triangles:N0} triangles, {renderers:N0} renderers. Counts before culling.",parent);
             }
-            public void Baked(Transform parent)
+            public void Baked(Transform parent,List<Block> familyBlocks)
             {
                 var m=Mat("baked","WG_BAKED");
-                foreach(var group in blocks.GroupBy(b=>new Vector2Int(FloorDiv(b.key.x,s.regionTiles),FloorDiv(b.key.z,s.regionTiles))))
+                foreach(var group in familyBlocks.GroupBy(b=>new Vector2Int(FloorDiv(b.key.x,s.regionTiles),FloorDiv(b.key.z,s.regionTiles))))
                 {
                     Bounds bounds=BoundsFor(group);Vector3 pivot=bounds.center;
                     for(int lod=0;lod<3;lod++)
                     {
-                        var list=new List<(Root r,int rank,int id)>();int limit=MaxCarrierVertices/(7-2*lod),stride=1<<(2*lod);
+                        var list=new List<(Root r,int rank,int id)>();int limit=MaxCarrierVertices/VerticesPerRoot(lod),stride=1<<(2*lod);
                         foreach(var b in group)for(int i=0;i<b.roots.Length;i+=stride)
                         {
                             Root r=b.roots[i];
@@ -495,7 +507,8 @@ namespace WorldGrass.Editor
             if(s.bakeWindExposure && !(s.windShelterDistance>=.5f&&s.windShelterDistance<=128&&s.windExposureCellSize>=.1f&&s.windExposureCellSize<=4&&s.windSampleHeight>=.05f&&s.windSampleHeight<=4&&s.windShelterMinimum>=0&&s.windShelterMinimum<=1))throw new ArgumentException("Invalid wind exposure settings.");
             var extraSpecies=s.species??Array.Empty<GrassSpecies>();
             if(extraSpecies.Length>255 || !(s.clumpOrientation>=0&&s.clumpOrientation<=1) || !(s.defaultSpeciesWeight>=0&&s.defaultSpeciesWeight<=10000))throw new ArgumentException("Invalid species settings (maximum 255 additional profiles).");
-            foreach(var p in extraSpecies)if(p==null || !(p.weight>=0&&p.weight<=10000&&p.heightMin>=.01f&&p.heightMax>=p.heightMin&&p.heightMax<=4&&p.widthMin>0&&p.widthMax>=p.widthMin&&p.widthMax<=1&&p.bend>=0&&p.bend<=.45f&&p.windResponse>=0&&p.windResponse<=2))throw new ArgumentException("Invalid grass species profile.");
+            foreach(var p in extraSpecies)if(p==null || !Enum.IsDefined(typeof(GrassGeometryFamily),p.geometry) || !(p.weight>=0&&p.weight<=10000&&p.heightMin>=.01f&&p.heightMax>=p.heightMin&&p.heightMax<=4&&p.widthMin>0&&p.widthMax>=p.widthMin&&p.widthMax<=1&&p.bend>=0&&p.bend<=.45f&&p.windResponse>=0&&p.windResponse<=2))throw new ArgumentException("Invalid grass species profile.");
+            if(s.aggregateLOD && extraSpecies.Any(p=>p.weight>0 && p.geometry!=GrassGeometryFamily.Ribbon))throw new ArgumentException("Distant canopy is not supported for mixed plant geometry. Disable canopy or use ribbon species only.");
             return new[]{new GrassSpecies{name="Default",weight=s.defaultSpeciesWeight,heightMin=s.heightMin,heightMax=s.heightMax,widthMin=s.widthMin,widthMax=s.widthMax,bend=NaturalBend,windResponse=1,rootColor=s.rootColor,tipColor=s.tipColor}}.Concat(extraSpecies).ToArray();
         }
         static Dictionary<Vector3Int,List<Root>> ScatterRoots(MeshFilter[] filters,Baker b,GrassSurfaceSampler sampler,GrassPlacementMask placement,GrassWindExposure wind,System.Random rng,System.Random maskRandom,Action<string,float> progress,double densityScale,int candidateLimit,out int visited)
@@ -575,17 +588,19 @@ namespace WorldGrass.Editor
         {
             internal Vector3 root;
             internal float height,width,bend,angle;
-            internal Color baseColor,tipColor;
+            internal Color baseColor,tipColor,bloomColor;
+            internal GrassGeometryFamily family;
         }
         internal static List<PreviewBlade> PreviewRoots(IEnumerable<MeshFilter> sources,GrassSettings s,double candidates,out double densityScale,out int visited)
         {
             var profiles=ValidateProfiles(s);
             if(double.IsNaN(candidates)||double.IsInfinity(candidates)||candidates<0)throw new ArgumentException("Invalid preview estimate.");
             // Leave headroom for stochastic rounding on the reduced-density path.
-            densityScale=candidates<=PreviewCandidateLimit*.75?1d:PreviewCandidateLimit*.75/candidates;
+            int candidateLimit=Math.Min(PreviewCandidateLimit,65535/profiles.Where(p=>p.weight>0).Select(p=>GrassPlantGeometry.VertexCount(p.geometry,0)).DefaultIfEmpty(7).Max());
+            densityScale=candidates<=candidateLimit*.75?1d:candidateLimit*.75/candidates;
             var b=new Baker{s=s,profiles=profiles,useTraits=profiles.Length>1||s.clumpOrientation>0};
             var sampler=new GrassSurfaceSampler(s);var placement=new GrassPlacementMask(s,sampler);
-            var tiles=ScatterRoots(OrderedSources(sources),b,sampler,placement,null,new System.Random(s.seed),new System.Random(unchecked(s.seed^0x3f2985a1)),null,densityScale,PreviewCandidateLimit,out visited);
+            var tiles=ScatterRoots(OrderedSources(sources),b,sampler,placement,null,new System.Random(s.seed),new System.Random(unchecked(s.seed^0x3f2985a1)),null,densityScale,candidateLimit,out visited);
             var result=new List<PreviewBlade>(b.total);uint id=0;
             foreach(var tile in tiles.OrderBy(t=>t.Key.x).ThenBy(t=>t.Key.y).ThenBy(t=>t.Key.z))
                 foreach(var root in tile.Value)
@@ -595,7 +610,7 @@ namespace WorldGrass.Editor
                     var baseColor=GrassSurfaceSampler.WorkingColor(profile.rootColor);
                     var tipColor=GrassSurfaceSampler.WorkingColor(profile.tipColor);
                     if(s.inheritGroundColor){baseColor=Color.Lerp(baseColor,ground,.65f);tipColor=Color.Lerp(tipColor,ground,.15f);}
-                    result.Add(new PreviewBlade{root=root.p,height=root.h,width=Mathf.Lerp(profile.widthMin,profile.widthMax,r2),bend=profile.bend*Mathf.Lerp(.4f,1,r2),angle=(b.useTraits?root.angle/256f:rnd)*2*Mathf.PI,baseColor=baseColor,tipColor=tipColor});
+                    result.Add(new PreviewBlade{root=root.p,height=root.h,width=Mathf.Lerp(profile.widthMin,profile.widthMax,r2),bend=profile.bend*Mathf.Lerp(.4f,1,r2),angle=(b.useTraits?root.angle/256f:rnd)*2*Mathf.PI,baseColor=baseColor,tipColor=tipColor,family=profile.geometry,bloomColor=GrassSurfaceSampler.WorkingColor(profile.bloomColor)});
                 }
             return result;
         }
@@ -621,7 +636,9 @@ namespace WorldGrass.Editor
             int first=0;
             foreach(var tile in tiles.OrderBy(t=>t.Key.x).ThenBy(t=>t.Key.y).ThenBy(t=>t.Key.z))
             {
-                var list=tile.Value;
+                foreach(var familyGroup in tile.Value.GroupBy(r=>profiles[r.species].geometry).OrderBy(g=>g.Key))
+                {
+                var list=familyGroup.ToList();
                 if(s.spatialLODOrder)
                 {
                     Vector3 origin=b.Origin(tile.Key);
@@ -631,7 +648,8 @@ namespace WorldGrass.Editor
                 }
                 else for(int i=list.Count-1;i>0;i--){int j=rng.Next(i+1);var tmp=list[i];list[i]=list[j];list[j]=tmp;}
                 for(int i=0;i<list.Count;i+=s.capacity)
-                { int n=Mathf.Min(s.capacity,list.Count-i);b.blocks.Add(new Block{key=tile.Key,page=i/s.capacity,id=b.blocks.Count,first=first,roots=list.GetRange(i,n).ToArray()});first+=n; }
+                { int n=Mathf.Min(s.capacity,list.Count-i);b.blocks.Add(new Block{family=familyGroup.Key,key=tile.Key,page=i/s.capacity,id=b.blocks.Count,first=first,roots=list.GetRange(i,n).ToArray()});first+=n; }
+                }
             }
             bool committed=false;
             try
@@ -648,10 +666,21 @@ namespace WorldGrass.Editor
                     build(go.transform);go.SetActive(active);active=false;
                     Debug.Log($"World Grass {mode}: {b.rendererCount-oldR:N0} renderers; {b.carrierVertices-oldV:N0} unique mesh vertices; {b.carrierIndices-oldI:N0} indices; {b.lookupTexels-oldL:N0} camera lookup texels; {b.submittedSlots-oldS:N0} total renderer vertex capacity (before culling/instancing)",go);
                 }
-                Build(GrassBackend.Camera,t=>b.Camera(t,b.blocks,"global"));
-                Build(GrassBackend.Native,b.Native);
-                Build(GrassBackend.Regional,t=>{int region=0;foreach(var g in b.blocks.GroupBy(x=>new Vector2Int(FloorDiv(x.key.x,s.regionTiles),FloorDiv(x.key.z,s.regionTiles))))b.Camera(b.Group(g.Key.ToString(),t).transform,g.ToList(),"region"+region++,true);});
-                Build(GrassBackend.Baked,b.Baked);
+                void Families(Transform parent,Action<Transform,List<Block>,string> emit)
+                {
+                    var groups=b.blocks.GroupBy(x=>x.family).OrderBy(g=>g.Key).ToArray();
+                    foreach(var group in groups)
+                    {
+                        b.family=group.Key;string label=group.Key==GrassGeometryFamily.Ribbon?"global":group.Key.ToString();
+                        var destination=groups.Length==1&&group.Key==GrassGeometryFamily.Ribbon?parent:b.Group(group.Key.ToString(),parent).transform;
+                        emit(destination,group.ToList(),label);
+                    }
+                    b.family=GrassGeometryFamily.Ribbon;
+                }
+                Build(GrassBackend.Camera,t=>Families(t,(p,g,label)=>b.Camera(p,g,label)));
+                Build(GrassBackend.Native,t=>Families(t,(p,g,label)=>b.Native(p,g)));
+                Build(GrassBackend.Regional,t=>Families(t,(p,bs,label)=>{int region=0;foreach(var g in bs.GroupBy(x=>new Vector2Int(FloorDiv(x.key.x,s.regionTiles),FloorDiv(x.key.z,s.regionTiles))))b.Camera(b.Group(g.Key.ToString(),p).transform,g.ToList(),(label=="global"?"":label+"_")+"region"+region++,true);}));
+                Build(GrassBackend.Baked,t=>Families(t,(p,g,label)=>b.Baked(p,g)));
                 if(b.aggregate!=null && b.aggregate.patches.Count>0){progress?.Invoke("Building distant canopy",.9f);b.Aggregate(b.Group("Shared distant aggregate (optional)",b.root.transform).transform);}
                 progress?.Invoke("Saving generated assets",.95f);
                 // Carry live material settings forward; only bake-dependent fields come from the recipe.

@@ -19,9 +19,9 @@ namespace WorldGrass.Editor
         internal static int Draws(List<Bucket> plan,int vertexLimit,int vpb)
         {int n=0;foreach(var b in plan){int per=vertexLimit/(vpb*b.max);n+=(b.peak+per-1)/per;}return n;}
 
-        internal static List<Bucket> Choose(List<int>[] lists,int[] rootCounts,int capacity,int lod,bool split,bool adaptive,int vertexLimit)
+        internal static List<Bucket> Choose(List<int>[] lists,int[] rootCounts,int capacity,int lod,bool split,bool adaptive,int vertexLimit,int verticesPerRoot=0)
         {
-            int stride=1<<(2*lod), cap=capacity/stride, vpb=7-2*lod;
+            int stride=1<<(2*lod), cap=capacity/stride, vpb=verticesPerRoot>0?verticesPerRoot:7-2*lod;
             int peak=0,smallPeak=0,largePeak=0,largest=0;
             int small=capacity/4/stride;
             // The legacy split used a minimum of 16 full-resolution roots.

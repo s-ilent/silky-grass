@@ -207,7 +207,7 @@ namespace WorldGrass.Editor
         {
             if(!showPreview)return;
             string status=analysisPending?"Updating…":plantingPreview==null?"Unavailable":
-                $"{plantingPreview.Count:N0} blades · {plantingPreview.DensityScale:P1} density";
+                $"{plantingPreview.Count:N0} roots · {plantingPreview.DensityScale:P1} density";
             if(!analysisPending && plantingPreview!=null && plantingPreview.CandidatesVisited>=WorldGrassBaker.PreviewCandidateLimit)status+=" (capped)";
             EditorGUILayout.LabelField(Label("Preview","Static sampled geometry; final wind, lighting, LOD and shading are not simulated."),new GUIContent(status));
             if(!analysisPending && !string.IsNullOrEmpty(plantingPreviewError))EditorGUILayout.HelpBox(plantingPreviewError,MessageType.Warning);
@@ -444,7 +444,7 @@ namespace WorldGrass.Editor
             }
             else if(speciesIndex<=list.arraySize)
                 GrassSpeciesPresetEditor.DrawProfile(list.GetArrayElementAtIndex(speciesIndex-1));
-            EditorGUILayout.LabelField("Weights divide the planting density; they do not add more blades. Set the default grass weight to zero to plant only the additional species.",EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("Weights divide the planting density between blades and whole plants. Set the default grass weight to zero to plant only the additional species. Whole plants have multiple leaves or petals per root; start with a lower density for pure flower or groundcover beds.",EditorStyles.wordWrappedMiniLabel);
         }
         void AddSpecies(GrassSpecies profile)
         {
@@ -609,7 +609,7 @@ namespace WorldGrass.Editor
         internal static void DrawProfile(SerializedProperty p)
         {
             void Draw(string field,string label,string tip)=>EditorGUILayout.PropertyField(p.FindPropertyRelative(field),new GUIContent(label,tip));
-            Draw("name","Name","Name displayed in the patch's species list.");Draw("materialFilter","Material names","Comma-separated source material name fragments; empty means eligible everywhere.");Draw("weight","Relative weight","Share of eligible candidate roots.");Draw("heightMin","Minimum height (m)","Shortest blade of this species.");Draw("heightMax","Maximum height (m)","Tallest blade of this species.");Draw("widthMin","Minimum width (m)","Narrowest blade before compensation.");Draw("widthMax","Maximum width (m)","Widest blade before compensation.");Draw("bend","Natural lean","Baseline bend of a blade at rest.");Draw("windResponse","Wind response","Multiplier for wind deformation.");Draw("rootColor","Root colour","Tint at the blade base.");Draw("tipColor","Tip colour","Tint at the blade tip.");
+            Draw("name","Name","Name displayed in the patch's species list.");Draw("geometry","Geometry","Blade or whole-plant shape. Width is the overall spread for whole plants.");Draw("materialFilter","Material names","Comma-separated source material name fragments; empty means eligible everywhere.");Draw("weight","Relative weight","Share of eligible candidate roots.");Draw("heightMin","Minimum height (m)","Shortest blade of this species.");Draw("heightMax","Maximum height (m)","Tallest blade of this species.");Draw("widthMin","Minimum width (m)","Narrowest blade before compensation.");Draw("widthMax","Maximum width (m)","Widest blade before compensation.");Draw("bend","Natural lean","Baseline bend of a blade at rest.");Draw("windResponse","Wind response","Multiplier for wind deformation.");Draw("rootColor","Root colour","Tint at the blade base.");Draw("tipColor","Tip colour","Tint at the blade tip.");using(new EditorGUI.DisabledScope(p.FindPropertyRelative("geometry").enumValueIndex!=3 && p.FindPropertyRelative("geometry").enumValueIndex!=4))Draw("bloomColor","Flower / seed colour","Colour of petals or seed heads, independent of leaf pigment.");
         }
         public override void OnInspectorGUI(){serializedObject.Update();DrawProfile(serializedObject.FindProperty("profile"));serializedObject.ApplyModifiedProperties();}
     }

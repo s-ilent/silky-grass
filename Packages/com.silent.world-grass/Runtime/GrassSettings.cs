@@ -5,6 +5,7 @@ using UnityEngine;
 namespace WorldGrass.Editor
 {
     public enum GrassVertexColorMode { Ignore, Albedo, AmbientOcclusionRGB, AmbientOcclusionAlpha, AlbedoAndAmbientOcclusionAlpha }
+    public enum GrassGeometryFamily { Ribbon=0, FoldedBlade=1, Tuft=2, SeedHead=3, Flower=4, Rosette=5 }
     public enum GrassMaskSource { None, Texture, VertexColors }
     [Flags] public enum GrassBackend { Camera=1, Native=2, Regional=4, Baked=8, All=15 }
     [Serializable] public struct GrassPaintStamp
@@ -66,6 +67,8 @@ namespace WorldGrass.Editor
     [Serializable] public sealed class GrassSpecies
     {
         public string name="Long grass", materialFilter="";
+        public GrassGeometryFamily geometry;
+        public Color bloomColor=new Color(.95f,.85f,.55f);
         public float weight=1, heightMin=.25f, heightMax=.55f, widthMin=.012f, widthMax=.026f;
         [Range(0,.45f)] public float bend=.27f;
         [Range(0,2)] public float windResponse=1.2f;

@@ -1,3 +1,4 @@
+from plant_variant import without_plants
 """Independent reference and source checks for 0.26 coverage / reflection (not GPU execution)."""
 import math, random, unittest, re, json, hashlib
 from pathlib import Path
@@ -71,6 +72,6 @@ class Specular(unittest.TestCase):
     def test_disabled_shader_source_matches_v25(self):
         expected=json.loads((Path(__file__).parent/'shader_025_sha256.json').read_text())
         for name,sha in expected.items():
-            data=without_specular((P/'Shaders'/name).read_text())
+            data=without_specular(without_plants((P/'Shaders'/name).read_text()))
             self.assertEqual(hashlib.sha256(data.encode()).hexdigest(),sha,name)
 if __name__=='__main__':unittest.main(verbosity=2)

@@ -15368,3 +15368,2279 @@ Camera:
   m_OcclusionCulling: 1
   m_StereoConvergence: 10
   m_StereoSeparation: 0.022
+
+--- !u!1 &2000
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2001}
+  m_Layer: 0
+  m_Name: "10 Plant geometry"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2001
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2000}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 2250, y: 0, z: 300}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 2003}
+  - {fileID: 2005}
+  - {fileID: 2007}
+  m_Father: {fileID: 0}
+  m_RootOrder: 11
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &2002
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2003}
+  m_Layer: 0
+  m_Name: "Planting surfaces"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2003
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2002}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 2101}
+  - {fileID: 2111}
+  - {fileID: 2121}
+  - {fileID: 2131}
+  - {fileID: 2141}
+  - {fileID: 2151}
+  - {fileID: 2161}
+  m_Father: {fileID: 2001}
+  m_RootOrder: 0
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &2004
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2005}
+  m_Layer: 0
+  m_Name: "Grass systems"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2005
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2004}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 2105}
+  - {fileID: 2115}
+  - {fileID: 2125}
+  - {fileID: 2135}
+  - {fileID: 2145}
+  - {fileID: 2155}
+  - {fileID: 2165}
+  m_Father: {fileID: 2001}
+  m_RootOrder: 1
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &2006
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2007}
+  m_Layer: 0
+  m_Name: "Inspection cameras"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2007
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2006}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 2108}
+  - {fileID: 2118}
+  - {fileID: 2128}
+  - {fileID: 2138}
+  - {fileID: 2148}
+  - {fileID: 2158}
+  - {fileID: 2168}
+  m_Father: {fileID: 2001}
+  m_RootOrder: 2
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+
+--- !u!1 &2100
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2101}
+  - component: {fileID: 2102}
+  - component: {fileID: 2103}
+  m_Layer: 0
+  m_Name: "Folded sedge surface"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2101
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2100}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 5, y: 1, z: 5}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2003}
+  m_RootOrder: 0
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!33 &2102
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2100}
+  m_Mesh: {fileID: 4300000, guid: c4cfcedada3c5ee0946f53ac95b57bb8, type: 2}
+--- !u!23 &2103
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2100}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: 93127d4767825f06a19534e504f0efbb, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &2104
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2105}
+  - component: {fileID: 2106}
+  m_Layer: 0
+  m_Name: "Folded sedge"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2105
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2104}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2005}
+  m_RootOrder: 0
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2106
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2104}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4ad16b87a0f84c498d0d205cb8fc1936, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  settings:
+    backends: 1
+    density: 128
+    tileSize: 2
+    verticalSlice: 2
+    cameraCellSize: 8
+    heightMin: 0.09
+    heightMax: 0.3
+    widthMin: 0.016
+    widthMax: 0.034
+    maxSlope: 50
+    rootOffset: -0.005
+    nearDistance: 12
+    midDistance: 24
+    farDistance: 48
+    capacity: 256
+    seed: 1978
+    maxBlades: 1000000
+    maxLookupEntries: 4000000
+    regionTiles: 32
+    compactRoots: 1
+    splitPartialBlocks: 1
+    spatialLODOrder: 1
+    adaptiveCarrierCapacity: 1
+    partitionRegionalViews: 1
+    tightCarrierBounds: 1
+    packAttributes: 1
+    specializeDataFormats: 1
+    compactCameraLists: 1
+    clumpDensity: 0
+    clumpHeight: 0.35
+    clumpSize: 1.2
+    clumpOrientation: 0.35
+    defaultSpeciesWeight: 0
+    species:
+    - name: "Folded sedge"
+      materialFilter: ""
+      geometry: 1
+      bloomColor: {r: 1, g: 1, b: 1, a: 1}
+      weight: 0.25
+      heightMin: 0.22
+      heightMax: 0.5
+      widthMin: 0.025
+      widthMax: 0.055
+      bend: 0.2
+      windResponse: 0.85
+      rootColor: {r: 0.14, g: 0.29, b: 0.09, a: 1}
+      tipColor: {r: 0.52, g: 0.66, b: 0.25, a: 1}
+    aggregateLOD: 0
+    useLightVolumes: 0
+    interactiveDeformation: 0
+    bakeWindExposure: 0
+    windOccluders: []
+    windShelterDistance: 12
+    windExposureCellSize: 0.5
+    windSampleHeight: 0.35
+    windShelterMinimum: 0.15
+    aggregateDistance: 96
+    aggregateCellSize: 1.5
+    aggregateMinDensity: 48
+    aggregateMinRoots: 12
+    aggregateHeight: 0.55
+    paintFromEmpty: 0
+    paintStamps: []
+    materialFilter: ""
+    inheritGroundColor: 1
+    inheritSurfaceNormal: 1
+    sampleAlbedoTexture: 0
+    vertexColors: 0
+    vertexColorsAreSRGB: 0
+    albedoTextureProperty: ""
+    surfaceTextureLimit: 1024
+    rootColor: {r: 0.18, g: 0.27, b: 0.07, a: 1}
+    tipColor: {r: 0.53, g: 0.64, b: 0.22, a: 1}
+  includeChildren: 0
+  surfaces:
+  - {fileID: 2100}
+  shelters: []
+  exclusions: []
+  outputAsset: {fileID: 0}
+--- !u!1 &2107
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2108}
+  - component: {fileID: 2109}
+  m_Layer: 0
+  m_Name: "Folded sedge camera"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2108
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2107}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.16018224, y: 0, z: 0, w: 0.98708746}
+  m_LocalPosition: {x: 2.5, y: 2, z: -3}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2007}
+  m_RootOrder: 0
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!20 &2109
+Camera:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2107}
+  m_Enabled: 0
+  serializedVersion: 2
+  m_ClearFlags: 2
+  m_BackGroundColor: {r: 0.57, g: 0.66, b: 0.75, a: 1}
+  m_projectionMatrixMode: 1
+  m_GateFitMode: 2
+  m_FOVAxisMode: 0
+  m_Iso: 200
+  m_ShutterSpeed: 0.005
+  m_Aperture: 16
+  m_FocusDistance: 10
+  m_FocalLength: 50
+  m_BladeCount: 5
+  m_Curvature: {x: 2, y: 11}
+  m_BarrelClipping: 0.25
+  m_Anamorphism: 0
+  m_SensorSize: {x: 36, y: 24}
+  m_LensShift: {x: 0, y: 0}
+  m_NormalizedViewPortRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 1
+    height: 1
+  near clip plane: 0.05
+  far clip plane: 160
+  field of view: 60
+  orthographic: 0
+  orthographic size: 5
+  m_Depth: 0
+  m_CullingMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_RenderingPath: -1
+  m_TargetTexture: {fileID: 0}
+  m_TargetDisplay: 0
+  m_TargetEye: 3
+  m_HDR: 1
+  m_AllowMSAA: 1
+  m_AllowDynamicResolution: 0
+  m_ForceIntoRT: 0
+  m_OcclusionCulling: 1
+  m_StereoConvergence: 10
+  m_StereoSeparation: 0.022
+
+--- !u!1 &2110
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2111}
+  - component: {fileID: 2112}
+  - component: {fileID: 2113}
+  m_Layer: 0
+  m_Name: "Bunchgrass surface"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2111
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2110}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 8, y: 0, z: 0}
+  m_LocalScale: {x: 5, y: 1, z: 5}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2003}
+  m_RootOrder: 1
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!33 &2112
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2110}
+  m_Mesh: {fileID: 4300000, guid: c4cfcedada3c5ee0946f53ac95b57bb8, type: 2}
+--- !u!23 &2113
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2110}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: 93127d4767825f06a19534e504f0efbb, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &2114
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2115}
+  - component: {fileID: 2116}
+  m_Layer: 0
+  m_Name: "Bunchgrass"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2115
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2114}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2005}
+  m_RootOrder: 1
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2116
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2114}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4ad16b87a0f84c498d0d205cb8fc1936, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  settings:
+    backends: 1
+    density: 32
+    tileSize: 2
+    verticalSlice: 2
+    cameraCellSize: 8
+    heightMin: 0.09
+    heightMax: 0.3
+    widthMin: 0.016
+    widthMax: 0.034
+    maxSlope: 50
+    rootOffset: -0.005
+    nearDistance: 12
+    midDistance: 24
+    farDistance: 48
+    capacity: 256
+    seed: 1978
+    maxBlades: 1000000
+    maxLookupEntries: 4000000
+    regionTiles: 32
+    compactRoots: 1
+    splitPartialBlocks: 1
+    spatialLODOrder: 1
+    adaptiveCarrierCapacity: 1
+    partitionRegionalViews: 1
+    tightCarrierBounds: 1
+    packAttributes: 1
+    specializeDataFormats: 1
+    compactCameraLists: 1
+    clumpDensity: 0
+    clumpHeight: 0.35
+    clumpSize: 1.2
+    clumpOrientation: 0.35
+    defaultSpeciesWeight: 0
+    species:
+    - name: "Bunchgrass"
+      materialFilter: ""
+      geometry: 2
+      bloomColor: {r: 1, g: 1, b: 1, a: 1}
+      weight: 0.12
+      heightMin: 0.18
+      heightMax: 0.38
+      widthMin: 0.18
+      widthMax: 0.34
+      bend: 0.15
+      windResponse: 0.9
+      rootColor: {r: 0.16, g: 0.25, b: 0.07, a: 1}
+      tipColor: {r: 0.59, g: 0.67, b: 0.24, a: 1}
+    aggregateLOD: 0
+    useLightVolumes: 0
+    interactiveDeformation: 0
+    bakeWindExposure: 0
+    windOccluders: []
+    windShelterDistance: 12
+    windExposureCellSize: 0.5
+    windSampleHeight: 0.35
+    windShelterMinimum: 0.15
+    aggregateDistance: 96
+    aggregateCellSize: 1.5
+    aggregateMinDensity: 48
+    aggregateMinRoots: 12
+    aggregateHeight: 0.55
+    paintFromEmpty: 0
+    paintStamps: []
+    materialFilter: ""
+    inheritGroundColor: 1
+    inheritSurfaceNormal: 1
+    sampleAlbedoTexture: 0
+    vertexColors: 0
+    vertexColorsAreSRGB: 0
+    albedoTextureProperty: ""
+    surfaceTextureLimit: 1024
+    rootColor: {r: 0.18, g: 0.27, b: 0.07, a: 1}
+    tipColor: {r: 0.53, g: 0.64, b: 0.22, a: 1}
+  includeChildren: 0
+  surfaces:
+  - {fileID: 2110}
+  shelters: []
+  exclusions: []
+  outputAsset: {fileID: 0}
+--- !u!1 &2117
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2118}
+  - component: {fileID: 2119}
+  m_Layer: 0
+  m_Name: "Bunchgrass camera"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2118
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2117}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.16018224, y: 0, z: 0, w: 0.98708746}
+  m_LocalPosition: {x: 10.5, y: 2, z: -3}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2007}
+  m_RootOrder: 1
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!20 &2119
+Camera:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2117}
+  m_Enabled: 0
+  serializedVersion: 2
+  m_ClearFlags: 2
+  m_BackGroundColor: {r: 0.57, g: 0.66, b: 0.75, a: 1}
+  m_projectionMatrixMode: 1
+  m_GateFitMode: 2
+  m_FOVAxisMode: 0
+  m_Iso: 200
+  m_ShutterSpeed: 0.005
+  m_Aperture: 16
+  m_FocusDistance: 10
+  m_FocalLength: 50
+  m_BladeCount: 5
+  m_Curvature: {x: 2, y: 11}
+  m_BarrelClipping: 0.25
+  m_Anamorphism: 0
+  m_SensorSize: {x: 36, y: 24}
+  m_LensShift: {x: 0, y: 0}
+  m_NormalizedViewPortRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 1
+    height: 1
+  near clip plane: 0.05
+  far clip plane: 160
+  field of view: 60
+  orthographic: 0
+  orthographic size: 5
+  m_Depth: 0
+  m_CullingMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_RenderingPath: -1
+  m_TargetTexture: {fileID: 0}
+  m_TargetDisplay: 0
+  m_TargetEye: 3
+  m_HDR: 1
+  m_AllowMSAA: 1
+  m_AllowDynamicResolution: 0
+  m_ForceIntoRT: 0
+  m_OcclusionCulling: 1
+  m_StereoConvergence: 10
+  m_StereoSeparation: 0.022
+
+--- !u!1 &2120
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2121}
+  - component: {fileID: 2122}
+  - component: {fileID: 2123}
+  m_Layer: 0
+  m_Name: "Golden seed heads surface"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2121
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2120}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 16, y: 0, z: 0}
+  m_LocalScale: {x: 5, y: 1, z: 5}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2003}
+  m_RootOrder: 2
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!33 &2122
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2120}
+  m_Mesh: {fileID: 4300000, guid: c4cfcedada3c5ee0946f53ac95b57bb8, type: 2}
+--- !u!23 &2123
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2120}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: 93127d4767825f06a19534e504f0efbb, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &2124
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2125}
+  - component: {fileID: 2126}
+  m_Layer: 0
+  m_Name: "Golden seed heads"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2125
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2124}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2005}
+  m_RootOrder: 2
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2126
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2124}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4ad16b87a0f84c498d0d205cb8fc1936, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  settings:
+    backends: 1
+    density: 20
+    tileSize: 2
+    verticalSlice: 2
+    cameraCellSize: 8
+    heightMin: 0.09
+    heightMax: 0.3
+    widthMin: 0.016
+    widthMax: 0.034
+    maxSlope: 50
+    rootOffset: -0.005
+    nearDistance: 12
+    midDistance: 24
+    farDistance: 48
+    capacity: 256
+    seed: 1978
+    maxBlades: 1000000
+    maxLookupEntries: 4000000
+    regionTiles: 32
+    compactRoots: 1
+    splitPartialBlocks: 1
+    spatialLODOrder: 1
+    adaptiveCarrierCapacity: 1
+    partitionRegionalViews: 1
+    tightCarrierBounds: 1
+    packAttributes: 1
+    specializeDataFormats: 1
+    compactCameraLists: 1
+    clumpDensity: 0
+    clumpHeight: 0.35
+    clumpSize: 1.2
+    clumpOrientation: 0.35
+    defaultSpeciesWeight: 0
+    species:
+    - name: "Golden seed heads"
+      materialFilter: ""
+      geometry: 3
+      bloomColor: {r: 0.77, g: 0.64, b: 0.32, a: 1}
+      weight: 0.025
+      heightMin: 0.38
+      heightMax: 0.75
+      widthMin: 0.08
+      widthMax: 0.14
+      bend: 0.12
+      windResponse: 0.65
+      rootColor: {r: 0.24, g: 0.32, b: 0.1, a: 1}
+      tipColor: {r: 0.47, g: 0.53, b: 0.2, a: 1}
+    aggregateLOD: 0
+    useLightVolumes: 0
+    interactiveDeformation: 0
+    bakeWindExposure: 0
+    windOccluders: []
+    windShelterDistance: 12
+    windExposureCellSize: 0.5
+    windSampleHeight: 0.35
+    windShelterMinimum: 0.15
+    aggregateDistance: 96
+    aggregateCellSize: 1.5
+    aggregateMinDensity: 48
+    aggregateMinRoots: 12
+    aggregateHeight: 0.55
+    paintFromEmpty: 0
+    paintStamps: []
+    materialFilter: ""
+    inheritGroundColor: 1
+    inheritSurfaceNormal: 1
+    sampleAlbedoTexture: 0
+    vertexColors: 0
+    vertexColorsAreSRGB: 0
+    albedoTextureProperty: ""
+    surfaceTextureLimit: 1024
+    rootColor: {r: 0.18, g: 0.27, b: 0.07, a: 1}
+    tipColor: {r: 0.53, g: 0.64, b: 0.22, a: 1}
+  includeChildren: 0
+  surfaces:
+  - {fileID: 2120}
+  shelters: []
+  exclusions: []
+  outputAsset: {fileID: 0}
+--- !u!1 &2127
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2128}
+  - component: {fileID: 2129}
+  m_Layer: 0
+  m_Name: "Golden seed heads camera"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2128
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2127}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.16018224, y: 0, z: 0, w: 0.98708746}
+  m_LocalPosition: {x: 18.5, y: 2, z: -3}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2007}
+  m_RootOrder: 2
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!20 &2129
+Camera:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2127}
+  m_Enabled: 0
+  serializedVersion: 2
+  m_ClearFlags: 2
+  m_BackGroundColor: {r: 0.57, g: 0.66, b: 0.75, a: 1}
+  m_projectionMatrixMode: 1
+  m_GateFitMode: 2
+  m_FOVAxisMode: 0
+  m_Iso: 200
+  m_ShutterSpeed: 0.005
+  m_Aperture: 16
+  m_FocusDistance: 10
+  m_FocalLength: 50
+  m_BladeCount: 5
+  m_Curvature: {x: 2, y: 11}
+  m_BarrelClipping: 0.25
+  m_Anamorphism: 0
+  m_SensorSize: {x: 36, y: 24}
+  m_LensShift: {x: 0, y: 0}
+  m_NormalizedViewPortRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 1
+    height: 1
+  near clip plane: 0.05
+  far clip plane: 160
+  field of view: 60
+  orthographic: 0
+  orthographic size: 5
+  m_Depth: 0
+  m_CullingMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_RenderingPath: -1
+  m_TargetTexture: {fileID: 0}
+  m_TargetDisplay: 0
+  m_TargetEye: 3
+  m_HDR: 1
+  m_AllowMSAA: 1
+  m_AllowDynamicResolution: 0
+  m_ForceIntoRT: 0
+  m_OcclusionCulling: 1
+  m_StereoConvergence: 10
+  m_StereoSeparation: 0.022
+
+--- !u!1 &2130
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2131}
+  - component: {fileID: 2132}
+  - component: {fileID: 2133}
+  m_Layer: 0
+  m_Name: "White meadow flower surface"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2131
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2130}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 24, y: 0, z: 0}
+  m_LocalScale: {x: 5, y: 1, z: 5}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2003}
+  m_RootOrder: 3
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!33 &2132
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2130}
+  m_Mesh: {fileID: 4300000, guid: c4cfcedada3c5ee0946f53ac95b57bb8, type: 2}
+--- !u!23 &2133
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2130}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: 93127d4767825f06a19534e504f0efbb, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &2134
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2135}
+  - component: {fileID: 2136}
+  m_Layer: 0
+  m_Name: "White meadow flower"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2135
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2134}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2005}
+  m_RootOrder: 3
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2136
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2134}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4ad16b87a0f84c498d0d205cb8fc1936, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  settings:
+    backends: 1
+    density: 48
+    tileSize: 2
+    verticalSlice: 2
+    cameraCellSize: 8
+    heightMin: 0.09
+    heightMax: 0.3
+    widthMin: 0.016
+    widthMax: 0.034
+    maxSlope: 50
+    rootOffset: -0.005
+    nearDistance: 12
+    midDistance: 24
+    farDistance: 48
+    capacity: 256
+    seed: 1978
+    maxBlades: 1000000
+    maxLookupEntries: 4000000
+    regionTiles: 32
+    compactRoots: 1
+    splitPartialBlocks: 1
+    spatialLODOrder: 1
+    adaptiveCarrierCapacity: 1
+    partitionRegionalViews: 1
+    tightCarrierBounds: 1
+    packAttributes: 1
+    specializeDataFormats: 1
+    compactCameraLists: 1
+    clumpDensity: 0
+    clumpHeight: 0.35
+    clumpSize: 1.2
+    clumpOrientation: 0.35
+    defaultSpeciesWeight: 0
+    species:
+    - name: "White meadow flower"
+      materialFilter: ""
+      geometry: 4
+      bloomColor: {r: 0.96, g: 0.94, b: 0.84, a: 1}
+      weight: 0.015
+      heightMin: 0.13
+      heightMax: 0.26
+      widthMin: 0.075
+      widthMax: 0.13
+      bend: 0.1
+      windResponse: 0.45
+      rootColor: {r: 0.14, g: 0.32, b: 0.1, a: 1}
+      tipColor: {r: 0.35, g: 0.53, b: 0.12, a: 1}
+    aggregateLOD: 0
+    useLightVolumes: 0
+    interactiveDeformation: 0
+    bakeWindExposure: 0
+    windOccluders: []
+    windShelterDistance: 12
+    windExposureCellSize: 0.5
+    windSampleHeight: 0.35
+    windShelterMinimum: 0.15
+    aggregateDistance: 96
+    aggregateCellSize: 1.5
+    aggregateMinDensity: 48
+    aggregateMinRoots: 12
+    aggregateHeight: 0.55
+    paintFromEmpty: 0
+    paintStamps: []
+    materialFilter: ""
+    inheritGroundColor: 1
+    inheritSurfaceNormal: 1
+    sampleAlbedoTexture: 0
+    vertexColors: 0
+    vertexColorsAreSRGB: 0
+    albedoTextureProperty: ""
+    surfaceTextureLimit: 1024
+    rootColor: {r: 0.18, g: 0.27, b: 0.07, a: 1}
+    tipColor: {r: 0.53, g: 0.64, b: 0.22, a: 1}
+  includeChildren: 0
+  surfaces:
+  - {fileID: 2130}
+  shelters: []
+  exclusions: []
+  outputAsset: {fileID: 0}
+--- !u!1 &2137
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2138}
+  - component: {fileID: 2139}
+  m_Layer: 0
+  m_Name: "White meadow flower camera"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2138
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2137}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.16018224, y: 0, z: 0, w: 0.98708746}
+  m_LocalPosition: {x: 26.5, y: 2, z: -3}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2007}
+  m_RootOrder: 3
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!20 &2139
+Camera:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2137}
+  m_Enabled: 0
+  serializedVersion: 2
+  m_ClearFlags: 2
+  m_BackGroundColor: {r: 0.57, g: 0.66, b: 0.75, a: 1}
+  m_projectionMatrixMode: 1
+  m_GateFitMode: 2
+  m_FOVAxisMode: 0
+  m_Iso: 200
+  m_ShutterSpeed: 0.005
+  m_Aperture: 16
+  m_FocusDistance: 10
+  m_FocalLength: 50
+  m_BladeCount: 5
+  m_Curvature: {x: 2, y: 11}
+  m_BarrelClipping: 0.25
+  m_Anamorphism: 0
+  m_SensorSize: {x: 36, y: 24}
+  m_LensShift: {x: 0, y: 0}
+  m_NormalizedViewPortRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 1
+    height: 1
+  near clip plane: 0.05
+  far clip plane: 160
+  field of view: 60
+  orthographic: 0
+  orthographic size: 5
+  m_Depth: 0
+  m_CullingMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_RenderingPath: -1
+  m_TargetTexture: {fileID: 0}
+  m_TargetDisplay: 0
+  m_TargetEye: 3
+  m_HDR: 1
+  m_AllowMSAA: 1
+  m_AllowDynamicResolution: 0
+  m_ForceIntoRT: 0
+  m_OcclusionCulling: 1
+  m_StereoConvergence: 10
+  m_StereoSeparation: 0.022
+
+--- !u!1 &2140
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2141}
+  - component: {fileID: 2142}
+  - component: {fileID: 2143}
+  m_Layer: 0
+  m_Name: "Pink meadow flower surface"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2141
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2140}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 14}
+  m_LocalScale: {x: 5, y: 1, z: 5}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2003}
+  m_RootOrder: 4
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!33 &2142
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2140}
+  m_Mesh: {fileID: 4300000, guid: c4cfcedada3c5ee0946f53ac95b57bb8, type: 2}
+--- !u!23 &2143
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2140}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: 93127d4767825f06a19534e504f0efbb, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &2144
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2145}
+  - component: {fileID: 2146}
+  m_Layer: 0
+  m_Name: "Pink meadow flower"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2145
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2144}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2005}
+  m_RootOrder: 4
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2146
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2144}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4ad16b87a0f84c498d0d205cb8fc1936, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  settings:
+    backends: 1
+    density: 48
+    tileSize: 2
+    verticalSlice: 2
+    cameraCellSize: 8
+    heightMin: 0.09
+    heightMax: 0.3
+    widthMin: 0.016
+    widthMax: 0.034
+    maxSlope: 50
+    rootOffset: -0.005
+    nearDistance: 12
+    midDistance: 24
+    farDistance: 48
+    capacity: 256
+    seed: 1978
+    maxBlades: 1000000
+    maxLookupEntries: 4000000
+    regionTiles: 32
+    compactRoots: 1
+    splitPartialBlocks: 1
+    spatialLODOrder: 1
+    adaptiveCarrierCapacity: 1
+    partitionRegionalViews: 1
+    tightCarrierBounds: 1
+    packAttributes: 1
+    specializeDataFormats: 1
+    compactCameraLists: 1
+    clumpDensity: 0
+    clumpHeight: 0.35
+    clumpSize: 1.2
+    clumpOrientation: 0.35
+    defaultSpeciesWeight: 0
+    species:
+    - name: "Pink meadow flower"
+      materialFilter: ""
+      geometry: 4
+      bloomColor: {r: 0.83, g: 0.35, b: 0.6, a: 1}
+      weight: 0.012
+      heightMin: 0.16
+      heightMax: 0.3
+      widthMin: 0.07
+      widthMax: 0.12
+      bend: 0.1
+      windResponse: 0.5
+      rootColor: {r: 0.15, g: 0.29, b: 0.09, a: 1}
+      tipColor: {r: 0.32, g: 0.47, b: 0.13, a: 1}
+    aggregateLOD: 0
+    useLightVolumes: 0
+    interactiveDeformation: 0
+    bakeWindExposure: 0
+    windOccluders: []
+    windShelterDistance: 12
+    windExposureCellSize: 0.5
+    windSampleHeight: 0.35
+    windShelterMinimum: 0.15
+    aggregateDistance: 96
+    aggregateCellSize: 1.5
+    aggregateMinDensity: 48
+    aggregateMinRoots: 12
+    aggregateHeight: 0.55
+    paintFromEmpty: 0
+    paintStamps: []
+    materialFilter: ""
+    inheritGroundColor: 1
+    inheritSurfaceNormal: 1
+    sampleAlbedoTexture: 0
+    vertexColors: 0
+    vertexColorsAreSRGB: 0
+    albedoTextureProperty: ""
+    surfaceTextureLimit: 1024
+    rootColor: {r: 0.18, g: 0.27, b: 0.07, a: 1}
+    tipColor: {r: 0.53, g: 0.64, b: 0.22, a: 1}
+  includeChildren: 0
+  surfaces:
+  - {fileID: 2140}
+  shelters: []
+  exclusions: []
+  outputAsset: {fileID: 0}
+--- !u!1 &2147
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2148}
+  - component: {fileID: 2149}
+  m_Layer: 0
+  m_Name: "Pink meadow flower camera"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2148
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2147}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.16018224, y: 0, z: 0, w: 0.98708746}
+  m_LocalPosition: {x: 2.5, y: 2, z: 11}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2007}
+  m_RootOrder: 4
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!20 &2149
+Camera:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2147}
+  m_Enabled: 0
+  serializedVersion: 2
+  m_ClearFlags: 2
+  m_BackGroundColor: {r: 0.57, g: 0.66, b: 0.75, a: 1}
+  m_projectionMatrixMode: 1
+  m_GateFitMode: 2
+  m_FOVAxisMode: 0
+  m_Iso: 200
+  m_ShutterSpeed: 0.005
+  m_Aperture: 16
+  m_FocusDistance: 10
+  m_FocalLength: 50
+  m_BladeCount: 5
+  m_Curvature: {x: 2, y: 11}
+  m_BarrelClipping: 0.25
+  m_Anamorphism: 0
+  m_SensorSize: {x: 36, y: 24}
+  m_LensShift: {x: 0, y: 0}
+  m_NormalizedViewPortRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 1
+    height: 1
+  near clip plane: 0.05
+  far clip plane: 160
+  field of view: 60
+  orthographic: 0
+  orthographic size: 5
+  m_Depth: 0
+  m_CullingMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_RenderingPath: -1
+  m_TargetTexture: {fileID: 0}
+  m_TargetDisplay: 0
+  m_TargetEye: 3
+  m_HDR: 1
+  m_AllowMSAA: 1
+  m_AllowDynamicResolution: 0
+  m_ForceIntoRT: 0
+  m_OcclusionCulling: 1
+  m_StereoConvergence: 10
+  m_StereoSeparation: 0.022
+
+--- !u!1 &2150
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2151}
+  - component: {fileID: 2152}
+  - component: {fileID: 2153}
+  m_Layer: 0
+  m_Name: "Broadleaf groundcover surface"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2151
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2150}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 8, y: 0, z: 14}
+  m_LocalScale: {x: 5, y: 1, z: 5}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2003}
+  m_RootOrder: 5
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!33 &2152
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2150}
+  m_Mesh: {fileID: 4300000, guid: c4cfcedada3c5ee0946f53ac95b57bb8, type: 2}
+--- !u!23 &2153
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2150}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: 93127d4767825f06a19534e504f0efbb, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &2154
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2155}
+  - component: {fileID: 2156}
+  m_Layer: 0
+  m_Name: "Broadleaf groundcover"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2155
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2154}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2005}
+  m_RootOrder: 5
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2156
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2154}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4ad16b87a0f84c498d0d205cb8fc1936, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  settings:
+    backends: 1
+    density: 32
+    tileSize: 2
+    verticalSlice: 2
+    cameraCellSize: 8
+    heightMin: 0.09
+    heightMax: 0.3
+    widthMin: 0.016
+    widthMax: 0.034
+    maxSlope: 50
+    rootOffset: -0.005
+    nearDistance: 12
+    midDistance: 24
+    farDistance: 48
+    capacity: 256
+    seed: 1978
+    maxBlades: 1000000
+    maxLookupEntries: 4000000
+    regionTiles: 32
+    compactRoots: 1
+    splitPartialBlocks: 1
+    spatialLODOrder: 1
+    adaptiveCarrierCapacity: 1
+    partitionRegionalViews: 1
+    tightCarrierBounds: 1
+    packAttributes: 1
+    specializeDataFormats: 1
+    compactCameraLists: 1
+    clumpDensity: 0
+    clumpHeight: 0.35
+    clumpSize: 1.2
+    clumpOrientation: 0.35
+    defaultSpeciesWeight: 0
+    species:
+    - name: "Broadleaf groundcover"
+      materialFilter: ""
+      geometry: 5
+      bloomColor: {r: 1, g: 1, b: 1, a: 1}
+      weight: 0.06
+      heightMin: 0.07
+      heightMax: 0.16
+      widthMin: 0.15
+      widthMax: 0.29
+      bend: 0.05
+      windResponse: 0.35
+      rootColor: {r: 0.11, g: 0.27, b: 0.08, a: 1}
+      tipColor: {r: 0.37, g: 0.56, b: 0.16, a: 1}
+    aggregateLOD: 0
+    useLightVolumes: 0
+    interactiveDeformation: 0
+    bakeWindExposure: 0
+    windOccluders: []
+    windShelterDistance: 12
+    windExposureCellSize: 0.5
+    windSampleHeight: 0.35
+    windShelterMinimum: 0.15
+    aggregateDistance: 96
+    aggregateCellSize: 1.5
+    aggregateMinDensity: 48
+    aggregateMinRoots: 12
+    aggregateHeight: 0.55
+    paintFromEmpty: 0
+    paintStamps: []
+    materialFilter: ""
+    inheritGroundColor: 1
+    inheritSurfaceNormal: 1
+    sampleAlbedoTexture: 0
+    vertexColors: 0
+    vertexColorsAreSRGB: 0
+    albedoTextureProperty: ""
+    surfaceTextureLimit: 1024
+    rootColor: {r: 0.18, g: 0.27, b: 0.07, a: 1}
+    tipColor: {r: 0.53, g: 0.64, b: 0.22, a: 1}
+  includeChildren: 0
+  surfaces:
+  - {fileID: 2150}
+  shelters: []
+  exclusions: []
+  outputAsset: {fileID: 0}
+--- !u!1 &2157
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2158}
+  - component: {fileID: 2159}
+  m_Layer: 0
+  m_Name: "Broadleaf groundcover camera"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2158
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2157}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.16018224, y: 0, z: 0, w: 0.98708746}
+  m_LocalPosition: {x: 10.5, y: 2, z: 11}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2007}
+  m_RootOrder: 5
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!20 &2159
+Camera:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2157}
+  m_Enabled: 0
+  serializedVersion: 2
+  m_ClearFlags: 2
+  m_BackGroundColor: {r: 0.57, g: 0.66, b: 0.75, a: 1}
+  m_projectionMatrixMode: 1
+  m_GateFitMode: 2
+  m_FOVAxisMode: 0
+  m_Iso: 200
+  m_ShutterSpeed: 0.005
+  m_Aperture: 16
+  m_FocusDistance: 10
+  m_FocalLength: 50
+  m_BladeCount: 5
+  m_Curvature: {x: 2, y: 11}
+  m_BarrelClipping: 0.25
+  m_Anamorphism: 0
+  m_SensorSize: {x: 36, y: 24}
+  m_LensShift: {x: 0, y: 0}
+  m_NormalizedViewPortRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 1
+    height: 1
+  near clip plane: 0.05
+  far clip plane: 160
+  field of view: 60
+  orthographic: 0
+  orthographic size: 5
+  m_Depth: 0
+  m_CullingMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_RenderingPath: -1
+  m_TargetTexture: {fileID: 0}
+  m_TargetDisplay: 0
+  m_TargetEye: 3
+  m_HDR: 1
+  m_AllowMSAA: 1
+  m_AllowDynamicResolution: 0
+  m_ForceIntoRT: 0
+  m_OcclusionCulling: 1
+  m_StereoConvergence: 10
+  m_StereoSeparation: 0.022
+
+--- !u!1 &2160
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2161}
+  - component: {fileID: 2162}
+  - component: {fileID: 2163}
+  m_Layer: 0
+  m_Name: "Mixed wildflower meadow surface"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2161
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2160}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 16, y: 0, z: 14}
+  m_LocalScale: {x: 5, y: 1, z: 5}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2003}
+  m_RootOrder: 6
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!33 &2162
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2160}
+  m_Mesh: {fileID: 4300000, guid: c4cfcedada3c5ee0946f53ac95b57bb8, type: 2}
+--- !u!23 &2163
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2160}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: 93127d4767825f06a19534e504f0efbb, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &2164
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2165}
+  - component: {fileID: 2166}
+  m_Layer: 0
+  m_Name: "Mixed wildflower meadow"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2165
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2164}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2005}
+  m_RootOrder: 6
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2166
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2164}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4ad16b87a0f84c498d0d205cb8fc1936, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  settings:
+    backends: 1
+    density: 512
+    tileSize: 2
+    verticalSlice: 2
+    cameraCellSize: 8
+    heightMin: 0.09
+    heightMax: 0.3
+    widthMin: 0.016
+    widthMax: 0.034
+    maxSlope: 50
+    rootOffset: -0.005
+    nearDistance: 12
+    midDistance: 24
+    farDistance: 48
+    capacity: 256
+    seed: 1978
+    maxBlades: 1000000
+    maxLookupEntries: 4000000
+    regionTiles: 32
+    compactRoots: 1
+    splitPartialBlocks: 1
+    spatialLODOrder: 1
+    adaptiveCarrierCapacity: 1
+    partitionRegionalViews: 1
+    tightCarrierBounds: 1
+    packAttributes: 1
+    specializeDataFormats: 1
+    compactCameraLists: 1
+    clumpDensity: 0
+    clumpHeight: 0.35
+    clumpSize: 1.2
+    clumpOrientation: 0.35
+    defaultSpeciesWeight: 1
+    species:
+    - name: "Folded sedge"
+      materialFilter: ""
+      geometry: 1
+      bloomColor: {r: 1, g: 1, b: 1, a: 1}
+      weight: 0.25
+      heightMin: 0.22
+      heightMax: 0.5
+      widthMin: 0.025
+      widthMax: 0.055
+      bend: 0.2
+      windResponse: 0.85
+      rootColor: {r: 0.14, g: 0.29, b: 0.09, a: 1}
+      tipColor: {r: 0.52, g: 0.66, b: 0.25, a: 1}
+    - name: "Bunchgrass"
+      materialFilter: ""
+      geometry: 2
+      bloomColor: {r: 1, g: 1, b: 1, a: 1}
+      weight: 0.12
+      heightMin: 0.18
+      heightMax: 0.38
+      widthMin: 0.18
+      widthMax: 0.34
+      bend: 0.15
+      windResponse: 0.9
+      rootColor: {r: 0.16, g: 0.25, b: 0.07, a: 1}
+      tipColor: {r: 0.59, g: 0.67, b: 0.24, a: 1}
+    - name: "Golden seed heads"
+      materialFilter: ""
+      geometry: 3
+      bloomColor: {r: 0.77, g: 0.64, b: 0.32, a: 1}
+      weight: 0.025
+      heightMin: 0.38
+      heightMax: 0.75
+      widthMin: 0.08
+      widthMax: 0.14
+      bend: 0.12
+      windResponse: 0.65
+      rootColor: {r: 0.24, g: 0.32, b: 0.1, a: 1}
+      tipColor: {r: 0.47, g: 0.53, b: 0.2, a: 1}
+    - name: "White meadow flower"
+      materialFilter: ""
+      geometry: 4
+      bloomColor: {r: 0.96, g: 0.94, b: 0.84, a: 1}
+      weight: 0.015
+      heightMin: 0.13
+      heightMax: 0.26
+      widthMin: 0.075
+      widthMax: 0.13
+      bend: 0.1
+      windResponse: 0.45
+      rootColor: {r: 0.14, g: 0.32, b: 0.1, a: 1}
+      tipColor: {r: 0.35, g: 0.53, b: 0.12, a: 1}
+    - name: "Pink meadow flower"
+      materialFilter: ""
+      geometry: 4
+      bloomColor: {r: 0.83, g: 0.35, b: 0.6, a: 1}
+      weight: 0.012
+      heightMin: 0.16
+      heightMax: 0.3
+      widthMin: 0.07
+      widthMax: 0.12
+      bend: 0.1
+      windResponse: 0.5
+      rootColor: {r: 0.15, g: 0.29, b: 0.09, a: 1}
+      tipColor: {r: 0.32, g: 0.47, b: 0.13, a: 1}
+    - name: "Broadleaf groundcover"
+      materialFilter: ""
+      geometry: 5
+      bloomColor: {r: 1, g: 1, b: 1, a: 1}
+      weight: 0.06
+      heightMin: 0.07
+      heightMax: 0.16
+      widthMin: 0.15
+      widthMax: 0.29
+      bend: 0.05
+      windResponse: 0.35
+      rootColor: {r: 0.11, g: 0.27, b: 0.08, a: 1}
+      tipColor: {r: 0.37, g: 0.56, b: 0.16, a: 1}
+    aggregateLOD: 0
+    useLightVolumes: 0
+    interactiveDeformation: 0
+    bakeWindExposure: 0
+    windOccluders: []
+    windShelterDistance: 12
+    windExposureCellSize: 0.5
+    windSampleHeight: 0.35
+    windShelterMinimum: 0.15
+    aggregateDistance: 96
+    aggregateCellSize: 1.5
+    aggregateMinDensity: 48
+    aggregateMinRoots: 12
+    aggregateHeight: 0.55
+    paintFromEmpty: 0
+    paintStamps: []
+    materialFilter: ""
+    inheritGroundColor: 1
+    inheritSurfaceNormal: 1
+    sampleAlbedoTexture: 0
+    vertexColors: 0
+    vertexColorsAreSRGB: 0
+    albedoTextureProperty: ""
+    surfaceTextureLimit: 1024
+    rootColor: {r: 0.18, g: 0.27, b: 0.07, a: 1}
+    tipColor: {r: 0.53, g: 0.64, b: 0.22, a: 1}
+  includeChildren: 0
+  surfaces:
+  - {fileID: 2160}
+  shelters: []
+  exclusions: []
+  outputAsset: {fileID: 0}
+--- !u!1 &2167
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2168}
+  - component: {fileID: 2169}
+  m_Layer: 0
+  m_Name: "Mixed wildflower meadow camera"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2168
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2167}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.16018224, y: 0, z: 0, w: 0.98708746}
+  m_LocalPosition: {x: 18.5, y: 2, z: 11}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2007}
+  m_RootOrder: 6
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!20 &2169
+Camera:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2167}
+  m_Enabled: 0
+  serializedVersion: 2
+  m_ClearFlags: 2
+  m_BackGroundColor: {r: 0.57, g: 0.66, b: 0.75, a: 1}
+  m_projectionMatrixMode: 1
+  m_GateFitMode: 2
+  m_FOVAxisMode: 0
+  m_Iso: 200
+  m_ShutterSpeed: 0.005
+  m_Aperture: 16
+  m_FocusDistance: 10
+  m_FocalLength: 50
+  m_BladeCount: 5
+  m_Curvature: {x: 2, y: 11}
+  m_BarrelClipping: 0.25
+  m_Anamorphism: 0
+  m_SensorSize: {x: 36, y: 24}
+  m_LensShift: {x: 0, y: 0}
+  m_NormalizedViewPortRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 1
+    height: 1
+  near clip plane: 0.05
+  far clip plane: 160
+  field of view: 60
+  orthographic: 0
+  orthographic size: 5
+  m_Depth: 0
+  m_CullingMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_RenderingPath: -1
+  m_TargetTexture: {fileID: 0}
+  m_TargetDisplay: 0
+  m_TargetEye: 3
+  m_HDR: 1
+  m_AllowMSAA: 1
+  m_AllowDynamicResolution: 0
+  m_ForceIntoRT: 0
+  m_OcclusionCulling: 1
+  m_StereoConvergence: 10
+  m_StereoSeparation: 0.022

@@ -1,3 +1,4 @@
+from plant_variant import without_plants
 """Source-contract checks for 0.24 editor authoring; not Unity API execution."""
 import unittest, re, hashlib
 from check_specular import without_specular
@@ -73,7 +74,7 @@ class Authoring(unittest.TestCase):
         import json
         expected=json.loads((Path(__file__).parent/'shader_023_sha256.json').read_text())
         for name,sha in expected.items():
-            data=without_specular((P/'Shaders'/name).read_text()).replace('    CustomEditor "WorldGrass.Editor.GrassMaterialGUI"\n','')
+            data=without_specular(without_plants((P/'Shaders'/name).read_text())).replace('    CustomEditor "WorldGrass.Editor.GrassMaterialGUI"\n','')
             data=re.sub(r'^.*\b_Transmission\w*\("[^\n]*\n','',data,flags=re.M)
             data=re.sub(r'^\s*#pragma shader_feature_local _ WG_TRANSMISSION\n','',data,flags=re.M)
             data=re.sub(r'^// Adapted from Crispy Foliage[^\n]*\n// Copyright \(c\) 2021 s-ilent[^\n]*\n','',data,flags=re.M)

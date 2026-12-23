@@ -93,6 +93,7 @@ Shader "World Grass/Opaque Comparative"
             #pragma shader_feature_local_vertex _ WG_SURFACE
             #pragma shader_feature_local_vertex _ WG_NORMALS
             #pragma shader_feature_local_vertex _ WG_TRAITS
+            #pragma shader_feature_local_vertex _ WG_PLANT
             #pragma shader_feature_local_vertex _ WG_WIND_EXPOSURE
             #pragma shader_feature_local_vertex _ WG_INTERACTION
             #pragma shader_feature_local_vertex _ WG_MODERN_DATA
@@ -122,6 +123,10 @@ Shader "World Grass/Opaque Comparative"
                 #endif
                 #if defined(WG_BAKED) && defined(WG_WIND_EXPOSURE)
                 float4 exposure:TEXCOORD4;
+                #endif
+                #if defined(WG_PLANT)
+                float4 plant:TEXCOORD5; // normalized xyz, bloom role
+                float3 plantNormal:TEXCOORD6;
                 #endif
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
@@ -158,6 +163,9 @@ Shader "World Grass/Opaque Comparative"
                     bool tip=vertexCode==sections*2u;
                     t=tip?1.0:(vertexCode/2u)/(float)sections;
                     side=tip?0.0:((vertexCode&1u)!=0u?1.0:-1.0);
+                #endif
+                #if defined(WG_PLANT)
+                t=v.plant.y; side=0;
                 #endif
                 float3 root=0, rest=0;
                 #if defined(WG_RELATIVE_GEOMETRY) && !defined(WG_BAKED)
@@ -276,6 +284,23 @@ Shader "World Grass/Opaque Comparative"
                 #if defined(WG_INTERACTION)
                 ApplyGrassInteraction(s,root);
                 #endif
+                #if defined(WG_PLANT)
+                // Whole-plant geometry: shared root/shape, no per-leaf records. Limit
+                // widening so distant flowers do not turn into large flat discs.
+                float spread=max(s.width*min(scale,1.5)*weight,1e-5);
+                float2 axis=(float2)s.side, forward=float2(axis.y,-axis.x);
+                float2 bend=(float2)s.lean+(float2)s.wind;
+                float lengthScale=BladeLengthScale(bend);
+                float rise=max(h*lengthScale*(1-.55*s.compression),1e-5);
+                float2 radial=spread*(forward*v.plant.x+axis*v.plant.z);
+                float2 center=h*lengthScale*bend*t*t;
+                float3 bladeOffset=float3(center.x+radial.x,rise*t,center.y+radial.y);
+                float3 world=root+bladeOffset;
+                // Inverse transpose of width/height scaling and quadratic wind shear.
+                float2 normalXZ=(forward*v.plantNormal.x+axis*v.plantNormal.z)/spread;
+                float normalY=(v.plantNormal.y-dot(normalXZ,2*h*lengthScale*bend*t))/rise;
+                float3 plantWorldNormal=normalize(float3(normalXZ.x,normalY,normalXZ.y));
+                #else
                 if(_EdgeWidthCompensation>0 && scale<clamp(_MaxWidthScale,1,4)) scale=CompensateProjectedWidthFromInverse(projected,toCamera,s.side,scale,invDistance);
                 #if defined(WG_BAKED)
                     float oldT=t;
@@ -293,6 +318,7 @@ Shader "World Grass/Opaque Comparative"
                     float3 world=EvaluateDeformedBlade(root,h,s,t,side,scale*weight);
                     #endif
                 #endif
+                #endif // WG_PLANT
                 #if defined(WG_BAKED)
                     // Retain the control path: direct projection raised VGPR use in RGA.
                     v.vertex=mul(unity_WorldToObject,float4(world,1));
@@ -335,7 +361,11 @@ Shader "World Grass/Opaque Comparative"
                     groundNormal=normalize(lerp(groundNormal,DecodeSurfaceNormal(encodedNormal),saturate(_SurfaceNormalInfluence)));
                 #endif
                 float detail=min(1-saturate(d/_Distances.z)*saturate(_NormalFade),lerp(1,screenDetail,saturate(_NormalFade)));
+                #if defined(WG_PLANT)
+                float3 n=plantWorldNormal;
+                #else
                 float3 n=BladeNormal(s,t);
+                #endif
                 float3 lightDir=normalize(UnityWorldSpaceLightDir(world));
                 #if defined(WG_USE_HALF_LIGHT)
                 WG_LIGHT3 l=(WG_LIGHT3)lightDir;
@@ -377,6 +407,10 @@ Shader "World Grass/Opaque Comparative"
                 float inherit=0;
                 #if defined(WG_SURFACE)
                 inherit=lerp(saturate(_GroundColorInfluence),saturate(_TipGroundInfluence)*saturate(_GroundColorInfluence),t);
+                #endif
+                #if defined(WG_PLANT)
+                // Keep petals and seed heads independent of the colour of the ground.
+                if(v.plant.w>.5){baseTint=v.plant.w>1.5?float3(.9,.57,.045):_SpeciesPalette.Load(int3(3,species,0)).rgb;inherit=0;}
                 #endif
                 #if defined(WG_USE_HALF_LIGHT)
                 // Unity 2022.3 D3D11 miscompiled chained min16float tint factors into near-black blades.
