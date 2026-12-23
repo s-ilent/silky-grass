@@ -379,10 +379,11 @@ Shader "World Grass/Opaque Comparative"
                 inherit=lerp(saturate(_GroundColorInfluence),saturate(_TipGroundInfluence)*saturate(_GroundColorInfluence),t);
                 #endif
                 #if defined(WG_USE_HALF_LIGHT)
-                WG_LIGHT k=(WG_LIGHT)(1.0)-(WG_LIGHT)t;
-                WG_LIGHT variation=(WG_LIGHT)(1.0)+((WG_LIGHT)s.random*(WG_LIGHT)(2.0)-(WG_LIGHT)(1.0))*(WG_LIGHT)_Variation*((WG_LIGHT)(1.0)-(WG_LIGHT)inherit);
-                WG_LIGHT aoFactor=(WG_LIGHT)(1.0)-(WG_LIGHT)_RootAO*k*k;
-                o.tint=lerp(baseTint,surface.rgb,inherit)*(float)(variation*aoFactor);
+                // Unity 2022.3 D3D11 miscompiled chained min16float tint factors into near-black blades.
+                // Evaluate each factor in FP32, then quantise it once to the mixed-precision factor type.
+                WG_LIGHT variation=(WG_LIGHT)(1.0+(s.random*2.0-1.0)*_Variation*(1.0-inherit));
+                WG_LIGHT aoFactor=(WG_LIGHT)(1.0-_RootAO*(1.0-t)*(1.0-t));
+                o.tint=lerp(baseTint,surface.rgb,inherit)*(variation*aoFactor);
                 #else
                 o.tint=lerp(baseTint,surface.rgb,inherit)*(1+(s.random*2-1)*_Variation*(1-inherit))*(1-_RootAO*(1-t)*(1-t));
                 #endif
