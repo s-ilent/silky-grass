@@ -38,7 +38,7 @@ class SourceAnalysis(unittest.TestCase):
         self.assertEqual(I.count('GrassSourceAnalysis.Capture('),1)
         self.assertLess(I.index('switch(tab)'),I.index('if(tab==0)DrawEstimate();'))
     def test_estimate_scope_is_explicit(self):
-        self.assertIn('result.candidates=result.area*s.density',A)
+        self.assertIn('result.candidates=result.area*s.TotalDensity',A)
         self.assertIn('result.placementBytes=result.candidates*result.bytesPerRoot',A)
         self.assertIn('before stochastic rounding and clump thinning',I)
         self.assertIn('Excludes block headers, lookup tables, meshes, materials and CPU copies',I)

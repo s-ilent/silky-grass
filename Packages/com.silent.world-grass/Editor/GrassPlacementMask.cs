@@ -24,6 +24,25 @@ namespace WorldGrass.Editor
         readonly GrassSurfaceSampler.Image image;
         readonly Box[] boxes;
         readonly GrassPaintMask paint;
+        readonly Dictionary<GrassSpecies,GrassPaintMask> speciesPaint=new Dictionary<GrassSpecies,GrassPaintMask>();
+        internal static bool HasSpeciesPaint(GrassSpecies p)=>p!=null && (p.paintFromEmpty || (p.paintStamps?.Length??0)>0);
+        internal static bool HasSpeciesPaint(GrassSettings s)=>s.defaultSpeciesPaintFromEmpty || (s.defaultSpeciesPaintStamps?.Length??0)>0 || (s.species??Array.Empty<GrassSpecies>()).Any(HasSpeciesPaint);
+        internal float SpeciesDensity(GrassSpecies p,Vector3 point)
+        {
+            if(!HasSpeciesPaint(p))return 1;
+            return SpeciesMask(p).Density(point);
+        }
+        GrassPaintMask SpeciesMask(GrassSpecies p)
+        {
+            if(!speciesPaint.TryGetValue(p,out var mask))speciesPaint.Add(p,mask=new GrassPaintMask(p.paintFromEmpty,p.paintStamps));
+            return mask;
+        }
+        internal float SpeciesDetail(GrassSpecies[] profiles,Vector3 a,Vector3 b,Vector3 c,float detail)
+        {
+            var lo=Vector3.Min(a,Vector3.Min(b,c));var hi=Vector3.Max(a,Vector3.Max(b,c));
+            foreach(var p in profiles)if(p.weight>0 && HasSpeciesPaint(p))detail=SpeciesMask(p).RefineDetail(lo,hi,detail);
+            return detail;
+        }
         readonly GrassModelBlockers models;
         internal bool RequiresAttributeSubdivision => settings.maskSource!=GrassMaskSource.None || boxes.Length!=0 || paint!=null;
         internal bool Active => RequiresAttributeSubdivision || models.Active;
@@ -44,6 +63,10 @@ namespace WorldGrass.Editor
             }
             // A new empty terrain filter must not invalidate pre-existing mesh-only recipes.
             string json=JsonUtility.ToJson(copy);
+            // Preserve recipe identity for old, untouched unpainted assets.
+            if(!copy.independentSpeciesDensities)json=json.Replace("\"independentSpeciesDensities\":false,", "");
+            json=json.Replace("\"defaultSpeciesPaintFromEmpty\":false,\"defaultSpeciesPaintStamps\":[],", "");
+            json=json.Replace("\"paintFromEmpty\":false,\"paintStamps\":[],\"weight\"", "\"weight\"");
             if(string.IsNullOrEmpty(copy.terrainLayerFilter))json=json.Replace("\"terrainLayerFilter\":\"\",","");
             if(copy.placementStorage==GrassPlacementStorage.Auto && GrassSurfaceField.Resolution(copy)==GrassSurfaceField.DefaultResolution)
             {
@@ -72,7 +95,7 @@ namespace WorldGrass.Editor
         {
             if(!Enum.IsDefined(typeof(GrassMaskSource),s.maskSource))throw new InvalidOperationException("Invalid placement mask source.");
             GrassPaintMask.Validate(s);
-            if(s.aggregateLOD && (s.maskSource!=GrassMaskSource.None || (s.exclusionVolumes?.Length??0)>0 || GrassPaintMask.Active(s)))throw new InvalidOperationException("Disable distant canopy when using placement masks or exclusion volumes; canopy footprints can bridge gaps.");
+            if(s.aggregateLOD && (s.maskSource!=GrassMaskSource.None || (s.exclusionVolumes?.Length??0)>0 || GrassPaintMask.Active(s) || HasSpeciesPaint(s)))throw new InvalidOperationException("Disable distant canopy when using placement masks or exclusion volumes; canopy footprints can bridge gaps.");
             if(s.maskSource==GrassMaskSource.None)return;
             if(s.maskHeight && !(s.maskMinimumHeight>=.1f && s.maskMinimumHeight<=1))throw new InvalidOperationException("Minimum mask height must be between 0.1 and 1.");
             if(s.maskSource!=GrassMaskSource.Texture)return;

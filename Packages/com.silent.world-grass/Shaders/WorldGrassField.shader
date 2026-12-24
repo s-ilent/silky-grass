@@ -26,6 +26,9 @@ Shader "World Grass/Opaque Surface Field"
         [HideInInspector] _FieldHeight("Field height",Vector)=(0,1,1,0)
         [HideInInspector] _FieldLattice("Field lattice",Vector)=(.05,0,0,.09)
         [HideInInspector] _FieldClump("Field clump",Vector)=(0,0,0,0)
+        [HideInInspector] _FieldPaint("Species paint",2D)="white"{}
+        [HideInInspector] _FieldPaintRect("Species paint rectangle",Vector)=(0,0,0,0)
+        [HideInInspector] _FieldPaintInitial("Species paint outside",Float)=1
         [HideInInspector] _FieldMixture("Field mixture IDs",2D)="black"{}
         [HideInInspector] _FieldWeights("Field species weights",2D)="white"{}
         [HideInInspector] _FieldSpecies("Field species index",Float)=0
@@ -107,6 +110,7 @@ Shader "World Grass/Opaque Surface Field"
             #define WG_FIELD 1
             #pragma shader_feature_local_vertex _ WG_PLANT WG_FIELD_CUSTOM
             #pragma shader_feature_local_vertex _ WG_FIELD_MIXTURE
+            #pragma shader_feature_local_vertex _ WG_FIELD_PAINT
             #if defined(WG_FIELD_CUSTOM)
                 #define WG_PLANT 1
             #endif
@@ -525,6 +529,7 @@ Shader "World Grass/Opaque Surface Field"
             #pragma multi_compile_shadowcaster
             #pragma shader_feature_local_vertex _ WG_PLANT WG_FIELD_CUSTOM
             #pragma shader_feature_local_vertex _ WG_FIELD_MIXTURE
+            #pragma shader_feature_local_vertex _ WG_FIELD_PAINT
             #pragma shader_feature_local_vertex _ WG_SURFACE
             #pragma shader_feature_local_vertex _ WG_INTERACTION
             #pragma shader_feature_local_vertex _ WG_MIXED_PRECISION

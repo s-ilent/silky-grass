@@ -21,7 +21,13 @@ namespace WorldGrass.Editor
         internal static bool Active(GrassSettings s)=>s.paintFromEmpty || (s.paintStamps?.Length??0)>0;
         internal static void Validate(GrassSettings s)
         {
-            var stamps=s.paintStamps??Array.Empty<GrassPaintStamp>();
+            ValidateStamps(s.paintStamps);
+            ValidateStamps(s.defaultSpeciesPaintStamps);
+            foreach(var p in s.species??Array.Empty<GrassSpecies>())if(p!=null)ValidateStamps(p.paintStamps);
+        }
+        internal static void ValidateStamps(GrassPaintStamp[] input)
+        {
+            var stamps=input??Array.Empty<GrassPaintStamp>();
             if(stamps.Length>MaxStamps)throw new InvalidOperationException("Too many brush stamps. Fill or clear the painted mask to start again.");
             foreach(var stamp in stamps)
                 if(!(stamp.radius>=MinRadius && stamp.radius<=MaxRadius && stamp.strength>=0 && stamp.strength<=1) ||
@@ -30,9 +36,10 @@ namespace WorldGrass.Editor
         }
         static bool Finite(float f)=>!float.IsNaN(f)&&!float.IsInfinity(f)&&Mathf.Abs(f)<1e7f;
         static Vector3Int Cell(Vector3 p,float size)=>new Vector3Int(Mathf.FloorToInt(p.x/size),Mathf.FloorToInt(p.y/size),Mathf.FloorToInt(p.z/size));
-        internal GrassPaintMask(GrassSettings s)
+        internal GrassPaintMask(GrassSettings s):this(s.paintFromEmpty,s.paintStamps){}
+        internal GrassPaintMask(bool fromEmpty,GrassPaintStamp[] input)
         {
-            Validate(s);stamps=s.paintStamps??Array.Empty<GrassPaintStamp>();initial=s.paintFromEmpty?0:1;
+            ValidateStamps(input);stamps=input??Array.Empty<GrassPaintStamp>();initial=fromEmpty?0:1;
             var bySize=new Dictionary<int,Level>();
             for(int i=0;i<stamps.Length;i++)
             {
@@ -59,6 +66,30 @@ namespace WorldGrass.Editor
             float t=Mathf.Clamp01((1-Mathf.Sqrt(d))/.4f);
             float blend=t*t*(3-2*t)*stamp.strength;
             return Mathf.Lerp(value,stamp.erase?0:1,blend);
+        }
+        // Conservative region query using the same radius-binned spatial index as painting.
+        // Only cells touched by a stroke can require triangle refinement.
+        internal float RefineDetail(Vector3 lo,Vector3 hi,float detail)
+        {
+            foreach(var level in levels)
+            {
+                float target=Mathf.Max(MinRadius,level.size*.25f);
+                if(target>=detail)continue;
+                var a=Cell(lo,level.size);var b=Cell(hi,level.size);
+                double cells=((double)b.x-a.x+1)*((double)b.y-a.y+1)*((double)b.z-a.z+1);
+                bool hit=false;
+                if(cells>level.cells.Count)
+                {
+                    foreach(var k in level.cells.Keys)if(k.x>=a.x&&k.x<=b.x&&k.y>=a.y&&k.y<=b.y&&k.z>=a.z&&k.z<=b.z){hit=true;break;}
+                }
+                else
+                {
+                    for(int x=a.x;x<=b.x&&!hit;x++)for(int y=a.y;y<=b.y&&!hit;y++)for(int z=a.z;z<=b.z;z++)
+                        if(level.cells.ContainsKey(new Vector3Int(x,y,z))){hit=true;break;}
+                }
+                if(hit)detail=target;
+            }
+            return detail;
         }
         internal float Density(Vector3 point)
         {

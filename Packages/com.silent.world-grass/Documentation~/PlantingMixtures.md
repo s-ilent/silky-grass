@@ -1,6 +1,6 @@
-# Curated planting mixtures (preview 19)
+# Curated planting mixtures (preview 21)
 
-In either the Grass System or editable Grass Patch inspector, choose **Species > Replace with planting mixture…**. Confirm the replacement, edit the individual profiles if desired, then preview and explicitly rebuild. This changes only global candidate density, the default grass weight (set to zero), and the editable species list. Each profile is independently resolved from the bundled library. Missing templates abort the replacement before modifying settings.
+In either the Grass System or editable Grass Patch inspector, choose **Species > Replace with planting mixture…**. Confirm the replacement, edit the individual profiles if desired, then preview and explicitly rebuild. This replaces the editable species list, sets the default grass density to zero, uses independent absolute candidate densities, and clears previous species masks. The global mask remains unchanged. Each profile is independently resolved from the bundled library. Missing templates abort the replacement before modifying settings.
 
 The target candidate counts below are expected values per square metre of fully eligible surface, before thinning, masks, exclusions and clumping. They are not fixed quotas; species selection is probabilistic. Vertex totals are nominal sums of roots × source template vertex counts at each LOD, **before distance thinning or carrier padding**. They are not measured GPU invocations, memory usage or frame timings.
 
@@ -17,6 +17,6 @@ These are artistic starting points rather than botanical habitat simulations. Wo
 
 ## Whole-bed evaluation
 
-The offline mixture study in `Validation/PREVIEW_19.md` uses the current templates, size ranges, approximate static bend, shared density field and species-specific block grouping. In a uniform flat plot the existing species selection is independent between candidates; global clump controls do not create species-specific colonies. Use separate authored patches or spatial masks for deliberate groupings. The experimental spatial-preference study is not part of the baker.
+The offline mixture study in `Validation/PREVIEW_19.md` uses the current templates, size ranges, approximate static bend, shared density field and species-specific block grouping. In a uniform flat plot the existing species selection is independent between candidates; global clump controls do not create species-specific colonies. Select a species and paint its local mask for deliberate groupings. Clear that species mask before painting to restrict it to selected areas. The experimental spatial-preference study is not part of the baker.
 
 All six mixtures lose projected ground coverage at the far tier in the controlled CPU study. A ground material with compatible colour and texture is important. Do not increase global density simply to compensate for far coverage. Sparse custom species retain at least one root per nonempty block, so their proportions shift with distance. The actual camera carriers also depend on visibility and adaptive capacity; nominal vertex totals are not submitted vertex counts.

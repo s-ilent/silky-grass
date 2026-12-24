@@ -22,7 +22,7 @@ class MixtureLibrary(unittest.TestCase):
         src=(P/'Editor/GrassMixtureLibrary.cs').read_text();editor=(P/'Editor/GrassPatchEditor.cs').read_text()
         apply=src.split('internal static void Apply(')[1]
         self.assertLess(apply.index('Resolve(mixture)'),apply.index('settings.species='))
-        self.assertEqual(set(re.findall(r'settings\.(\w+)\s*=',apply)),{'species','defaultSpeciesWeight','density'})
+        self.assertEqual(set(re.findall(r'settings\.(\w+)\s*=',apply)),{'species','defaultSpeciesWeight','density','independentSpeciesDensities','defaultSpeciesPaintFromEmpty','defaultSpeciesPaintStamps'})
         self.assertIn('EditorUtility.DisplayDialog("Replace planting mixture?"',editor)
         self.assertIn('Undo.RecordObject(target,"Replace planting mixture")',editor)
         self.assertIn('Run(()=>ApplyMixture(selected))',editor)

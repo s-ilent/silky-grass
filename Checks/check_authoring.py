@@ -15,7 +15,7 @@ class Authoring(unittest.TestCase):
         # Only declaration segments, strip attribute arguments and initializers (including Color and arrays).
         for line in settings.splitlines():
             m=re.search(r'\bpublic\s+\w+(?:\[\])?\s+(.+);',line)
-            if not m:continue
+            if not m or "=>" in line or "{ get" in line:continue
             depth=0;part='';parts=[]
             for c in m[1]:
                 if c in '(<[{':depth+=1
@@ -24,10 +24,10 @@ class Authoring(unittest.TestCase):
                 else:part+=c
             parts.append(part)
             fields.update(x.split('=')[0].strip() for x in parts)
-        shown=set(re.findall(r'Field\("(\w+)"',I))|{'species','windOccluders','exclusionVolumes','paintFromEmpty','paintStamps'}
+        shown=set(re.findall(r'Field\("(\w+)"',I))|{'species','windOccluders','exclusionVolumes','paintFromEmpty','paintStamps','defaultSpeciesPaintFromEmpty','defaultSpeciesPaintStamps'}
         # Representation is an implementation detail; only the benchmark menu
         # owns the hidden override. Former field spacing is retained for serialized recipes.
-        internal={'placementStorage','fieldResolution'}
+        internal={'placementStorage','fieldResolution','independentSpeciesDensities'}
         self.assertEqual(fields-shown,internal)
         for name in internal:
             self.assertRegex(settings,r'\[HideInInspector[^\]]*\] public \w+ '+name)

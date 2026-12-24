@@ -87,7 +87,7 @@ namespace WorldGrass.Editor
         }
         internal static GrassSourceAnalysis Capture(IEnumerable<MeshFilter> sources, GrassSettings s, IEnumerable<Terrain> terrains=null)
         {
-            if(s==null || !(s.density>0) || float.IsInfinity(s.density) || !(s.maxSlope>=0 && s.maxSlope<=89))
+            if(s==null || !(s.TotalDensity>0) || float.IsInfinity(s.TotalDensity) || !(s.maxSlope>=0 && s.maxSlope<=89))
                 throw new InvalidOperationException("Enter valid density and slope settings.");
             GrassPlacementMask.Validate(s);
             var boxes=GrassPlacementMask.Boxes(s);
@@ -176,6 +176,16 @@ namespace WorldGrass.Editor
                     var stamps=s.paintStamps??Array.Empty<GrassPaintStamp>();w.Write(stamps.Length);
                     foreach(var stamp in stamps){Write(w,stamp.center);w.Write(stamp.radius);w.Write(stamp.strength);w.Write(stamp.erase);}
                 }
+                if(GrassPlacementMask.HasSpeciesPaint(s))
+                {
+                    w.Write("Species paint 1");
+                    var profiles=WorldGrassBaker.ValidateProfiles(s);w.Write(profiles.Length);
+                    foreach(var p in profiles)
+                    {
+                        w.Write(p.paintFromEmpty);var stamps=p.paintStamps??Array.Empty<GrassPaintStamp>();w.Write(stamps.Length);
+                        foreach(var stamp in stamps){Write(w,stamp.center);w.Write(stamp.radius);w.Write(stamp.strength);w.Write(stamp.erase);}
+                    }
+                }
                 if(s.maskSource!=GrassMaskSource.None)
                 {
                     w.Write("Placement mask");w.Write((int)s.maskSource);
@@ -190,7 +200,7 @@ namespace WorldGrass.Editor
                 new GrassModelBlockers(s,false).WriteFingerprint(w);
                 w.Flush();crypto.FlushFinalBlock();result.fingerprint=BitConverter.ToString(hash.Hash).Replace("-","");
             }
-            result.candidates=result.area*s.density;
+            result.candidates=result.area*s.TotalDensity;
             result.bytesPerRoot=BytesPerRoot(s,SystemInfo.IsFormatSupported(GraphicsFormat.R8G8_UNorm,FormatUsage.Sample));
             result.placementBytes=result.candidates*result.bytesPerRoot;
             return result;

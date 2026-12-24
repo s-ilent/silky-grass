@@ -1124,6 +1124,36 @@ namespace WorldGrass.Editor.Tests
         }
 
         [Test]
+        public void LegacyDensityMigrationKeepsUnfilteredCountsAndAddingSpeciesDoesNotRenormalize()
+        {
+            var s=new GrassSettings{density=240,defaultSpeciesWeight=3,species=new[]{new GrassSpecies{weight=1}}};
+            s.MakeSpeciesDensitiesIndependent();
+            Assert.AreEqual(180,s.defaultSpeciesWeight,1e-4);Assert.AreEqual(60,s.species[0].weight,1e-4);
+            s.MakeSpeciesDensitiesIndependent();Assert.AreEqual(240,s.TotalDensity,1e-4);
+            s.species[0].weight=4;Assert.AreEqual(184,s.TotalDensity,1e-4);Assert.AreEqual(180,s.defaultSpeciesWeight,1e-4);
+            var copy=JsonUtility.FromJson<GrassSettings>(JsonUtility.ToJson(s));Assert.IsTrue(copy.independentSpeciesDensities);Assert.AreEqual(184,copy.TotalDensity,1e-4);
+        }
+        [TestCase(GrassPlacementStorage.ExplicitRoots)]
+        [TestCase(GrassPlacementStorage.SurfaceField)]
+        [TestCase(GrassPlacementStorage.TriangleRecords)]
+        public void SpeciesPaintIsIndependentAcrossPlacementModes(GrassPlacementStorage storage)
+        {
+            var s=authoring.settings;s.placementStorage=storage;s.independentSpeciesDensities=true;s.defaultSpeciesWeight=64;
+            s.species=new[]{new GrassSpecies{name="Flower",weight=64,geometry=GrassGeometryFamily.Flower,paintFromEmpty=true}};
+            if(storage==GrassPlacementStorage.SurfaceField && GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
+            // An entirely cleared flower mask leaves the base species intact.
+            var patch=Bake();Assert.That(patch.rootCount,Is.InRange(32,96));Save();
+            s.species[0].paintStamps=new[]{new GrassPaintStamp{center=new Vector3(.5f,0,.5f),radius=2,strength=1}};
+            patch=Bake();Assert.That(patch.rootCount,Is.InRange(112,144));
+            if(storage==GrassPlacementStorage.SurfaceField)
+            {
+                Assert.IsTrue(patch.Materials(false).Any(m=>m.IsKeywordEnabled("WG_FIELD_PAINT")));
+                Assert.IsTrue(patch.Materials(false).Any(m=>!m.IsKeywordEnabled("WG_FIELD_PAINT")));
+                Assert.AreEqual(1,patch.generated.OfType<Texture2D>().Count(t=>t.name.StartsWith("fieldSpeciesPaint_")));
+            }
+            Save();Reload();Assert.IsTrue(authoring.settings.species[0].paintFromEmpty);Assert.AreEqual(1,authoring.settings.species[0].paintStamps.Length);
+        }
+        [Test]
         public void CuratedMixturesAreIndependentAndPreserveOtherSettings()
         {
             var presets=GrassMixtureLibrary.Presets();

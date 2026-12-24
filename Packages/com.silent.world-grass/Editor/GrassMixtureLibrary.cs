@@ -45,6 +45,8 @@ namespace WorldGrass.Editor
             settings.species=profiles;
             settings.defaultSpeciesWeight=0;
             settings.density=mixture.Density;
+            settings.independentSpeciesDensities=true;
+            settings.defaultSpeciesPaintFromEmpty=false;settings.defaultSpeciesPaintStamps=Array.Empty<GrassPaintStamp>();
         }
     }
 }

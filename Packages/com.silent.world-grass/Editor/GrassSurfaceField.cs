@@ -68,7 +68,7 @@ namespace WorldGrass.Editor
                 resolution=Mathf.Min(2,resolution*2);
             }
             float minUp=Mathf.Clamp(analysis.minUp,.017f,1);
-            float spacing=Mathf.Sqrt(minUp/s.density);
+            float spacing=Mathf.Sqrt(minUp/s.TotalDensity);
             if(!(spacing>0) || float.IsInfinity(spacing))throw new InvalidOperationException("Invalid field lattice spacing.");
             var p=new Plan{width=(int)w,height=(int)h,resolution=resolution,spacing=spacing,origin=new Vector2((float)x,(float)z),bounds=b,
                 baseY=lo.y,rangeY=Mathf.Max(.01f,hi.y-lo.y),gradient=Mathf.Max(1,Mathf.Sqrt(Mathf.Max(0,1/(minUp*minUp)-1))+.001f)};
@@ -112,6 +112,14 @@ namespace WorldGrass.Editor
         readonly ushort[] geometry;
         readonly Color32[] attributes,colors,mixtureIds;
         readonly GrassSpecies[] profiles;
+        sealed class PaintSamples
+        {
+            internal byte initial;
+            internal bool any;
+            internal readonly Dictionary<int,byte> changed=new Dictionary<int,byte>();
+        }
+        readonly Dictionary<int,PaintSamples> paintSamples=new Dictionary<int,PaintSamples>();
+        internal readonly Dictionary<int,(Texture2D texture,Vector4 rect,float initial)> paintTextures=new Dictionary<int,(Texture2D,Vector4,float)>();
         readonly List<float[]> mixtures=new List<float[]>();
         readonly Dictionary<string,int> mixtureByMaterial=new Dictionary<string,int>(StringComparer.Ordinal);
         internal readonly float[] maxShare;
@@ -126,7 +134,7 @@ namespace WorldGrass.Editor
             double total=0;var weights=new float[profiles.Length];
             for(int i=0;i<profiles.Length;i++)if(WorldGrassBaker.Matches(profiles[i].materialFilter,name)){weights[i]=profiles[i].weight;total+=weights[i];}
             if(total<=0){mixtureByMaterial.Add(name,-1);return -1;}
-            for(int i=0;i<weights.Length;i++)weights[i]=(float)(weights[i]/total);
+            for(int i=0;i<weights.Length;i++)weights[i]=(float)(weights[i]/(settings.independentSpeciesDensities?settings.TotalWeight:total));
             id=mixtures.FindIndex(row=>row.SequenceEqual(weights));
             if(id<0)
             {
@@ -140,6 +148,7 @@ namespace WorldGrass.Editor
             if(!usedMixtures.Add(id))return;
             for(int i=0;i<maxShare.Length;i++)maxShare[i]=Mathf.Max(maxShare[i],mixtures[id][i]);
         }
+        internal long PaintBytes=>paintTextures.Values.Sum(p=>(long)p.texture.width*p.texture.height);
         internal int occupied;
         internal double expectedRoots;
         readonly float slope;
@@ -148,7 +157,8 @@ namespace WorldGrass.Editor
         internal GrassSurfaceField(Plan p,GrassSettings s,GrassSurfaceSampler sampler,GrassPlacementMask placement,Action<string,float> progress)
         {
             profiles=WorldGrassBaker.ValidateProfiles(s);maxShare=new float[profiles.Length];
-            if(ActiveCount(s)>1)mixtureIds=new Color32[(int)p.Samples];
+            for(int pi=0;pi<profiles.Length;pi++)if(GrassPlacementMask.HasSpeciesPaint(profiles[pi]))paintSamples.Add(pi,new PaintSamples{initial=profiles[pi].paintFromEmpty?(byte)0:(byte)255});
+            if(ActiveCount(s)>1 || s.independentSpeciesDensities && profiles.Any(p=>!string.IsNullOrEmpty(p.materialFilter)))mixtureIds=new Color32[(int)p.Samples];
             plan=p;settings=s;this.sampler=sampler;this.placement=placement;this.progress=progress;
             geometry=new ushort[checked((int)p.Samples*4)];attributes=new Color32[(int)p.Samples];
             if(UsesSurfaceColor(s))colors=new Color32[(int)p.Samples];slope=Mathf.Cos(s.maxSlope*Mathf.Deg2Rad);
@@ -187,7 +197,7 @@ namespace WorldGrass.Editor
                 float clump=WorldGrassBaker.ClumpField(q.p,settings.clumpSize,settings.seed);
                 // Candidate lattice is sized for the steepest accepted surface. Thin to
                 // the actual surface-area density, including authored masks and clumping.
-                float probability=density*Mathf.Lerp(1,clump,settings.clumpDensity)*settings.density*plan.spacing*plan.spacing/face.y;
+                float probability=density*Mathf.Lerp(1,clump,settings.clumpDensity)*settings.TotalDensity*plan.spacing*plan.spacing/face.y;
                 byte weight=Q8(probability);if(weight==0)continue;
                 int i=z*plan.width+x,j=i*4;
                 if((geometry[j+3]&255)!=0)
@@ -206,7 +216,20 @@ namespace WorldGrass.Editor
                 if(colors!=null)colors[i]=q.color;
                 if(mixtureIds!=null)mixtureIds[i]=new Color32((byte)mixture,(byte)(mixture>>8),0,255);
                 UseMixture(mixture);
-                occupied++;expectedRoots+=(weight/255.0)*r*r/(plan.spacing*plan.spacing);
+                float shareSum=0;
+                for(int pi=0;pi<profiles.Length;pi++)
+                {
+                    float share=mixtures[mixture][pi];if(share<=0)continue;
+                    if(paintSamples.TryGetValue(pi,out var painted))
+                    {
+                        byte sample=Q8(placement.SpeciesDensity(profiles[pi],q.p));
+                        if(sample!=painted.initial)painted.changed[i]=sample;
+                        if(sample>0)painted.any=true;
+                        share*=sample/255f;
+                    }
+                    shareSum+=share;
+                }
+                occupied++;expectedRoots+=(weight/255.0)*r*r/(plan.spacing*plan.spacing)*shareSum;
             }
         }
         internal void Fill(MeshFilter[] filters,Terrain[] terrains)
@@ -258,7 +281,8 @@ namespace WorldGrass.Editor
                     });
                 }
             }
-            if(occupied==0)throw new InvalidOperationException("No occupied grass field samples. Check masks and filters, or use a finer field spacing.");
+            foreach(var kv in paintSamples)if(!kv.Value.any)maxShare[kv.Key]=0;
+            if(occupied==0 || !maxShare.Any(v=>v>0))throw new InvalidOperationException("No occupied grass field samples. Check masks and filters, or use a finer field spacing.");
         }
         internal Texture2D[] Textures(List<Object> pending)
         {
@@ -266,6 +290,18 @@ namespace WorldGrass.Editor
             var geom=Save(new Texture2D(plan.width,plan.height,GraphicsFormat.R16G16B16A16_UNorm,TextureCreationFlags.None),"fieldGeometry");
             geom.SetPixelData(geometry,0);geom.Apply(false,false);
             Texture2D Attr(Color32[] data,string name){var tex=Save(new Texture2D(plan.width,plan.height,TextureFormat.RGBA32,false,true),name);tex.SetPixels32(data);tex.Apply(false,false);return tex;}
+            foreach(var kv in paintSamples)
+            {
+                int pi=kv.Key;var data=kv.Value;if(!data.any || data.changed.Count==0)continue;
+                int x0=plan.width,z0=plan.height,x1=0,z1=0;
+                foreach(int index in data.changed.Keys){int x=index%plan.width,z=index/plan.width;x0=Mathf.Min(x0,x);x1=Mathf.Max(x1,x);z0=Mathf.Min(z0,z);z1=Mathf.Max(z1,z);}
+                int w=x1-x0+1,h=z1-z0+1;var pixels=new byte[checked(w*h)];
+                if(data.initial!=0)for(int i=0;i<pixels.Length;i++)pixels[i]=data.initial;
+                foreach(var sample in data.changed)pixels[(sample.Key/plan.width-z0)*w+sample.Key%plan.width-x0]=sample.Value;
+                var tex=Save(new Texture2D(w,h,TextureFormat.R8,false,true),"fieldSpeciesPaint_"+pi);
+                tex.SetPixelData(pixels,0);tex.Apply(false,false);
+                paintTextures.Add(pi,(tex,new Vector4(x0,z0,w,h),data.initial/255f));
+            }
             Texture2D weights=null;
             if(Mixed)
             {

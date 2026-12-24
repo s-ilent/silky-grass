@@ -1145,7 +1145,7 @@ class EditorHotfixContract(unittest.TestCase):
         self.assertIn('PackageInfo.GetAllRegisteredPackages()',s)
     def test_sampled_normal_not_candidate_count(self):
         p=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Editor/WorldGrassBaker.cs'
-        s=p.read_text().split('double expected=(double)mag*.5*s.density;',1)[1].split('if(aggregateSamples!=null)b.aggregate.AddTriangle',1)[0]
+        s=p.read_text().split('double expected=(double)mag*.5*(s.independentSpeciesDensities?totalWeight:s.density);',1)[1].split('if(aggregateSamples!=null)b.aggregate.AddTriangle',1)[0]
         self.assertIn('int n=(int)expected;',s)
         self.assertNotIn('Vector3 n=',s)
         self.assertIn('Vector3 surfaceNormal=',s)

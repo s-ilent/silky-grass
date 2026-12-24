@@ -7,7 +7,7 @@ M=(P/'Editor/GrassMaterialGUI.cs').read_text()
 L=(P/'Editor/GrassSpeciesLibrary.cs').read_text()
 class InspectorRefinement(unittest.TestCase):
     def test_header_stable_when_settings_changed(self):
-        header=I.split('            // Fixed header layout.',1)[1].split('tab=GUILayout.SelectionGrid',1)[0]
+        header=I.split('            // Fixed header layout.',1)[1].split('nextTab=GUILayout.SelectionGrid',1)[0]
         self.assertNotIn('EditorGUILayout.HelpBox(', '\n'.join(l for l in header.splitlines() if not l.strip().startswith('//')))
         self.assertIn('bool settingsChanged=hasBake &&',header)
         self.assertIn('EditorGUILayout.LabelField(new GUIContent("Status",statusTip),new GUIContent(status,statusTip))',header)

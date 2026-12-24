@@ -214,8 +214,9 @@ namespace WorldGrass.Editor
                 }
             EditorGUILayout.Space(5);
             // Two rows fit Unity's narrow default inspector without a horizontal scroll or truncated labels.
-            tab=GUILayout.SelectionGrid(tab,Tabs,3,EditorStyles.miniButton);
-            if(tab!=0 && brushMode!=0)StopBrush();
+            int nextTab=GUILayout.SelectionGrid(tab,Tabs,3,EditorStyles.miniButton);
+            if(nextTab!=tab){CancelBrushStroke();tab=nextTab;}
+            if(tab!=0 && tab!=1 && brushMode!=0)StopBrush();
             EditorGUILayout.Space(6);
             switch(tab){case 0:Placement();break;case 1:Species();break;case 2:Wind();break;case 3:Appearance();break;case 4:Rendering();break;case 5:Output();break;}
             if(serializedObject.ApplyModifiedProperties()){error=null;MarkAnalysisStale();InvalidateBrushPicker();}
@@ -258,7 +259,7 @@ namespace WorldGrass.Editor
             if(field!=null)
             {
                 EditorGUILayout.LabelField(Label("Field samples","Surface texels, not individual grass roots. Empty samples also occupy storage."),new GUIContent($"{field.width:N0} × {field.height:N0} · {field.resolution:0.###} m"));
-                EditorGUILayout.LabelField(Label("Placement payload","Field textures only; excludes geometry, materials and CPU copies."),new GUIContent($"{field.Bytes(analysisSettings)/1048576.0:N2} MiB"));
+                EditorGUILayout.LabelField(Label("Placement payload","Base field textures only; excludes species paint, geometry, materials and CPU copies."),new GUIContent($"{field.Bytes(analysisSettings)/1048576.0:N2} MiB"));
                 EditorGUILayout.LabelField(Label("Reference camera slots","Reference single-mixture lattice across all distance bands; actual mixed-species slots depend on material eligibility and species weights. Independent of world area."),new GUIContent($"{field.Slots:N0}"));
                 EditorGUILayout.HelpBox("Large landscape: roots are reconstructed near the camera. Placement edges and masks are sampled at the field spacing. Automatic placement can use triangle records for stacked surfaces.",MessageType.Info);
             }
@@ -418,10 +419,11 @@ namespace WorldGrass.Editor
             Heading("Distribution");
             if(RecipeSettings.placementStorage!=GrassPlacementStorage.Auto)
                 EditorGUILayout.HelpBox("Benchmark override: "+RecipeSettings.placementStorage+". Reset in Tools > World Grass > Benchmarks > Placement > Automatic.",MessageType.Info);
-            Field("density","Density (blades/m²)","Maximum candidate blades per square metre before clump thinning. Higher density increases camera geometry; only explicit-root storage scales directly with density.");
+            if(RecipeSettings.independentSpeciesDensities)EditorGUILayout.LabelField("Total species density",$"{RecipeSettings.TotalDensity:0.##} / m² (edit in Species)");
+            else Field("density","Density (blades/m²)","Legacy total density before clump thinning. Convert in Species to set independent densities.");
             if(GUILayout.Button(Label("Use dense grass defaults","Set density to 512, default blade width to 16–34 mm and density variation to 0.20. Other species and settings are unchanged. Rebuild to apply."),EditorStyles.miniButton))
             {
-                Settings.FindPropertyRelative("density").floatValue=GrassSettings.DenseDensity;
+                Settings.FindPropertyRelative(RecipeSettings.independentSpeciesDensities?"defaultSpeciesWeight":"density").floatValue=GrassSettings.DenseDensity;
                 Settings.FindPropertyRelative("widthMin").floatValue=GrassSettings.DenseWidthMin;
                 Settings.FindPropertyRelative("widthMax").floatValue=GrassSettings.DenseWidthMax;
                 Settings.FindPropertyRelative("clumpDensity").floatValue=GrassSettings.DenseClumpDensity;
@@ -468,16 +470,51 @@ namespace WorldGrass.Editor
             var list=Settings.FindPropertyRelative("species");
             speciesIndex=Mathf.Clamp(speciesIndex,0,list.arraySize);
             Heading("Plant mixture");
-            var options=new List<string>{"Default grass"};
-            for(int i=0;i<list.arraySize;i++){var name=list.GetArrayElementAtIndex(i).FindPropertyRelative("name").stringValue;options.Add(string.IsNullOrEmpty(name)?"Unnamed species":name);}
-            speciesIndex=EditorGUILayout.Popup("Edit species",speciesIndex,options.ToArray());
+            // Convert only when an author requests editing, not on every repaint or build.
+            if(!RecipeSettings.independentSpeciesDensities)
+            {
+                EditorGUILayout.HelpBox("This recipe uses legacy relative weights. Convert to individual planting densities to edit species independently. Unfiltered mixtures retain their existing density; material-filtered species no longer redistribute unused density.",MessageType.Info);
+                if(GUILayout.Button("Edit independent species densities"))
+                {
+                    serializedObject.ApplyModifiedProperties();Run(()=>{Undo.RecordObject(target,"Convert species densities");RecipeSettings.MakeSpeciesDensitiesIndependent();if(Authoring)GrassSceneAuthoring.Dirty(Authoring);else EditorUtility.SetDirty(target);});serializedObject.Update();GUIUtility.ExitGUI();
+                }
+            }
+            EditorGUILayout.LabelField("Total candidate density",$"{RecipeSettings.TotalDensity:0.##} / m²");
+            float weightSum=Mathf.Max(1e-8f,RecipeSettings.TotalWeight);
+            for(int i=0;i<=list.arraySize;i++)
+            {
+                var entry=i==0?null:list.GetArrayElementAtIndex(i-1);
+                var weight=i==0?Settings.FindPropertyRelative("defaultSpeciesWeight"):entry.FindPropertyRelative("weight");
+                string name=i==0?"Default grass":entry.FindPropertyRelative("name").stringValue;
+                float density=RecipeSettings.independentSpeciesDensities?weight.floatValue:RecipeSettings.density*weight.floatValue/weightSum;
+                EditorGUILayout.BeginHorizontal(EditorStyles.helpBox);
+                bool select=GUILayout.Toggle(speciesIndex==i,new GUIContent(string.IsNullOrEmpty(name)?"Unnamed species":name,"Select this species to edit and paint."),EditorStyles.miniButton);
+                GUILayout.Label($"{density:0.##} / m²",EditorStyles.miniLabel,GUILayout.Width(90));
+                EditorGUILayout.EndHorizontal();
+                if(select && speciesIndex!=i){CancelBrushStroke();speciesIndex=i;serializedObject.ApplyModifiedProperties();Repaint();GUIUtility.ExitGUI();}
+                if(speciesIndex==i)
+                {
+                    int tris=5;
+                    if(entry!=null)
+                    {
+                        var family=(GrassGeometryFamily)entry.FindPropertyRelative("geometry").enumValueIndex;
+                        if(family==GrassGeometryFamily.Custom)
+                        {
+                            var template=entry.FindPropertyRelative("plantTemplate").objectReferenceValue as GrassPlantTemplate;
+                            tris=template && template.lod0 && template.lod0.subMeshCount>0?(int)(template.lod0.GetIndexCount(0)/3):0;
+                        }
+                        else if(family!=GrassGeometryFamily.Ribbon)tris=GrassPlantGeometry.Get(family,0).indices.Count/3;
+                    }
+                    EditorGUILayout.LabelField("Near geometry (before thinning)",$"{density*tris:N0} tris/m²");
+                }
+            }
             EditorGUILayout.BeginHorizontal();
             bool addSpecies=GUILayout.Button("Add species",EditorStyles.miniButton);
             bool removeSpecies;
             using(new EditorGUI.DisabledScope(speciesIndex==0))removeSpecies=GUILayout.Button("Remove",EditorStyles.miniButton);
             EditorGUILayout.EndHorizontal();
             if(addSpecies){Run(()=>AddSpecies(new GrassSpecies()));GUIUtility.ExitGUI();}
-            if(removeSpecies){list.DeleteArrayElementAtIndex(speciesIndex-1);speciesIndex=Mathf.Max(0,speciesIndex-1);serializedObject.ApplyModifiedProperties();MarkAnalysisStale();InvalidateBrushPicker();GUIUtility.ExitGUI();}
+            if(removeSpecies){CancelBrushStroke();list.DeleteArrayElementAtIndex(speciesIndex-1);speciesIndex=Mathf.Max(0,speciesIndex-1);serializedObject.ApplyModifiedProperties();MarkAnalysisStale();InvalidateBrushPicker();GUIUtility.ExitGUI();}
             Rect presetRect=EditorGUILayout.GetControlRect();
             if(GUI.Button(presetRect,Label("Add built-in preset…","Choose a bundled grass species. Adds an independent editable copy without changing the existing mixture or density."),EditorStyles.miniButton))
             {
@@ -494,7 +531,7 @@ namespace WorldGrass.Editor
                 menu.DropDown(presetRect);
             }
             Rect mixtureRect=EditorGUILayout.GetControlRect();
-            if(GUI.Button(mixtureRect,Label("Replace with planting mixture…","Choose a curated mixture. Replaces species, default weight and density after confirmation; keeps placement, appearance and rendering settings."),EditorStyles.miniButton))
+            if(GUI.Button(mixtureRect,Label("Replace with planting mixture…","Choose a curated mixture. Replaces species and their densities after confirmation; keeps placement, appearance and rendering settings."),EditorStyles.miniButton))
             {
                 var menu=new GenericMenu();
                 foreach(var mixture in GrassMixtureLibrary.Presets())
@@ -503,7 +540,7 @@ namespace WorldGrass.Editor
                     menu.AddItem(new GUIContent($"{selected.name} ({selected.Density}/m²)"),false,()=>
                     {
                         if(!this || !target)return;
-                        if(!EditorUtility.DisplayDialog("Replace planting mixture?",$"Apply {selected.name} at {selected.Density} candidates/m²? This replaces the species list, default grass weight and density. Other settings and the existing bake are preserved until you rebuild.","Replace mixture","Cancel"))return;
+                        if(!EditorUtility.DisplayDialog("Replace planting mixture?",$"Apply {selected.name} at {selected.Density} candidates/m²? This replaces the species list and its painting masks and densities. Other settings and the existing bake are preserved until you rebuild.","Replace mixture","Cancel"))return;
                         serializedObject.Update();Run(()=>ApplyMixture(selected));Repaint();
                     });
                 }
@@ -514,18 +551,19 @@ namespace WorldGrass.Editor
             Heading(speciesIndex==0?"Default grass":"Species properties");
             if(speciesIndex==0)
             {
-                Field("defaultSpeciesWeight","Relative weight","Share of candidate roots when other species are eligible; zero disables default grass.");
+                Field("defaultSpeciesWeight",RecipeSettings.independentSpeciesDensities?"Density (plants/m²)":"Relative weight", "Zero disables default grass.");
                 Field("heightMin","Minimum height (m)","Shortest blade in the default species.");Field("heightMax","Maximum height (m)","Tallest blade in the default species.");
                 Field("widthMin","Minimum width (m)","Narrowest blade before LOD width compensation.");Field("widthMax","Maximum width (m)","Widest blade before LOD width compensation.");
                 Field("rootColor","Root colour","Default colour at the base before ground inheritance.");Field("tipColor","Tip colour","Default colour at the tip before ground inheritance.");
             }
             else if(speciesIndex<=list.arraySize)
-                GrassSpeciesPresetEditor.DrawProfile(list.GetArrayElementAtIndex(speciesIndex-1));
-            EditorGUILayout.LabelField("Weights divide the planting density between blades and whole plants. Set the default grass weight to zero to plant only the additional species. Whole plants have multiple leaves or petals per root; start with a lower density for pure flower or groundcover beds.",EditorStyles.wordWrappedMiniLabel);
+                GrassSpeciesPresetEditor.DrawProfile(list.GetArrayElementAtIndex(speciesIndex-1),RecipeSettings.independentSpeciesDensities);
+            EditorGUILayout.LabelField(RecipeSettings.independentSpeciesDensities?"Each species has its own density; adding flowers does not reduce grass density. Whole plants cost more geometry per root.":"Legacy weights divide the global density. Convert above before adding independent species.",EditorStyles.wordWrappedMiniLabel);
+            DrawBrushControls();
         }
         void ApplyMixture(GrassMixtureLibrary.Mixture mixture)
         {
-            Undo.RecordObject(target,"Replace planting mixture");
+            CancelBrushStroke();Undo.RecordObject(target,"Replace planting mixture");
             GrassMixtureLibrary.Apply(RecipeSettings,mixture);
             speciesIndex=1;
             EditorUtility.SetDirty(target);if(Authoring)GrassSceneAuthoring.Dirty(Authoring);
@@ -534,7 +572,7 @@ namespace WorldGrass.Editor
         {
             if(profile==null)throw new InvalidOperationException("The species preset has no profile.");
             var current=RecipeSettings.species??Array.Empty<GrassSpecies>();if(current.Length>=255)throw new InvalidOperationException("A patch supports at most 255 additional species.");
-            Undo.RecordObject(target,"Add grass species");var clone=JsonUtility.FromJson<GrassSpecies>(JsonUtility.ToJson(profile));clone.plantTemplate=profile.plantTemplate;RecipeSettings.species=current.Concat(new[]{clone}).ToArray();speciesIndex=RecipeSettings.species.Length;EditorUtility.SetDirty(target);if(Authoring)GrassSceneAuthoring.Dirty(Authoring);
+            CancelBrushStroke();Undo.RecordObject(target,"Add grass species");RecipeSettings.MakeSpeciesDensitiesIndependent();var clone=JsonUtility.FromJson<GrassSpecies>(JsonUtility.ToJson(profile));clone.plantTemplate=profile.plantTemplate;clone.weight=Mathf.Clamp(profile.weight*GrassSettings.DenseDensity,0,GrassSettings.DenseDensity);clone.paintFromEmpty=false;clone.paintStamps=Array.Empty<GrassPaintStamp>();RecipeSettings.species=current.Concat(new[]{clone}).ToArray();speciesIndex=RecipeSettings.species.Length;EditorUtility.SetDirty(target);if(Authoring)GrassSceneAuthoring.Dirty(Authoring);
         }
         void Wind()
         {
@@ -692,7 +730,7 @@ namespace WorldGrass.Editor
     [CustomEditor(typeof(GrassSpeciesPreset))]
     public sealed class GrassSpeciesPresetEditor : UnityEditor.Editor
     {
-        internal static void DrawProfile(SerializedProperty p)
+        internal static void DrawProfile(SerializedProperty p,bool independent=false)
         {
             void Draw(string field,string label,string tip)=>EditorGUILayout.PropertyField(p.FindPropertyRelative(field),new GUIContent(label,tip));
             Draw("name","Name","Name displayed in the patch's species list.");Draw("geometry","Geometry","Blade or whole-plant shape. Width is the overall spread for whole plants.");
@@ -715,7 +753,7 @@ namespace WorldGrass.Editor
                     p.FindPropertyRelative("widthMin").floatValue=p.FindPropertyRelative("widthMax").floatValue=2*r;
                 }
             }
-            Draw("materialFilter","Material names","Comma-separated source material name fragments; empty means eligible everywhere.");Draw("weight","Relative weight","Share of eligible candidate roots.");Draw("heightMin","Minimum height (m)","Shortest blade of this species.");Draw("heightMax","Maximum height (m)","Tallest blade of this species.");Draw("widthMin","Minimum width (m)","Narrowest blade before compensation.");Draw("widthMax","Maximum width (m)","Widest blade before compensation.");Draw("bend","Natural lean","Baseline bend of a blade at rest.");Draw("windResponse","Wind response","Multiplier for wind deformation.");Draw("rootColor","Root colour","Tint at the blade base.");Draw("tipColor","Tip colour","Tint at the blade tip.");using(new EditorGUI.DisabledScope(p.FindPropertyRelative("geometry").enumValueIndex!=3 && p.FindPropertyRelative("geometry").enumValueIndex!=4))Draw("bloomColor","Flower / seed colour","Colour of petals or seed heads, independent of leaf pigment.");
+            Draw("materialFilter","Material names","Comma-separated source material name fragments; empty means eligible everywhere.");Draw("weight",independent?"Density (plants/m²)":"Relative weight",independent?"Candidate plants per square metre; zero disables this species.":"Share of eligible candidate roots.");Draw("heightMin","Minimum height (m)","Shortest blade of this species.");Draw("heightMax","Maximum height (m)","Tallest blade of this species.");Draw("widthMin","Minimum width (m)","Narrowest blade before compensation.");Draw("widthMax","Maximum width (m)","Widest blade before compensation.");Draw("bend","Natural lean","Baseline bend of a blade at rest.");Draw("windResponse","Wind response","Multiplier for wind deformation.");Draw("rootColor","Root colour","Tint at the blade base.");Draw("tipColor","Tip colour","Tint at the blade tip.");using(new EditorGUI.DisabledScope(p.FindPropertyRelative("geometry").enumValueIndex!=3 && p.FindPropertyRelative("geometry").enumValueIndex!=4))Draw("bloomColor","Flower / seed colour","Colour of petals or seed heads, independent of leaf pigment.");
         }
         public override void OnInspectorGUI(){serializedObject.Update();DrawProfile(serializedObject.FindProperty("profile"));serializedObject.ApplyModifiedProperties();}
     }

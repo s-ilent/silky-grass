@@ -58,7 +58,7 @@ namespace WorldGrass.Editor
         {
             var shares=new float[profiles.Length];double total=0;
             for(int i=0;i<shares.Length;i++)if(WorldGrassBaker.Matches(profiles[i].materialFilter,material?material.name:"")){shares[i]=profiles[i].weight;total+=shares[i];}
-            if(total>0)for(int i=0;i<shares.Length;i++)shares[i]=(float)(shares[i]/total);
+            if(total>0)for(int i=0;i<shares.Length;i++)shares[i]=(float)(shares[i]/(s.independentSpeciesDensities?s.TotalWeight:total));
             return shares;
         }
         // Split in barycentric space. Long triangles cannot own work outside the
@@ -70,6 +70,7 @@ namespace WorldGrass.Editor
                 float pq=(p-q).sqrMagnitude,qr=(q-r).sqrMagnitude,rp=(r-p).sqrMagnitude;
                 float longest=Mathf.Max(pq,Mathf.Max(qr,rp));
                 float localDetail=longest>.25f && placement.ModelMayOverlap(p,q,r)?Mathf.Min(detail,.5f):detail;
+                localDetail=placement.SpeciesDetail(profiles,p,q,r,localDetail);
                 if(longest>localDetail*localDetail && depth<32)
                 {
                     if(pq>=qr && pq>=rp){var m=(p+q)*.5f;var t=(u+v)*.5f;Subdivide(p,m,r,u,t,w,depth+1);Subdivide(m,q,r,t,v,w,depth+1);}
@@ -92,7 +93,7 @@ namespace WorldGrass.Editor
                 {
                     if(shares[pi]<=0)continue;
                     uint seed=Hash(unchecked(++ordinal*0x9e3779b9u^(uint)s.seed^(uint)pi*0x85ebca6bu));
-                    double count=area*s.density*density*shares[pi];
+                    double count=area*s.TotalDensity*density*shares[pi]*placement.SpeciesDensity(profiles[pi],center);
                     if(count>=MaxExactIndex-16)throw new InvalidOperationException("Planting density exceeds triangle rank precision. Reduce density.");
                     int n=(int)Math.Floor(count);if(Rand(seed)<count-n)n++;
                     if(n==0)continue;

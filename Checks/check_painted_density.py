@@ -44,7 +44,7 @@ class Brush(unittest.TestCase):
     def test_scene_input_lifecycle(self):
         for token in ['Undo.RegisterCompleteObjectUndo(target,name)','EventType.MouseUp','CancelBrushStroke()','KeyCode.Escape','GUIUtility.hotControl=0','HandleUtility.GUIPointToWorldRay','HandleUtility.AddDefaultControl']:
             self.assertIn(token,I)
-        self.assertIn('if(tab!=0 && brushMode!=0)StopBrush()',S)
+        self.assertIn('if(tab!=0 && tab!=1 && brushMode!=0)StopBrush()',S)
         self.assertIn('AssemblyReloadEvents.beforeAssemblyReload+=StopBrush',S)
         self.assertNotIn('MenuItem(',I)
         self.assertNotIn('AssetDatabase.',I)

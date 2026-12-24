@@ -14,6 +14,11 @@ float4 _FieldBloom;
 Texture2D<float4> _FieldMixture, _FieldWeights;
 float _FieldSpecies;
 #endif
+#if defined(WG_FIELD_PAINT)
+Texture2D<float4> _FieldPaint;
+float4 _FieldPaintRect;
+float _FieldPaintInitial;
+#endif
 float4 _FieldWindow; // camera-relative coarse grid rectangle origin, width, draw start
 uint FieldHash(int2 coord,uint seed)
 {
@@ -55,6 +60,12 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     uint mixture=mixtureBytes.x|(mixtureBytes.y<<8);
     float share=_FieldWeights.Load(int3((uint)_FieldSpecies,mixture,0)).r;
     if(share<=0 || Rand(id^0x165667b9u)>=share)return false;
+    #endif
+    #if defined(WG_FIELD_PAINT)
+    int2 paintCell=cell-(int2)_FieldPaintRect.xy;
+    float paint=_FieldPaintInitial;
+    if(all(paintCell>=0) && all(paintCell<(int2)_FieldPaintRect.zw))paint=_FieldPaint.Load(int3(paintCell,0)).r;
+    if(paint<=0 || Rand(id^0x8427b61du)>=paint)return false;
     #endif
     float2 rel=local-(float2(cell)+.5)*_FieldGrid.z;
     float2 gradient=(data.yz*2-1)*_FieldHeight.z;

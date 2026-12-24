@@ -38,7 +38,21 @@ namespace WorldGrass.Editor
         public float clumpSize=1.2f;
         [Range(0,1)] public float clumpOrientation=.35f;
         // Weights select species among the existing candidate roots; density remains global.
+        // Legacy recipes use relative weights until converted in the Species editor.
+        [HideInInspector] public bool independentSpeciesDensities;
         public float defaultSpeciesWeight=1;
+        [HideInInspector] public bool defaultSpeciesPaintFromEmpty;
+        [HideInInspector] public GrassPaintStamp[] defaultSpeciesPaintStamps=Array.Empty<GrassPaintStamp>();
+        public float TotalDensity => independentSpeciesDensities ? TotalWeight : density;
+        public float TotalWeight { get { float total=defaultSpeciesWeight; foreach(var p in species??Array.Empty<GrassSpecies>())if(p!=null)total+=p.weight;return total; } }
+        public void MakeSpeciesDensitiesIndependent()
+        {
+            if(independentSpeciesDensities)return;
+            float total=TotalWeight,scale=total>0?density/total:0;
+            defaultSpeciesWeight*=scale;
+            foreach(var p in species??Array.Empty<GrassSpecies>())if(p!=null)p.weight*=scale;
+            independentSpeciesDensities=true;
+        }
         public GrassSpecies[] species=Array.Empty<GrassSpecies>();
         // Optional distant canopy; disabled by default until visual validation.
         public bool castShadows=true;
@@ -75,6 +89,8 @@ namespace WorldGrass.Editor
         public GrassGeometryFamily geometry;
         public GrassPlantTemplate plantTemplate;
         public Color bloomColor=new Color(.95f,.85f,.55f);
+        [HideInInspector] public bool paintFromEmpty;
+        [HideInInspector] public GrassPaintStamp[] paintStamps=Array.Empty<GrassPaintStamp>();
         public float weight=1, heightMin=.25f, heightMax=.55f, widthMin=.012f, widthMax=.026f;
         [Range(0,.45f)] public float bend=.27f;
         [Range(0,2)] public float windResponse=1.2f;

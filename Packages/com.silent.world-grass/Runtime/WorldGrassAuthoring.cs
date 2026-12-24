@@ -20,6 +20,7 @@ namespace WorldGrass
 #if UNITY_EDITOR
         void Reset()
         {
+            settings.MakeSpeciesDensitiesIndependent();
             // Adding the component to a mesh is the shortest planting workflow.
             if (GetComponentInChildren<MeshFilter>() || GetComponentInChildren<Terrain>()) surfaces = new[] {gameObject};
         }
