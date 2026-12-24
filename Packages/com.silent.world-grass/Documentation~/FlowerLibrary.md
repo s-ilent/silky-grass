@@ -1,4 +1,4 @@
-# Flower and groundcover library (preview 14)
+# Flower and groundcover library (preview 15)
 
 Thirteen custom templates are available under **Species → Add built-in preset…** in the existing Grass System inspector. They use ordinary `.wgplant` importer assets in `Editor/Flower Library`, the same public format available to any modeller, not hardcoded shader geometry. They are data-only; do not need to import a sample. Adding a preset creates an independent species recipe, sharing its template asset, and does not change existing density or weights. Set default grass weight to zero for a pure bed. Adjust height and spread as required.
 
@@ -29,3 +29,5 @@ Collection 03 adds five-frond pinnate ferns, foxtail with three tapered seed spi
 Preview 13 compacts exact duplicate position/normal/colour tuples in lavender and spider lily. Indexed triangle attributes and triangle counts are unchanged. Lavender’s maximum 16-bit near-carrier root capacity increases from 32 to 64 (requested capacity 256); spider lily remains at 32. This is a vertex/packing improvement, not a measured frame-time gain.
 
 Preview 14 collapses submillimetre floret and leaf end rings, tapered tepal roots and anther tips, and removes redundant straight pedicel subdivisions. All original organ components remain, with curved filaments and petal folds intact. Near carrier capacity remains 64 for lavender and increases from 32 to 64 for spider lily (requested capacity 256); runtime timing is unmeasured.
+
+Preview 15 corrects lavender leaf phyllotaxis: opposite pairs alternate by 90 degrees, with modest variation between shoots and nodes. Roots follow the actual stem centerline at each LOD. Vertex and triangle counts, flower spikes and shader code remain unchanged.

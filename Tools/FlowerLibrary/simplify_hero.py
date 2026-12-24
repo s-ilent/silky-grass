@@ -114,7 +114,8 @@ def main():
     for name in NAMES:
         path=args.library/(name+'.wgplant'); data=json.loads(path.read_text()); new=[]
         hashes = [triangle_hash(lod) for lod in data['lods']]
-        if hashes == outputs[name]:
+        refined = checks / "lavender_refined_sha256.json"
+        if hashes == outputs[name] or (name == "English Lavender" and refined.exists() and hashes == json.loads(refined.read_text())):
             print(name, 'already simplified'); continue
         if hashes != inputs[name]: raise ValueError(f'Unexpected input mesh: {name}')
         for level,lod in enumerate(data['lods']):

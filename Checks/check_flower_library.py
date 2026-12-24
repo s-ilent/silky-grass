@@ -65,6 +65,7 @@ class FlowerLibrary(unittest.TestCase):
         for name in EXPECTED:self.assertIn('guid: '+importer,(ROOT/(name+'.wgplant.meta')).read_text())
     def test_hero_plant_simplified_triangle_attributes(self):
         reference=json.loads((Path(__file__).parent/'hero_plant_simplified_sha256.json').read_text())
+        reference['English Lavender']=json.loads((Path(__file__).parent/'lavender_refined_sha256.json').read_text())
         for name,hashes in reference.items():
             for lod,digest in zip(json.loads((ROOT/(name+'.wgplant')).read_text())['lods'],hashes):
                 stream=[[lod[k][i] for k in ('positions','normals','colors')] for i in lod['indices']]

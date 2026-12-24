@@ -69,6 +69,8 @@ function build(name,s,lod){
    b.bead(head.clone().addScaledVector(axis,.002),.009,.005,C('#e6ad28'),{axis,rows:[3,2,2][lod],cols:[10,7,5][lod],paint:(t,a,c)=>c.clone().multiplyScalar(.8+.18*t+.09*Math.cos(a*6))});
  }else if(name==='English Lavender'){
    // Three independently curved shoots; retain the silhouette at every LOD.
+   // Historical base topology: refine_lavender.py applies decussate nodes,
+   // shoot variation and LOD-specific stem attachment after simplification.
    for(let i=0;i<3;i++){
      const a=i*tau/3+.25,h=s.h*(i===0?1:.82+.06*i),reach=i===0?.016:.053;
      const path=t=>polar(a,reach*t*t,h*t);b.sweep(path,t=>.00165*(1-.55*t),green,{rows:[4,2,1][lod],cols:[5,4,3][lod]});
