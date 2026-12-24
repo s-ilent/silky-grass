@@ -8,6 +8,12 @@ float4 _FieldSize; // dimensions
 float4 _FieldHeight; // base Y, range Y, max gradient, root offset
 float4 _FieldLattice; // fine lattice spacing, seed low/high, minimum height
 float4 _FieldClump; // height and orientation correlations
+float _FieldWindResponse;
+float4 _FieldBloom;
+#if defined(WG_FIELD_MIXTURE)
+Texture2D<float4> _FieldMixture, _FieldWeights;
+float _FieldSpecies;
+#endif
 float4 _FieldWindow; // camera-relative coarse grid rectangle origin, width, draw start
 uint FieldHash(int2 coord,uint seed)
 {
@@ -44,6 +50,12 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     uint packed=(uint)round(data.w*65535.0);
     uint density=packed&255u;
     if(density==0u || Rand(id^0x27d4eb2fu)>=density*(1.0/255.0))return false;
+    #if defined(WG_FIELD_MIXTURE)
+    uint2 mixtureBytes=(uint2)round(_FieldMixture.Load(int3(cell,0)).rg*255.0);
+    uint mixture=mixtureBytes.x|(mixtureBytes.y<<8);
+    float share=_FieldWeights.Load(int3((uint)_FieldSpecies,mixture,0)).r;
+    if(share<=0 || Rand(id^0x165667b9u)>=share)return false;
+    #endif
     float2 rel=local-(float2(cell)+.5)*_FieldGrid.z;
     float2 gradient=(data.yz*2-1)*_FieldHeight.z;
     root=float3(_FieldGrid.x+local.x,_FieldHeight.x+data.x*_FieldHeight.y+dot(rel,gradient)+_FieldHeight.w,_FieldGrid.y+local.y);

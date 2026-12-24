@@ -26,6 +26,11 @@ Shader "World Grass/Opaque Surface Field"
         [HideInInspector] _FieldHeight("Field height",Vector)=(0,1,1,0)
         [HideInInspector] _FieldLattice("Field lattice",Vector)=(.05,0,0,.09)
         [HideInInspector] _FieldClump("Field clump",Vector)=(0,0,0,0)
+        [HideInInspector] _FieldMixture("Field mixture IDs",2D)="black"{}
+        [HideInInspector] _FieldWeights("Field species weights",2D)="white"{}
+        [HideInInspector] _FieldSpecies("Field species index",Float)=0
+        [HideInInspector] _FieldWindResponse("Field wind response",Float)=1
+        [HideInInspector] _FieldBloom("Field bloom",Color)=(.95,.85,.55,1)
         [HideInInspector] _FieldWindow("Field window",Vector)=(0,0,1,0)
         [HideInInspector] _PackedNormalTraits("Packed normals and traits",Float)=0
         [HideInInspector] _PackedSurfaceExposure("Packed surface and exposure",Float)=0
@@ -100,6 +105,11 @@ Shader "World Grass/Opaque Surface Field"
             #pragma shader_feature_local _ WG_SPECULAR
             #pragma shader_feature_local _ WG_TRANSMISSION
             #define WG_FIELD 1
+            #pragma shader_feature_local_vertex _ WG_PLANT WG_FIELD_CUSTOM
+            #pragma shader_feature_local_vertex _ WG_FIELD_MIXTURE
+            #if defined(WG_FIELD_CUSTOM)
+                #define WG_PLANT 1
+            #endif
             #pragma shader_feature_local_vertex _ WG_SURFACE
             #pragma shader_feature_local_vertex _ WG_NORMALS
             #pragma shader_feature_local_vertex _ WG_INTERACTION
@@ -136,6 +146,9 @@ Shader "World Grass/Opaque Surface Field"
                 #if defined(WG_PLANT)
                 float4 plant:TEXCOORD5; // normalized xyz, bloom role
                 float3 plantNormal:TEXCOORD6;
+                #if defined(WG_FIELD_CUSTOM)
+                float4 plantColor:TEXCOORD7;
+                #endif
                 #endif
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
@@ -249,7 +262,7 @@ Shader "World Grass/Opaque Surface Field"
                 // The baked annuli still own topology. Projected size only thins within
                 // those lists, so no new root can appear outside its conservative list.
                 float r2=Rand(id^0x9e3779b9u);
-                float4 profile=float4(_WidthRange.xy,_Bend,1);
+                float4 profile=float4(_WidthRange.xy,_Bend,_FieldWindResponse);
                 float angle=Rand(id);
                 #if defined(WG_FIELD)
                     angle=fieldAngle;
@@ -433,7 +446,17 @@ Shader "World Grass/Opaque Surface Field"
                 #endif
                 #if defined(WG_PLANT)
                 // Keep petals and seed heads independent of the colour of the ground.
-                if(v.plant.w>.5){baseTint=v.plant.w>1.5?float3(.9,.57,.045):_SpeciesPalette.Load(int3(3,species,0)).rgb;inherit=0;}
+                #if defined(WG_FIELD_CUSTOM)
+                if(v.plant.w>.5){baseTint=v.plantColor.rgb;
+                    #if defined(WG_SURFACE)
+                    inherit=saturate(_GroundColorInfluence)*saturate(v.plantColor.a);
+                    #else
+                    inherit=0;
+                    #endif
+                }
+                #else
+                if(v.plant.w>.5){baseTint=v.plant.w>1.5?float3(.9,.57,.045):_FieldBloom.rgb;inherit=0;}
+                #endif
                 #endif
                 #if defined(WG_USE_HALF_LIGHT)
                 // Unity 2022.3 D3D11 miscompiled chained min16float tint factors into near-black blades.

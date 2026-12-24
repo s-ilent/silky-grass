@@ -106,4 +106,22 @@ class FieldReference(unittest.TestCase):
         self.assertNotIn('new List<Root>',field)
         self.assertIn('GrassLightVolumes.Generate(false,true)',baker)
 
+    def test_mixture_lattices_preserve_expected_density(self):
+        # Per-species lattice density is its maximum local share; the weights
+        # texture stores conditional acceptance so each cell gets its true share.
+        rows=[[.9,.1,0],[.5,.2,.3],[0,.5,.5]]
+        maxima=[max(r[i] for r in rows) for i in range(3)]
+        for row in rows:
+            self.assertAlmostEqual(sum(m*(w/m if m else 0) for m,w in zip(maxima,row)),1)
+        for weight in (.01,.1,.5,1):
+            spacing=.05
+            self.assertAlmostEqual(1/(spacing/math.sqrt(weight))**2,weight/spacing**2)
+        field=(P/'Editor/GrassSurfaceField.cs').read_text()
+        baker=(P/'Editor/WorldGrassBaker.cs').read_text()
+        shader=(P/'Shaders/WorldGrassField.shader').read_text()
+        self.assertIn('mixtures[row][i]/maxShare[i]',field)
+        self.assertIn('plan.spacing/Mathf.Sqrt(share)',baker)
+        self.assertIn('WG_FIELD_CUSTOM',shader)
+        self.assertNotIn('Unsupported(s)==null',field.split('internal static bool Requested')[1].split('internal static bool UsesSurfaceColor')[0])
+
 if __name__=='__main__':unittest.main(verbosity=2)

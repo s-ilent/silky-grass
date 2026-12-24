@@ -76,7 +76,15 @@ namespace WorldGrass.Editor
                     return "This copied scene contains grass from another scene. Remove the copied generated grass root before building separate data.";
             }
             if(GrassPatch.Filters(surfaces,a.includeChildren).Length+GrassPatch.Terrains(surfaces,a.includeChildren).Length==0)return "Add a mesh with a MeshFilter and MeshRenderer, or a Terrain with TerrainData.";
-            if(a.GetComponentsInChildren<MeshFilter>(true).Any(GrassPatch.IsGrass))return "Keep the authoring component outside generated grass hierarchies.";
+            // An ordinary generated child is expected after a successful build. A
+            // duplicate of the system may carry a copy of another owner's output.
+            if(linked && linked!=OwnedPatch(a))
+            {
+                var meshes=new HashSet<Mesh>(linked.AllGenerated.OfType<Mesh>());
+                if(a.GetComponentsInChildren<MeshFilter>(true).Any(f=>meshes.Contains(f.sharedMesh)))
+                    return "This duplicated system contains copied grass output. Remove its generated child before building independent data.";
+            }
+            if(a.GetComponentsInParent<MeshFilter>(true).Any(GrassPatch.IsGrass))return "Keep the authoring component outside generated grass hierarchies.";
             try{foreach(var g in surfaces.Concat(shelters).Concat(exclusions))GrassPatch.ObjectId(g);}catch(Exception ex){return ex.Message;}
             return null;
         }

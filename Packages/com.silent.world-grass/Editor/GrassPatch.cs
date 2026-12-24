@@ -120,20 +120,29 @@ namespace WorldGrass.Editor
             var meshes=new HashSet<Mesh>(AllGenerated.OfType<Mesh>());
             if(meshes.Count==0)return null;
             var roots=new HashSet<GameObject>();
+            var owner=SceneManaged?SceneOwner:null;
             for(int i=0;i<SceneManager.sceneCount;i++)
             {
                 var scene=SceneManager.GetSceneAt(i);if(!scene.isLoaded)continue;
                 foreach(var go in scene.GetRootGameObjects())
-                    if(go.GetComponentsInChildren<MeshFilter>(true).Any(f=>meshes.Contains(f.sharedMesh)))roots.Add(go);
+                foreach(var f in go.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    if(!meshes.Contains(f.sharedMesh))continue;
+                    // The generated container is either a direct child of its owning
+                    // system or a legacy scene root. Never select the owner itself.
+                    var t=f.transform;
+                    while(t.parent && (!owner || t.parent!=owner.transform))t=t.parent;
+                    roots.Add(t.gameObject);
+                }
             }
             if(roots.Count==0)return null;
-            if(roots.Count!=1)throw new InvalidOperationException("This patch's meshes are used by more than one scene root. Remove copies before rebuilding.");
+            if(roots.Count!=1)throw new InvalidOperationException("This patch's meshes are used by more than one generated hierarchy. Remove copied grass output before rebuilding.");
             var output=roots.First();
             var materials=new HashSet<Material>(AllGenerated.OfType<Material>());
             if(output.scene.path!=ScenePath || output.GetComponentsInChildren<MeshFilter>(true).Any(f=>!meshes.Contains(f.sharedMesh)) ||
                 output.GetComponentsInChildren<Renderer>(true).Any(r=>r.sharedMaterials.Any(m=>!materials.Contains(m))) ||
                 output.GetComponentsInChildren<Component>(true).Any(c=>!(c is Transform || c is MeshFilter || c is MeshRenderer)))
-                throw new InvalidOperationException("Keep generated grass in its own scene root. Move custom objects and materials outside it before rebuilding or removing it.");
+                throw new InvalidOperationException("Keep generated grass in its own container. Move custom objects and materials outside that container before rebuilding or removing it.");
             var generation=OutputUses(output,generated)?CurrentGeneration():(previousBakes??Array.Empty<BakeGeneration>()).FirstOrDefault(g=>OutputUses(output,g.assets));
             // Legacy bakes have no hierarchy manifest. Require the original root name as a conservative fallback.
             bool known=generation!=null || OutputUses(output,retired);
@@ -155,6 +164,14 @@ namespace WorldGrass.Editor
             var old=generated;var oldRetired=retired;var oldHistory=previousBakes;var oldGeneration=CurrentGeneration();
             try
             {
+                if(SceneManaged)
+                {
+                    var owner=SceneOwner;
+                    if(!owner || owner.gameObject.scene!=output.scene)throw new InvalidOperationException("The owning grass system is missing. Save the scene and rebuild from the system.");
+                    // Placement is baked in world space. Preserve renderer transforms and
+                    // bounds at the time of parenting, including on legacy rebuilds.
+                    output.transform.SetParent(owner.transform,true);
+                }
                 StorePending(pending);
                 RememberCurrent();
                 retired=(retired??Array.Empty<Object>()).Concat(old??Array.Empty<Object>()).Distinct().ToArray();

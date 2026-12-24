@@ -67,6 +67,7 @@ namespace WorldGrass.Editor.Tests
             Assert.IsNotNull(patch);
             Assert.IsTrue(patch.HasBake);
             Assert.IsTrue(patch.OutputIsCurrent(patch.FindOutput()));
+            Assert.AreEqual(authoring.transform,patch.FindOutput().transform.parent);
             return patch;
         }
 
@@ -133,6 +134,35 @@ namespace WorldGrass.Editor.Tests
             Assert.AreEqual(a.fingerprint,patch.bakedSourceFingerprint);
             Save();Reload();patch=GrassSceneAuthoring.OwnedPatch(authoring);Assert.IsTrue(patch.OutputIsCurrent(patch.FindOutput()));
             Assert.IsTrue(patch.Materials(false).All(GrassSurfaceField.IsMaterial));
+        }
+        [Test]
+        public void GeneratedChildMigratesLegacyRootAndPreservesOtherChildren()
+        {
+            authoring.transform.position=new Vector3(3,2,7);Save();
+            var patch=Bake();var old=patch.FindOutput();
+            old.transform.SetParent(null,true);
+            var unrelated=new GameObject("User child");unrelated.transform.SetParent(authoring.transform,false);Save();
+            Assert.AreEqual(old,patch.FindOutput());
+            patch=Bake();Assert.IsTrue(old==null);Assert.IsTrue(unrelated);
+            Assert.AreEqual(authoring.transform,patch.FindOutput().transform.parent);
+            Assert.That(patch.FindOutput().transform.position,Is.EqualTo(Vector3.zero));
+            patch.RemoveGrass();Assert.IsTrue(authoring);Assert.IsTrue(unrelated);Assert.IsNull(patch.FindOutput());
+        }
+        [Test]
+        public void AutoFieldSupportsChangingToNonRibbonAndMixedSpecies()
+        {
+            var s=authoring.settings;s.maxBlades=32;s.inheritGroundColor=false;
+            if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
+            authoring.surfaces[0].transform.localScale=new Vector3(8,1,8);Save();
+            var p=GrassSpeciesLibrary.Profiles().First(x=>x.geometry!=GrassGeometryFamily.Ribbon && x.geometry!=GrassGeometryFamily.Custom);
+            p.weight=1;s.defaultSpeciesWeight=0;s.species=new[]{p};
+            var patch=Bake();Assert.IsTrue(patch.Materials(false).All(m=>GrassSurfaceField.IsMaterial(m)&&m.IsKeywordEnabled("WG_PLANT")));
+            Assert.IsFalse(patch.generated.Any(o=>o.name=="roots"));Save();
+            s.defaultSpeciesWeight=9;patch=Bake();
+            Assert.IsTrue(patch.Materials(false).All(m=>GrassSurfaceField.IsMaterial(m)&&m.IsKeywordEnabled("WG_FIELD_MIXTURE")));
+            Assert.IsTrue(patch.Materials(false).Any(m=>m.IsKeywordEnabled("WG_PLANT")));
+            Assert.IsTrue(patch.Materials(false).Any(m=>!m.IsKeywordEnabled("WG_PLANT")));
+            Assert.IsTrue(patch.generated.Any(o=>o.name=="fieldSpeciesWeights"));
         }
         [Test]
         public void SurfaceFieldTerrainHoleAndHeightAreStored()
@@ -714,7 +744,7 @@ namespace WorldGrass.Editor.Tests
             authoring = Object.FindObjectOfType<WorldGrassAuthoring>();
             Assert.IsNotNull(authoring);
             var oldMeshes = new HashSet<Mesh>(originalAssets.OfType<Mesh>());
-            var copiedRoot = Active.GetRootGameObjects().FirstOrDefault(go => go.GetComponentsInChildren<MeshFilter>(true).Any(f => oldMeshes.Contains(f.sharedMesh)));
+            var copiedRoot = authoring.transform.Cast<Transform>().Select(t=>t.gameObject).FirstOrDefault(go => go.GetComponentsInChildren<MeshFilter>(true).Any(f => oldMeshes.Contains(f.sharedMesh)));
             Assert.IsNotNull(copiedRoot, "Duplicated scene should contain the copied rendered root");
 
             var refused = Assert.Throws<InvalidOperationException>(() => GrassSceneAuthoring.Build(authoring, null, folder + "/Copy.asset"));
@@ -810,7 +840,10 @@ namespace WorldGrass.Editor.Tests
             Save();
             Assert.IsTrue(originalAssets.All(o => o && AssetDatabase.GetAssetPath(o) == assetPath));
             var copyBlocker = GrassSceneAuthoring.BuildBlocker(copy, true);
-            Assert.IsNull(copyBlocker, "A same-scene duplicate should be buildable once it targets a new asset");
+            StringAssert.Contains("copied grass output",copyBlocker);
+            var copiedOutput=copy.transform.Cast<Transform>().Select(t=>t.gameObject).Single(g=>g.GetComponentsInChildren<MeshFilter>(true).Any(GrassPatch.IsGrass));
+            Object.DestroyImmediate(copiedOutput);Save();
+            Assert.IsNull(GrassSceneAuthoring.BuildBlocker(copy,true));
             Assert.Throws<InvalidOperationException>(() => GrassSceneAuthoring.Build(copy, null, assetPath),
                 "A duplicate must not overwrite the original scene-owned asset");
             Assert.IsTrue(originalAssets.All(o => o), "Original generation must survive duplicate's rejected build");

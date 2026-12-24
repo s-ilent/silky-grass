@@ -23,7 +23,7 @@ class PlantingPreview(unittest.TestCase):
             self.assertNotIn(token,V)
         self.assertIn('Object.DestroyImmediate(Mesh)',V);self.assertIn('Object.DestroyImmediate(material)',V)
         self.assertIn('catch{Dispose();throw;}',V)
-    def test_debounced_and_lifecycle(self):
+    def test_manual_refresh_and_lifecycle(self):
         self.assertEqual(I.count('new GrassPlantingPreview('),1)
         self.assertIn('if(showPreview && !analysisPending)plantingPreview?.Draw()',I)
         self.assertIn('AssemblyReloadEvents.beforeAssemblyReload+=ClearPlantingPreview',I)

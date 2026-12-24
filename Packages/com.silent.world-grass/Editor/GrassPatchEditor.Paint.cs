@@ -51,7 +51,7 @@ namespace WorldGrass.Editor
                 if(mode!=brushMode)
                 {
                     StopBrush();brushMode=mode;
-                    if(mode!=0){showPreview=true;RequestAnalysis();}
+                    // Entering brush mode must not trigger source analysis or preview generation.
                     SceneView.RepaintAll();
                 }
                 brushRadius=EditorGUILayout.Slider(Label("Brush radius (m)","World-space spherical brush. Nearby overlapping surfaces inside the sphere can also be affected."),brushRadius,GrassPaintMask.MinRadius,GrassPaintMask.MaxRadius);
@@ -62,12 +62,12 @@ namespace WorldGrass.Editor
                 EditorGUILayout.EndHorizontal();
                 if(fill||clear)
                 {
-                    CancelBrushStroke();Run(()=>ChangePaint(clear,Array.Empty<GrassPaintStamp>(),fill?"Fill grass mask":"Clear grass mask"));
+                    CancelBrushStroke();Run(()=>ChangePaint(clear,Array.Empty<GrassPaintStamp>(),fill?"Fill grass mask":"Clear grass mask"),false);
                 }
             }
             int count=RecipeSettings.paintStamps?.Length??0;
             EditorGUILayout.LabelField("Painted mask",$"{(RecipeSettings.paintFromEmpty?"Empty":"Full")} base · {count:N0} / {GrassPaintMask.MaxStamps:N0} stamps");
-            EditorGUILayout.LabelField("Drag on planting surfaces in the Scene view. Esc exits. Preview updates after each stroke; rebuild to commit grass.",EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("Drag on planting surfaces in the Scene view. Esc exits. Recheck sources to update the preview; rebuild to commit grass.",EditorStyles.wordWrappedMiniLabel);
             if(count>=GrassPaintMask.MaxStamps)EditorGUILayout.HelpBox("Brush stamp limit reached. Fill or clear the painted mask to start again.",MessageType.Warning);
             if(!string.IsNullOrEmpty(brushError))EditorGUILayout.HelpBox(brushError,MessageType.Warning);
         }
@@ -105,6 +105,7 @@ namespace WorldGrass.Editor
         void DrawBrush(SceneView view)
         {
             if(brushMode==0 || tab!=0)return;
+            if(!IsOpen || !ResolvedObjects(false).Any(g=>g)){StopBrush();return;}
             var e=Event.current;if(e==null)return;
             if(brushControl!=0 && brushView!=view)return;
             int id=GUIUtility.GetControlID(GetInstanceID()^0x57474252,FocusType.Passive);
@@ -125,7 +126,7 @@ namespace WorldGrass.Editor
                     DragBrush(e.mousePosition);
                     var stamps=(RecipeSettings.paintStamps??Array.Empty<GrassPaintStamp>()).Concat(brushStroke).ToArray();
                     bool changed=brushStroke.Count>0;CancelBrushStroke();e.Use();
-                    if(changed)Run(()=>ChangePaint(RecipeSettings.paintFromEmpty,stamps,brushMode==2?"Erase grass":"Paint grass"));
+                    if(changed)Run(()=>ChangePaint(RecipeSettings.paintFromEmpty,stamps,brushMode==2?"Erase grass":"Paint grass"),false);
                     Repaint();view.Repaint();break;
                 case EventType.MouseLeaveWindow:
                     if(brushControl!=0)CancelBrushStroke();view.Repaint();break;

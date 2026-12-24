@@ -48,6 +48,9 @@ class Brush(unittest.TestCase):
         self.assertIn('AssemblyReloadEvents.beforeAssemblyReload+=StopBrush',S)
         self.assertNotIn('MenuItem(',I)
         self.assertNotIn('AssetDatabase.',I)
+        self.assertNotIn('RequestAnalysis()',I)
+        self.assertIn('brushMode==2?"Erase grass":"Paint grass"),false)',I)
+        self.assertIn('|| brushControl!=0)return;',S)
     def test_saved_fixture(self):
         scene=(P/'Samples~/TestRange/World Grass Test Range.unity').read_text()
         self.assertIn('m_Name: "Painted density"',scene)

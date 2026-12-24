@@ -22,10 +22,9 @@ namespace WorldGrass.Editor
             s.vertexColors==GrassVertexColorMode.AmbientOcclusionAlpha || s.vertexColors==GrassVertexColorMode.AlbedoAndAmbientOcclusionAlpha;
         internal static string Unsupported(GrassSettings s)
         {
-            if(s.backends!=GrassBackend.Camera)return "Surface fields require the Camera rendering method.";
-            if(s.defaultSpeciesWeight<=0 || (s.species??Array.Empty<GrassSpecies>()).Any(p=>p!=null && p.weight>0))return "Surface fields currently support the default ribbon species only. Use a separate explicit-root grass system for flowers and mixed species.";
-            if(s.aggregateLOD)return "Surface fields do not yet support distant canopy.";
-            if(s.bakeWindExposure)return "Surface fields do not yet support baked wind shelter.";
+            if(s.backends!=GrassBackend.Camera)return "Surface fields require Rendering > Advanced > Rendering method: Camera (recommended).";
+            if(s.aggregateLOD)return "Surface fields do not yet support distant canopy. Disable Rendering > Advanced > Enable canopy (experimental).";
+            if(s.bakeWindExposure)return "Surface fields do not yet support baked wind shelter. Disable Wind > Shelter from obstacles.";
             if(!SystemInfo.IsFormatSupported(GraphicsFormat.R16G16B16A16_UNorm,FormatUsage.Sample))return "Surface fields require RGBA16 UNorm texture sampling.";
             return null;
         }
@@ -43,8 +42,9 @@ namespace WorldGrass.Editor
             internal Window[] windows;
             internal long Samples=>(long)width*height;
             internal long Slots=>windows.Sum(w=>w.Slots);
-            internal long Bytes(GrassSettings s)=>Samples*(12+(UsesSurfaceColor(s)?4:0));
+            internal long Bytes(GrassSettings s)=>Samples*(12+(UsesSurfaceColor(s)?4:0)+(ActiveCount(s)>1?4:0));
         }
+        internal static int ActiveCount(GrassSettings s)=>(s.defaultSpeciesWeight>0?1:0)+(s.species??Array.Empty<GrassSpecies>()).Count(p=>p!=null && p.weight>0);
         internal static Plan MakePlan(GrassSettings s,GrassSourceAnalysis analysis)
         {
             string unsupported=Unsupported(s);if(unsupported!=null)throw new InvalidOperationException(unsupported);
@@ -53,15 +53,29 @@ namespace WorldGrass.Editor
             if(!(resolution>=.125f && resolution<=2))throw new InvalidOperationException("Field resolution must be between 0.125 and 2 metres.");
             var b=analysis.bounds;var lo=b.min;var hi=b.max;
             // Align the field to world coordinates. Double precision for dimension checks.
-            double x=Math.Floor(lo.x/(double)resolution)*resolution,z=Math.Floor(lo.z/(double)resolution)*resolution;
-            double w=Math.Max(1,Math.Ceiling((hi.x-x)/resolution)),h=Math.Max(1,Math.Ceiling((hi.z-z)/resolution));
-            if(w>SystemInfo.maxTextureSize || h>SystemInfo.maxTextureSize || w*h>MaxSamples)
-                throw new InvalidOperationException("Surface field exceeds the texture/sample budget. Increase Field spacing or split disconnected landscapes into separate grass systems.");
+            double x,z,w,h;
+            while(true)
+            {
+                x=Math.Floor(lo.x/(double)resolution)*resolution;z=Math.Floor(lo.z/(double)resolution)*resolution;
+                w=Math.Max(1,Math.Ceiling((hi.x-x)/resolution));h=Math.Max(1,Math.Ceiling((hi.z-z)/resolution));
+                if(w<=SystemInfo.maxTextureSize && h<=SystemInfo.maxTextureSize && w*h<=MaxSamples)break;
+                if(s.placementStorage!=GrassPlacementStorage.Auto || resolution>=2)
+                    throw new InvalidOperationException("Surface field exceeds the texture budget. Increase Placement > Field spacing (m), or split disconnected landscapes into separate grass systems.");
+                resolution=Mathf.Min(2,resolution*2);
+            }
             float minUp=Mathf.Clamp(analysis.minUp,.017f,1);
             float spacing=Mathf.Sqrt(minUp/s.density);
             if(!(spacing>0) || float.IsInfinity(spacing))throw new InvalidOperationException("Invalid field lattice spacing.");
             var p=new Plan{width=(int)w,height=(int)h,resolution=resolution,spacing=spacing,origin=new Vector2((float)x,(float)z),bounds=b,
                 baseY=lo.y,rangeY=Mathf.Max(.01f,hi.y-lo.y),gradient=Mathf.Max(1,Mathf.Sqrt(Mathf.Max(0,1/(minUp*minUp)-1))+.001f)};
+            p.windows=Windows(s,spacing);
+            if(p.Slots>MaxSlots)throw new InvalidOperationException("Surface field exceeds 4 million camera candidate slots. Reduce Placement > Density (blades/m²) or Rendering > Visibility distances.");
+            // Integer lattice positions and the texel address must remain well resolved in float.
+            if(Math.Max(w,h)*resolution/spacing>8000000)throw new InvalidOperationException("Surface field lattice exceeds its coordinate precision budget. Split the landscape into separate grass systems.");
+            return p;
+        }
+        internal static Window[] Windows(GrassSettings s,float spacing)
+        {
             var windows=new List<Window>();
             float[] distances={s.nearDistance,s.midDistance,s.farDistance};
             for(int lod=0;lod<3;lod++)
@@ -84,11 +98,7 @@ namespace WorldGrass.Editor
                     Add(-r,-inner,edge,hole);Add(inner+1,-inner,edge,hole);
                 }
             }
-            p.windows=windows.ToArray();
-            if(p.Slots>MaxSlots)throw new InvalidOperationException("Surface field camera lattice exceeds 4 million candidate slots. Reduce density or LOD distances; world area does not affect this limit.");
-            // Integer lattice positions and the texel address must remain well resolved in float.
-            if(Math.Max(w,h)*resolution/spacing>8000000)throw new InvalidOperationException("Surface field lattice exceeds its coordinate precision budget.");
-            return p;
+            return windows.ToArray();
         }
 
         readonly Plan plan;
@@ -96,7 +106,36 @@ namespace WorldGrass.Editor
         readonly GrassPlacementMask placement;
         readonly GrassSurfaceSampler sampler;
         readonly ushort[] geometry;
-        readonly Color32[] attributes,colors;
+        readonly Color32[] attributes,colors,mixtureIds;
+        readonly GrassSpecies[] profiles;
+        readonly List<float[]> mixtures=new List<float[]>();
+        readonly Dictionary<string,int> mixtureByMaterial=new Dictionary<string,int>(StringComparer.Ordinal);
+        internal readonly float[] maxShare;
+        readonly HashSet<int> usedMixtures=new HashSet<int>();
+        internal bool Mixed=>mixtureIds!=null;
+        // Each material class has a normalised species distribution. A shared field
+        // stores only the class index, never one full surface texture per species.
+        int Mixture(Material mat)
+        {
+            string name=mat?mat.name:"";
+            if(mixtureByMaterial.TryGetValue(name,out int id))return id;
+            double total=0;var weights=new float[profiles.Length];
+            for(int i=0;i<profiles.Length;i++)if(WorldGrassBaker.Matches(profiles[i].materialFilter,name)){weights[i]=profiles[i].weight;total+=weights[i];}
+            if(total<=0){mixtureByMaterial.Add(name,-1);return -1;}
+            for(int i=0;i<weights.Length;i++)weights[i]=(float)(weights[i]/total);
+            id=mixtures.FindIndex(row=>row.SequenceEqual(weights));
+            if(id<0)
+            {
+                if(mixtures.Count>=Math.Min(65536,SystemInfo.maxTextureSize))throw new InvalidOperationException("Too many distinct species mixtures in planting materials. Group similar materials or split the grass system.");
+                id=mixtures.Count;mixtures.Add(weights);
+            }
+            mixtureByMaterial.Add(name,id);return id;
+        }
+        void UseMixture(int id)
+        {
+            if(!usedMixtures.Add(id))return;
+            for(int i=0;i<maxShare.Length;i++)maxShare[i]=Mathf.Max(maxShare[i],mixtures[id][i]);
+        }
         internal int occupied;
         internal double expectedRoots;
         readonly float slope;
@@ -104,6 +143,8 @@ namespace WorldGrass.Editor
         int work;
         internal GrassSurfaceField(Plan p,GrassSettings s,GrassSurfaceSampler sampler,GrassPlacementMask placement,Action<string,float> progress)
         {
+            profiles=WorldGrassBaker.ValidateProfiles(s);maxShare=new float[profiles.Length];
+            if(ActiveCount(s)>1)mixtureIds=new Color32[(int)p.Samples];
             plan=p;settings=s;this.sampler=sampler;this.placement=placement;this.progress=progress;
             geometry=new ushort[checked((int)p.Samples*4)];attributes=new Color32[(int)p.Samples];
             if(UsesSurfaceColor(s))colors=new Color32[(int)p.Samples];slope=Mathf.Cos(s.maxSlope*Mathf.Deg2Rad);
@@ -120,7 +161,7 @@ namespace WorldGrass.Editor
         }
         // The rasterizer evaluates source triangles at texel centres, keeping a local
         // height plane for sub-texel blade placement. It does not allocate candidate roots.
-        void Raster(Vector3 a,Vector3 b,Vector3 c,Vector3 face,Func<Vector3,float,float,Sample> evaluate)
+        void Raster(Vector3 a,Vector3 b,Vector3 c,Vector3 face,int mixture,Func<Vector3,float,float,Sample> evaluate)
         {
             float gx=-face.x/face.y,gz=-face.z/face.y;
             float inv=1/((b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x));
@@ -159,6 +200,8 @@ namespace WorldGrass.Editor
                 var normal=GrassSurfaceSampler.EncodeNormal(q.normal);
                 attributes[i]=new Color32(normal.r,normal.g,Q8(placement.HeightScale(mask)),settings.clumpOrientation>0?WorldGrassBaker.Orientation(q.p,settings.clumpSize,settings.seed,1,0):(byte)0);
                 if(colors!=null)colors[i]=q.color;
+                if(mixtureIds!=null)mixtureIds[i]=new Color32((byte)mixture,(byte)(mixture>>8),0,255);
+                UseMixture(mixture);
                 occupied++;expectedRoots+=(weight/255.0)*r*r/(plan.spacing*plan.spacing);
             }
         }
@@ -176,6 +219,7 @@ namespace WorldGrass.Editor
                 {
                     if(m.GetTopology(sm)!=MeshTopology.Triangles)continue;
                     var mat=sm<materials.Length?materials[sm]:null;if(!WorldGrassBaker.MaterialAllowed(tokens,mat))continue;
+                    int mixture=Mixture(mat);if(mixture<0)continue;
                     GrassPlacementMask.ValidateMesh(settings,m,hasUV,hasVC);var source=sampler.GetSource(mat,hasUV);
                     var ix=m.GetTriangles(sm);
                     for(int k=0;k<ix.Length;k+=3)
@@ -184,7 +228,7 @@ namespace WorldGrass.Editor
                         int i0=ix[k],i1=ix[k+1],i2=ix[k+2];var a=vertices[i0];var b=vertices[i1];var c=vertices[i2];var cross=Vector3.Cross(b-a,c-a);float mag=cross.magnitude;
                         if(!WorldGrassBaker.AcceptTriangle(cross,mag,flipped,slope))continue;
                         var face=(flipped?-cross:cross)/mag;
-                        Raster(a,b,c,face,(p,u,v)=>{
+                        Raster(a,b,c,face,mixture,(p,u,v)=>{
                             float w=1-u-v;var tex=hasUV?uv[i0]*w+uv[i1]*u+uv[i2]*v:Vector2.zero;
                             var vertex=hasVC?vc[i0]*w+vc[i1]*u+vc[i2]*v:Color.white;
                             var n=settings.inheritSurfaceNormal&&hasN?(normals[i0]*w+normals[i1]*u+normals[i2]*v).normalized:face;
@@ -197,13 +241,14 @@ namespace WorldGrass.Editor
             foreach(var t in terrains)
             {
                 var terrain=new GrassTerrainSource(t,settings,sampler);if(!terrain.Eligible(settings))continue;
+                int mixture=Mixture(terrain.Material);if(mixture<0)continue;
                 int i=0;
                 foreach(var tri in terrain.Triangles())
                 {
                     if((++i&65535)==0)progress?.Invoke("Rasterizing "+t.name,.4f);
                     var cross=tri.Cross;float mag=cross.magnitude;if(!WorldGrassBaker.AcceptTriangle(cross,mag,false,slope))continue;
                     var face=cross/mag;
-                    Raster(tri.a,tri.b,tri.c,face,(p,u,v)=>{
+                    Raster(tri.a,tri.b,tri.c,face,mixture,(p,u,v)=>{
                         var uv=terrain.UV(p);p.y=terrain.Height(uv);
                         return new Sample{p=p,uv=uv,normal=settings.inheritSurfaceNormal?terrain.Normal(uv):face,vertex=Color.white,layerDensity=terrain.Density(uv),color=colors!=null?terrain.ColorAt(uv):default};
                     });
@@ -217,7 +262,15 @@ namespace WorldGrass.Editor
             var geom=Save(new Texture2D(plan.width,plan.height,GraphicsFormat.R16G16B16A16_UNorm,TextureCreationFlags.None),"fieldGeometry");
             geom.SetPixelData(geometry,0);geom.Apply(false,false);
             Texture2D Attr(Color32[] data,string name){var tex=Save(new Texture2D(plan.width,plan.height,TextureFormat.RGBA32,false,true),name);tex.SetPixels32(data);tex.Apply(false,false);return tex;}
-            return new[]{geom,Attr(attributes,"fieldAttributes"),colors==null?null:Attr(colors,"fieldSurface")};
+            Texture2D weights=null;
+            if(Mixed)
+            {
+                weights=Save(new Texture2D(profiles.Length,mixtures.Count,TextureFormat.RGBAFloat,false,true),"fieldSpeciesWeights");
+                var values=new Color[profiles.Length*mixtures.Count];
+                for(int row=0;row<mixtures.Count;row++)for(int i=0;i<profiles.Length;i++)values[row*profiles.Length+i]=new Color(maxShare[i]>0?mixtures[row][i]/maxShare[i]:0,0,0,0);
+                weights.SetPixels(values);weights.Apply(false,false);
+            }
+            return new[]{geom,Attr(attributes,"fieldAttributes"),colors==null?null:Attr(colors,"fieldSurface"),Mixed?Attr(mixtureIds,"fieldMixtureIds"):null,weights};
         }
     }
 }

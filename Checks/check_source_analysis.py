@@ -29,7 +29,11 @@ class SourceAnalysis(unittest.TestCase):
     def test_analysis_not_in_gui_repaint(self):
         self.assertIn('EditorApplication.update+=UpdateAnalysis',I)
         self.assertIn('EditorApplication.update-=UpdateAnalysis',I)
-        self.assertIn('EditorApplication.timeSinceStartup+.6',I)
+        self.assertIn('void MarkAnalysisStale(){analysisStale=true;}',I)
+        self.assertIn('void RequestAnalysis(){analysisPending=true;Repaint();}',I)
+        self.assertEqual(I.count('RequestAnalysis();'),2)
+        self.assertIn('EditorApplication.hierarchyChanged+=MarkAnalysisStale',I)
+        self.assertIn('SourcesEdited(ref ObjectChangeEventStream stream)=>MarkAnalysisStale()',I)
         self.assertIn('EditorGUIUtility.editingTextField || GUIUtility.hotControl!=0',I)
         self.assertEqual(I.count('GrassSourceAnalysis.Capture('),1)
         self.assertLess(I.index('switch(tab)'),I.index('if(tab==0)DrawEstimate();'))
