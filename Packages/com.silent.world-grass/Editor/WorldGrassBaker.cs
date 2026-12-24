@@ -467,7 +467,7 @@ namespace WorldGrass.Editor
         static int FloorDiv(int x,int d)=>(int)Math.Floor((double)x/d);
         static uint Hash(uint x){unchecked{x^=x>>16;x*=0x7feb352dU;x^=x>>15;x*=0x846ca68bU;return x^(x>>16);}}
         static float Random01(uint x)=>(Hash(x)&0xffffffU)*(1f/16777216f);
-        static float ClumpField(Vector3 p,float size,int seed)
+        internal static float ClumpField(Vector3 p,float size,int seed)
         {
             float x=p.x/size,z=p.z/size;int ix=Mathf.FloorToInt(x),iz=Mathf.FloorToInt(z);
             float u=x-ix,v=z-iz;u=u*u*(3-2*u);v=v*v*(3-2*v);
@@ -475,7 +475,7 @@ namespace WorldGrass.Editor
             return Mathf.Lerp(Mathf.Lerp(At(ix,iz),At(ix+1,iz),u),Mathf.Lerp(At(ix,iz+1),At(ix+1,iz+1),u),v);
         }
         // Smooth world-space direction field, blending unit vectors rather than wrapped angles.
-        static byte Orientation(Vector3 p,float size,int seed,float strength,float random)
+        internal static byte Orientation(Vector3 p,float size,int seed,float strength,float random)
         {
             float x=p.x/size,z=p.z/size;int ix=Mathf.FloorToInt(x),iz=Mathf.FloorToInt(z);
             float u=x-ix,v=z-iz;u=u*u*(3-2*u);v=v*v*(3-2*v);
@@ -520,7 +520,7 @@ namespace WorldGrass.Editor
         }
         static GrassSpecies[] ValidateProfiles(GrassSettings s)
         {
-            if(s==null || s.surfaceTextureLimit<16 || s.surfaceTextureLimit>4096 || !(s.density>0 && s.tileSize>=.25f && s.tileSize<=32 && s.verticalSlice>=.25f && s.verticalSlice<=32 && s.cameraCellSize>=1 && s.cameraCellSize<=128 && s.heightMin>=.01f && s.heightMax>=s.heightMin && s.heightMax<=4 && s.widthMin>0 && s.widthMax>=s.widthMin && s.widthMax<=1 && s.nearDistance>0 && s.midDistance>s.nearDistance && s.farDistance>s.midDistance && s.farDistance<=512 && s.capacity>=16 && s.capacity<=1024 && (s.capacity&(s.capacity-1))==0 && s.regionTiles>=1 && s.clumpSize>=.1f && s.clumpSize<=128 && s.clumpDensity>=0 && s.clumpDensity<=1 && s.clumpHeight>=0 && s.clumpHeight<=1 && s.maxBlades>0 && s.maxBlades<8000000 && s.maxLookupEntries>0 && s.maxSlope>=0 && s.maxSlope<=89 && Mathf.Abs(s.rootOffset)<=1 && s.backends!=0 && (s.backends&~GrassBackend.All)==0))throw new ArgumentException("Invalid grass settings.");
+            if(s==null || !Enum.IsDefined(typeof(GrassPlacementStorage),s.placementStorage) || float.IsInfinity(s.density) || s.surfaceTextureLimit<16 || s.surfaceTextureLimit>4096 || !(s.density>0 && s.tileSize>=.25f && s.tileSize<=32 && s.verticalSlice>=.25f && s.verticalSlice<=32 && s.cameraCellSize>=1 && s.cameraCellSize<=128 && s.heightMin>=.01f && s.heightMax>=s.heightMin && s.heightMax<=4 && s.widthMin>0 && s.widthMax>=s.widthMin && s.widthMax<=1 && s.nearDistance>0 && s.midDistance>s.nearDistance && s.farDistance>s.midDistance && s.farDistance<=512 && s.capacity>=16 && s.capacity<=1024 && (s.capacity&(s.capacity-1))==0 && s.regionTiles>=1 && s.clumpSize>=.1f && s.clumpSize<=128 && s.clumpDensity>=0 && s.clumpDensity<=1 && s.clumpHeight>=0 && s.clumpHeight<=1 && s.maxBlades>0 && s.maxBlades<8000000 && s.maxLookupEntries>0 && s.maxSlope>=0 && s.maxSlope<=89 && Mathf.Abs(s.rootOffset)<=1 && s.backends!=0 && (s.backends&~GrassBackend.All)==0))throw new ArgumentException("Invalid grass settings.");
             if(s.aggregateLOD && !(s.aggregateDistance>s.farDistance && s.aggregateDistance<=1024 && s.aggregateCellSize>=.25f && s.aggregateCellSize<=8 && s.aggregateMinDensity>0 && s.aggregateMinDensity<=4096 && s.aggregateMinRoots>=3 && s.aggregateMinRoots<=4096 && s.aggregateHeight>=.1f && s.aggregateHeight<=1))throw new ArgumentException("Invalid aggregate grass settings.");
             if(s.bakeWindExposure && !(s.windShelterDistance>=.5f&&s.windShelterDistance<=128&&s.windExposureCellSize>=.1f&&s.windExposureCellSize<=4&&s.windSampleHeight>=.05f&&s.windSampleHeight<=4&&s.windShelterMinimum>=0&&s.windShelterMinimum<=1))throw new ArgumentException("Invalid wind exposure settings.");
             var extraSpecies=s.species??Array.Empty<GrassSpecies>();
@@ -558,18 +558,21 @@ namespace WorldGrass.Editor
                     int[] ix=mesh.GetTriangles(sm);
                     for(int i=0;i<ix.Length;i+=3)
                     {
+                        if((i&65535)==0)progress?.Invoke("Evaluating placement surface",.3f);
                         Vector3 a=verts[ix[i]],e=verts[ix[i+1]]-a,g=verts[ix[i+2]]-a,cross=Vector3.Cross(e,g);float mag=cross.magnitude;
                         if(!AcceptTriangle(cross,mag,flipped,slope))continue;
                         double expected=(double)mag*.5*s.density;expected*=densityScale;
-                        if(candidateLimit==0 && expected>s.maxBlades-b.total+1d)throw new InvalidOperationException("Blade budget exceeded.");
-                        int n=(int)expected;if(rng.NextDouble()<expected-n)n++;
-                        if(candidateLimit==0 && n>s.maxBlades-b.total)throw new InvalidOperationException("Blade budget exceeded.");
+                        if(candidateLimit==0 && expected>=int.MaxValue-1d)throw new InvalidOperationException("Too many candidates on one triangle. Use Surface Field storage or reduce density.");
+                        if(candidateLimit>0)expected=Math.Min(expected,candidateLimit);
+                    int n=(int)expected;if(rng.NextDouble()<expected-n)n++;
+
                         if(candidateLimit>0)n=Math.Min(n,candidateLimit-visited);
                         var aggregateSamples=b.aggregate!=null?new List<GrassAggregateBuilder.Sample>():null;
                         Vector3 face=(flipped?-cross:cross)/mag;
                         for(int j=0;j<n;j++)
                         {
                             if(candidateLimit>0)visited++;
+                            else if((j&65535)==65535)progress?.Invoke("Evaluating placement masks",.4f);
                             float u=(float)rng.NextDouble(),v=(float)rng.NextDouble();if(u+v>1){u=1-u;v=1-v;}
                             Vector3 surfacePoint=a+e*u+g*v,p=surfacePoint;p.y+=s.rootOffset;
                             float clump=ClumpField(p,s.clumpSize,s.seed);
@@ -587,6 +590,7 @@ namespace WorldGrass.Editor
                             byte angle=b.useTraits?Orientation(p,s.clumpSize,s.seed,s.clumpOrientation,(float)rng.NextDouble()):(byte)0;
                             Color mask=placement.Active?placement.Sample(texUV,vc):Color.white;
                             if(placement.Active && !placement.Allows(surfacePoint,mask,maskRandom.NextDouble()))continue;
+                            if(candidateLimit==0 && b.total>=s.maxBlades)throw new InvalidOperationException("Accepted root budget exceeded. Use Surface Field storage for large landscapes, or reduce planted coverage.");
                             if(!tiles.TryGetValue(k,out var list))tiles.Add(k,list=new List<Root>());
                             var root=new Root{p=p,h=Mathf.Lerp(profile.heightMin,profile.heightMax,height01)*placement.HeightScale(mask),surface=sampler.Sample(source,texUV,vc),normal=GrassSurfaceSampler.EncodeNormal(surfaceNormal),species=(byte)species,angle=angle,exposure=wind!=null?wind.Sample(p):GrassWindExposure.Open};
                             list.Add(root);b.total++;
@@ -611,9 +615,10 @@ namespace WorldGrass.Editor
                     if((++triangleIndex&65535)==0)progress?.Invoke($"Planting terrain {t.name}",.1f+.4f*(sourceIndex-1)/Mathf.Max(1,filters.Length+terrains.Length));
                     Vector3 cross=tri.Cross;float mag=cross.magnitude;if(!AcceptTriangle(cross,mag,false,slope))continue;
                     double expected=(double)mag*.5*s.density*densityScale;
-                    if(candidateLimit==0 && expected>s.maxBlades-b.total+1d)throw new InvalidOperationException("Blade budget exceeded.");
+                    if(candidateLimit==0 && expected>=int.MaxValue-1d)throw new InvalidOperationException("Too many candidates on one triangle. Use Surface Field storage or reduce density.");
+                    if(candidateLimit>0)expected=Math.Min(expected,candidateLimit);
                     int n=(int)expected;if(rng.NextDouble()<expected-n)n++;
-                    if(candidateLimit==0 && n>s.maxBlades-b.total)throw new InvalidOperationException("Blade budget exceeded.");
+
                     if(candidateLimit>0)n=Math.Min(n,candidateLimit-visited);
                     if(n==0)continue;
                     var aggregateSamples=b.aggregate!=null?new List<GrassAggregateBuilder.Sample>():null;
@@ -621,6 +626,7 @@ namespace WorldGrass.Editor
                     for(int j=0;j<n;j++)
                     {
                         if(candidateLimit>0)visited++;
+                        else if((j&65535)==65535)progress?.Invoke("Evaluating placement masks",.4f);
                         float u=(float)rng.NextDouble(),v=(float)rng.NextDouble();if(u+v>1){u=1-u;v=1-v;}
                         Vector3 surfacePoint=tri.a+(tri.b-tri.a)*u+(tri.c-tri.a)*v;
                         Vector2 texUV=terrain.UV(surfacePoint);surfacePoint.y=terrain.Height(texUV);
@@ -635,6 +641,7 @@ namespace WorldGrass.Editor
                         Vector3 surfaceNormal=s.inheritSurfaceNormal?terrain.Normal(texUV):face;
                         int species=profiles.Length>1?PickSpecies(cumulative,totalWeight,rng.NextDouble()):0;var profile=profiles[species];
                         byte angle=b.useTraits?Orientation(p,s.clumpSize,s.seed,s.clumpOrientation,(float)rng.NextDouble()):(byte)0;
+                        if(candidateLimit==0 && b.total>=s.maxBlades)throw new InvalidOperationException("Accepted root budget exceeded. Use Surface Field storage for large landscapes, or reduce planted coverage.");
                         if(!tiles.TryGetValue(k,out var list))tiles.Add(k,list=new List<Root>());
                         var root=new Root{p=p,h=Mathf.Lerp(profile.heightMin,profile.heightMax,height01)*placement.HeightScale(mask),surface=terrain.ColorAt(texUV),normal=GrassSurfaceSampler.EncodeNormal(surfaceNormal),species=(byte)species,angle=angle,exposure=wind!=null?wind.Sample(p):GrassWindExposure.Open};
                         list.Add(root);b.total++;
@@ -699,6 +706,14 @@ namespace WorldGrass.Editor
             if(terrains.Any(t=>t.gameObject.scene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene()))throw new InvalidOperationException("All terrains must be in the active scene.");
             if(filters.Any(f=>f.gameObject.scene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene()))throw new InvalidOperationException("All sources must be in the active scene.");
             var sourceAnalysis=GrassSourceAnalysis.Capture(filters,s,terrains);
+            if(GrassSurfaceField.Requested(s,sourceAnalysis))
+            {
+                string reason=GrassSurfaceField.Unsupported(s);
+                // Auto keeps the explicit path for unsupported settings. Forced field mode
+                // reports incompatibility instead of silently dropping species or features.
+                if(reason==null || s.placementStorage==GrassPlacementStorage.SurfaceField)
+                    return BakeField(b,filters,terrains,patch,previous,sourceAnalysis,sampler,placement,progress);
+            }
             var tiles=ScatterRoots(filters,b,sampler,placement,wind,rng,maskRandom,progress,1d,0,out _,terrains);
             if(wind!=null)Debug.Log($"World Grass wind exposure: {wind.TriangleCount:N0} occluder triangles, {wind.SampleCount:N0} shared directional samples.");
             if(b.total==0)throw new InvalidOperationException("No grass roots. Check selection, material filter, slopes, placement mask, painted density and exclusions.");
@@ -787,6 +802,81 @@ namespace WorldGrass.Editor
                 }
                 AssetDatabase.SaveAssets();throw;
             }
+        }
+        static GameObject BakeField(Baker b,MeshFilter[] filters,Terrain[] terrains,GrassPatch patch,GameObject previous,GrassSourceAnalysis analysis,GrassSurfaceSampler sampler,GrassPlacementMask placement,Action<string,float> progress)
+        {
+            var s=b.s;var plan=GrassSurfaceField.MakePlan(s,analysis);
+            if(s.useLightVolumes)GrassLightVolumes.Generate(false,true);
+            var fieldShader=GrassLightVolumes.GetFieldShader(s.useLightVolumes);
+            var field=new GrassSurfaceField(plan,s,sampler,placement,progress);
+            progress?.Invoke("Rasterizing compact surface field",.2f);field.Fill(filters,terrains);
+            bool committed=false;
+            try
+            {
+                b.root=new GameObject(patch.name);b.root.SetActive(false);
+                progress?.Invoke("Packing surface field textures",.6f);var textures=field.Textures(b.pending);
+                var group=b.Group("Surface Field",b.root.transform);
+                var bounds=plan.bounds;bounds.Expand(new Vector3(2*(s.heightMax+2*s.widthMax+plan.resolution+.1f),2*(s.heightMax+Mathf.Abs(s.rootOffset)+plan.resolution*plan.gradient+.1f),2*(s.heightMax+2*s.widthMax+plan.resolution+.1f)));
+                // World-space carrier bounds cover only the represented field. The same
+                // fixed mesh is shared by all draw chunks of a particular size and LOD.
+                b.useTraits=false;b.HeightMax=s.heightMax;b.WidthMax=s.widthMax;
+                var prototype=new Material(fieldShader);b.Save(prototype,"fieldMaterialTemplate");
+                prototype.EnableKeyword("WG_SPECULAR");prototype.SetFloat("_Specular",1);
+                if(s.useLightVolumes)GrassLightVolumes.SpecializeMode(prototype);
+                if(s.interactiveDeformation)prototype.EnableKeyword("WG_INTERACTION");
+                if(s.inheritSurfaceNormal)prototype.EnableKeyword("WG_NORMALS");
+                if(textures[2]){prototype.EnableKeyword("WG_SURFACE");prototype.SetTexture("_FieldColor",textures[2]);}
+                prototype.SetTexture("_FieldGeom",textures[0]);prototype.SetTexture("_FieldAttr",textures[1]);
+                prototype.SetVector("_FieldGrid",new Vector4(plan.origin.x,plan.origin.y,plan.resolution,1/plan.resolution));
+                prototype.SetVector("_FieldSize",new Vector4(plan.width,plan.height,0,0));
+                prototype.SetVector("_FieldHeight",new Vector4(plan.baseY,plan.rangeY,plan.gradient,s.rootOffset));
+                uint seed=unchecked((uint)s.seed);
+                prototype.SetVector("_FieldLattice",new Vector4(plan.spacing,seed&65535u,seed>>16,s.heightMin));
+                prototype.SetVector("_FieldClump",new Vector4(s.clumpHeight,s.clumpOrientation,0,0));
+                prototype.SetVector("_Distances",new Vector4(s.nearDistance,s.midDistance,s.farDistance,0));
+                prototype.SetFloat("_HeightMax",s.heightMax);prototype.SetFloat("_BoundsWidthMax",s.widthMax);
+                prototype.SetVector("_WidthRange",new Vector4(s.widthMin,s.widthMax,0,0));
+                prototype.SetFloat("_GroundColorInfluence",s.inheritGroundColor ? .65f : 0);prototype.SetColor("_RootColor",s.rootColor);prototype.SetColor("_TipColor",s.tipColor);prototype.SetFloat("_Bend",NaturalBend);
+                int index=0;
+                foreach(var window in plan.windows)
+                {
+                    int maxSlots=MaxCarrierVertices/b.VerticesPerRoot(window.lod);
+                    for(long start=0;start<window.Slots;start+=maxSlots)
+                    {
+                        int slots=(int)Math.Min(maxSlots,window.Slots-start);
+                        var mat=b.Save(new Material(prototype),"fieldMaterial_"+index);
+                        mat.SetVector("_FieldWindow",new Vector4(window.x,window.z,window.width,start));
+                        var mesh=b.Carrier(window.lod,slots,bounds,"field_"+window.lod+"_"+slots);
+                        b.Renderer(group.transform,"Field L"+window.lod+" / "+index++,mesh,mat,Vector3.zero);
+                    }
+                }
+                b.pending.Remove(prototype);Object.DestroyImmediate(prototype);
+                progress?.Invoke("Saving generated surface field",.95f);
+                GrassMaterialGUI.CopyLiveSettings(patch,b.pending.OfType<Material>());
+                int estimated=(int)Math.Min(int.MaxValue,Math.Round(field.expectedRoots));
+                patch.Commit(b.root,b.pending,previous,estimated,field.occupied,(int)b.rendererCount,analysis.fingerprint);committed=true;
+                patch.RememberAppearance();if(!patch.SceneManaged)AssetDatabase.SaveAssetIfDirty(patch);
+                Debug.Log($"World Grass field: {field.occupied:N0}/{plan.Samples:N0} occupied samples; ~{field.expectedRoots:N0} world roots (procedural); {plan.Bytes(s)/1048576.0:F2} MiB field data; {plan.Slots:N0} camera candidate slots; {b.rendererCount:N0} renderers.",b.root);
+                return b.root;
+            }
+            catch
+            {
+                if(committed){Debug.LogWarning("World Grass: field bake committed, but a later diagnostic failed.",b.root);return b.root;}
+                Rollback(b,patch);throw;
+            }
+        }
+        static void Rollback(Baker b,GrassPatch patch)
+        {
+            if(b.root)Object.DestroyImmediate(b.root);
+            var retained=new HashSet<Object>(patch.AllGenerated);
+            foreach(var o in b.pending)if(o && !retained.Contains(o))
+            {
+                string objectPath=AssetDatabase.GetAssetPath(o),patchPath=AssetDatabase.GetAssetPath(patch);
+                if(!string.IsNullOrEmpty(patchPath) && objectPath==patchPath && o!=patch && !AssetDatabase.IsMainAsset(o))Object.DestroyImmediate(o,true);
+                else if(string.IsNullOrEmpty(objectPath) && !EditorUtility.IsPersistent(o))Object.DestroyImmediate(o);
+                else Debug.LogWarning("World Grass: unexpected persistent object retained during rollback: "+o.name,patch);
+            }
+            AssetDatabase.SaveAssets();
         }
     }
 }

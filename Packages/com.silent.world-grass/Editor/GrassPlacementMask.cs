@@ -42,6 +42,10 @@ namespace WorldGrass.Editor
             // A new empty terrain filter must not invalidate pre-existing mesh-only recipes.
             string json=JsonUtility.ToJson(copy);
             if(string.IsNullOrEmpty(copy.terrainLayerFilter))json=json.Replace("\"terrainLayerFilter\":\"\",","");
+            if(copy.placementStorage==GrassPlacementStorage.Auto && GrassSurfaceField.Resolution(copy)==GrassSurfaceField.DefaultResolution)
+            {
+                json=json.Replace("\"placementStorage\":0,","").Replace("\"fieldResolution\":0.25,","").Replace("\"fieldResolution\":0.0,","");
+            }
             return json+"\nmask:"+id+(plantIds.Count==0?"":"\nplants:"+string.Join(";",plantIds));
         }
         internal static Box[] Boxes(GrassSettings s)
@@ -90,10 +94,13 @@ namespace WorldGrass.Editor
             image!=null?image.Sample(Vector2.Scale(uv,settings.maskScale)+settings.maskOffset):Color.white;
         internal bool Allows(Vector3 surfacePoint,Color mask,double draw)
         {
-            foreach(var box in boxes)if(box.Contains(surfacePoint))return false;
-            if(paint==null)return settings.maskSource==GrassMaskSource.None || draw<Mathf.Clamp01(mask.r);
+            return draw<Density(surfacePoint,mask);
+        }
+        internal float Density(Vector3 surfacePoint,Color mask)
+        {
+            foreach(var box in boxes)if(box.Contains(surfacePoint))return 0;
             float density=settings.maskSource==GrassMaskSource.None?1:Mathf.Clamp01(mask.r);
-            return draw<density*paint.Density(surfacePoint);
+            return paint==null?density:density*paint.Density(surfacePoint);
         }
         internal float HeightScale(Color mask) => settings.maskSource!=GrassMaskSource.None && settings.maskHeight?Mathf.Lerp(settings.maskMinimumHeight,1,Mathf.Clamp01(mask.g)):1;
     }

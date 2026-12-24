@@ -14,6 +14,15 @@ namespace WorldGrass.Editor
         internal string fingerprint;
         internal double area, candidates, placementBytes;
         internal int meshes, terrains, bytesPerRoot;
+        internal Bounds bounds;
+        internal bool hasBounds;
+        internal float minUp=1;
+        void AddTriangle(Vector3 a,Vector3 b,Vector3 c,float mag,float up)
+        {
+            area+=(double)mag*.5;minUp=Mathf.Min(minUp,up/mag);
+            if(!hasBounds){bounds=new Bounds(a,Vector3.zero);hasBounds=true;}
+            bounds.Encapsulate(a);bounds.Encapsulate(b);bounds.Encapsulate(c);
+        }
         internal bool ExceedsCandidateBudget(GrassSettings s) => candidates > s.maxBlades;
 
         // The estimate is an expectation before stochastic rounding and clump thinning.
@@ -127,7 +136,7 @@ namespace WorldGrass.Editor
                         {
                             Vector3 a=vertices[ix[i]],cross=Vector3.Cross(vertices[ix[i+1]]-a,vertices[ix[i+2]]-a);
                             float mag=cross.magnitude;
-                            if(WorldGrassBaker.AcceptTriangle(cross,mag,flipped,slope))result.area+=(double)mag*.5;
+                            if(WorldGrassBaker.AcceptTriangle(cross,mag,flipped,slope))result.AddTriangle(a,vertices[ix[i+1]],vertices[ix[i+2]],mag,flipped?-cross.y:cross.y);
                         }
                     }
                 }
@@ -141,7 +150,7 @@ namespace WorldGrass.Editor
                         foreach(var tri in terrain.Triangles())
                         {
                             var cross=tri.Cross;float mag=cross.magnitude;
-                            if(WorldGrassBaker.AcceptTriangle(cross,mag,false,slope))result.area+=(double)mag*.5;
+                            if(WorldGrassBaker.AcceptTriangle(cross,mag,false,slope))result.AddTriangle(tri.a,tri.b,tri.c,mag,cross.y);
                         }
                     }
                 }

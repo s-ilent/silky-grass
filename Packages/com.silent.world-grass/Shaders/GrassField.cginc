@@ -1,0 +1,68 @@
+#ifndef WG_FIELD_DATA
+#define WG_FIELD_DATA
+// One texel per surface sample, independent of grass density. Geometry RGBA16
+// UNorm: relative height, X/Z gradients, packed 8-bit coverage and clump value.
+Texture2D<float4> _FieldGeom, _FieldAttr, _FieldColor;
+float4 _FieldGrid; // world origin XZ, sample spacing, inverse spacing
+float4 _FieldSize; // dimensions
+float4 _FieldHeight; // base Y, range Y, max gradient, root offset
+float4 _FieldLattice; // fine lattice spacing, seed low/high, minimum height
+float4 _FieldClump; // height and orientation correlations
+float4 _FieldWindow; // camera-relative coarse grid rectangle origin, width, draw start
+uint FieldHash(int2 coord,uint seed)
+{
+    return Hash(asuint(coord.x)*0x9e3779b9u ^ asuint(coord.y)*0x85ebca6bu ^ seed);
+}
+bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out uint id,out uint rank,out float angle,out float2 normal,out float4 color)
+{
+    root=0;h=0;id=0;rank=0;angle=0;normal=.5;color=float4(_RootColor.rgb,1);
+    float spacing=_FieldLattice.x;
+    int step=1<<lod;
+    float2 localCamera=camera.xz-_FieldGrid.xy;
+    // Far outside the field: reject before any integer coordinate conversion.
+    float2 delta=max(max(-localCamera,localCamera-_FieldSize.xy*_FieldGrid.z),0);
+    if(dot(delta,delta)>_Distances.z*_Distances.z)return false;
+    int2 cameraCell=(int2)floor(localCamera/(spacing*step));
+    uint index=slot+(uint)_FieldWindow.w, width=(uint)_FieldWindow.z;
+    int2 logical=(cameraCell+(int2)_FieldWindow.xy+int2(index%width,index/width))*step;
+    uint seed=(uint)_FieldLattice.y | ((uint)_FieldLattice.z<<16);
+    // A deterministic XOR permutation within each 4x4 fine-cell group preserves
+    // all 16 near roots, 4 middle roots and 1 far root, with identical positions.
+    uint perm=FieldHash(logical>>2,seed^0x4cf5ad43u);
+    int2 physical=logical ^ int2(perm&3u,(perm>>2)&3u);
+    uint2 bits=(uint2)logical&3u;
+    rank=(bits.x&1u)|((bits.y&1u)<<1)|((bits.x&2u)<<1)|((bits.y&2u)<<2);
+    id=FieldHash(logical,seed);
+    float2 local=(float2(physical)+float2(Rand(id^0x85ebca6bu),Rand(id^0xc2b2ae35u)))*spacing;
+    float2 offset=local-localCamera;
+    float d2=dot(offset,offset),outer=_Distances[lod];
+    if(d2>=outer*outer)return false;
+    if(lod>0u){float inner=_Distances[lod-1u];if(d2<inner*inner)return false;}
+    int2 cell=(int2)floor(local*_FieldGrid.w);
+    if(any(cell<0)||any(cell>=(int2)_FieldSize.xy))return false;
+    float4 data=_FieldGeom.Load(int3(cell,0));
+    uint packed=(uint)round(data.w*65535.0);
+    uint density=packed&255u;
+    if(density==0u || Rand(id^0x27d4eb2fu)>=density*(1.0/255.0))return false;
+    float2 rel=local-(float2(cell)+.5)*_FieldGrid.z;
+    float2 gradient=(data.yz*2-1)*_FieldHeight.z;
+    root=float3(_FieldGrid.x+local.x,_FieldHeight.x+data.x*_FieldHeight.y+dot(rel,gradient)+_FieldHeight.w,_FieldGrid.y+local.y);
+    // Conservative per-root view rejection, including wind, height and width.
+    float pad=_HeightMax+2*max(_WidthRange.y,_BoundsWidthMax)+.025;
+    float3 extent=float3(pad,_HeightMax+.025,pad);
+    float4x4 vp=UNITY_MATRIX_VP;
+    if(OutsidePlane(vp[3]+vp[0],root,extent)||OutsidePlane(vp[3]-vp[0],root,extent)||
+       OutsidePlane(vp[3]+vp[1],root,extent)||OutsidePlane(vp[3]-vp[1],root,extent))return false;
+    float4 attr=_FieldAttr.Load(int3(cell,0));
+    float clump=(packed>>8)*(1.0/255.0);
+    h=lerp(_FieldLattice.w,_HeightMax,lerp(Rand(id^0x165667b1u),clump,_FieldClump.x))*attr.b;
+    angle=Rand(id);
+    float target=attr.a*(255.0/256.0);
+    angle=frac(angle+(frac(target-angle+.5)-.5)*_FieldClump.y);
+    normal=attr.rg;
+    #if defined(WG_SURFACE)
+    color=_FieldColor.Load(int3(cell,0));
+    #endif
+    return true;
+}
+#endif

@@ -105,6 +105,67 @@ namespace WorldGrass.Editor.Tests
             return go.GetComponent<Terrain>();
         }
         [Test]
+        public void LargeLandscapePlanKeepsDensityAndCameraBudgetIndependentOfArea()
+        {
+            var s=new GrassSettings();
+            if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
+            var a=new GrassSourceAnalysis{area=361196.3,candidates=184932506,hasBounds=true,minUp=1,bounds=new Bounds(new Vector3(300.5f,0,300.5f),new Vector3(601,0,601))};
+            Assert.IsTrue(GrassSurfaceField.Requested(s,a));var p=GrassSurfaceField.MakePlan(s,a);
+            Assert.AreEqual(2404,p.width);Assert.AreEqual(2404,p.height);
+            Assert.Less(p.Bytes(s),89L*1048576);Assert.Less(p.Slots,900000);
+            a.bounds=new Bounds(new Vector3(50,0,50),new Vector3(100,0,100));
+            var small=GrassSurfaceField.MakePlan(s,a);Assert.AreEqual(p.Slots,small.Slots);
+            Assert.AreEqual(512,s.density);
+        }
+        [Test]
+        public void AutoSurfaceFieldBakesMeshWithoutExplicitRootAtlas()
+        {
+            var s=authoring.settings;s.maxBlades=32;s.inheritGroundColor=false;s.rootOffset=0;
+            if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
+            authoring.surfaces[0].transform.localScale=new Vector3(8,1,8);Save();
+            var a=Analyze();Assert.AreEqual(2048,a.candidates,1e-5);Assert.IsTrue(GrassSurfaceField.Requested(s,a));
+            var patch=Bake();Assert.AreEqual(2048,patch.rootCount);Assert.AreEqual(1024,patch.blockCount);
+            Assert.IsFalse(patch.generated.Any(o=>o.name=="roots"));
+            var tex=patch.generated.OfType<Texture2D>().Single(t=>t.name=="fieldGeometry");
+            Assert.AreEqual(32,tex.width);Assert.AreEqual(32,tex.height);
+            var words=tex.GetPixelData<ushort>(0);for(int i=3;i<words.Length;i+=4)Assert.AreEqual(255,words[i]&255);
+            Assert.IsTrue(patch.Materials(false).All(GrassSurfaceField.IsMaterial));
+            Assert.AreEqual(a.fingerprint,patch.bakedSourceFingerprint);
+            Save();Reload();patch=GrassSceneAuthoring.OwnedPatch(authoring);Assert.IsTrue(patch.OutputIsCurrent(patch.FindOutput()));
+            Assert.IsTrue(patch.Materials(false).All(GrassSurfaceField.IsMaterial));
+        }
+        [Test]
+        public void SurfaceFieldTerrainHoleAndHeightAreStored()
+        {
+            var t=CreateTerrain();t.terrainData.SetHoles(0,0,new bool[1,1]);authoring.surfaces=new[]{t.gameObject};
+            var s=authoring.settings;s.placementStorage=GrassPlacementStorage.SurfaceField;s.rootOffset=0;s.inheritGroundColor=false;
+            if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
+            Save();var patch=Bake();var tex=patch.generated.OfType<Texture2D>().Single(x=>x.name=="fieldGeometry");
+            var words=tex.GetPixelData<ushort>(0);Assert.AreEqual(0,words[3]&255);Assert.AreEqual(255,words[7]&255);
+            Assert.AreEqual(1023,patch.blockCount);Assert.AreEqual(2046,patch.rootCount);
+            Assert.AreEqual(4f,patch.Materials(false)[0].GetVector("_FieldHeight").x,1e-5);
+        }
+        [Test]
+        public void ExplicitRootBudgetCountsAcceptedRootsNotCandidates()
+        {
+            var s=authoring.settings;s.placementStorage=GrassPlacementStorage.ExplicitRoots;
+            s.density=512;s.maxBlades=128;s.paintFromEmpty=true;s.inheritGroundColor=false;
+            authoring.surfaces[0].transform.localScale=new Vector3(8,1,8);
+            s.paintStamps=new[]{new GrassPaintStamp{center=new Vector3(4,0,4),radius=.25f,strength=1}};
+            Save();Assert.Greater(Analyze().candidates,s.maxBlades);var patch=Bake();
+            Assert.Greater(patch.rootCount,0);Assert.LessOrEqual(patch.rootCount,s.maxBlades);
+            Assert.IsFalse(patch.Materials(false).Any(GrassSurfaceField.IsMaterial));
+        }
+        [Test]
+        public void SurfaceFieldRefusesStackedPlanting()
+        {
+            var s=authoring.settings;s.placementStorage=GrassPlacementStorage.SurfaceField;s.inheritGroundColor=false;
+            if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
+            var copy=Object.Instantiate(authoring.surfaces[0]);copy.transform.position=Vector3.up;
+            authoring.surfaces=new[]{authoring.surfaces[0],copy};Save();
+            var ex=Assert.Throws<InvalidOperationException>(()=>Bake());StringAssert.Contains("overlapping planting surfaces",ex.Message);
+        }
+        [Test]
         public void TerrainAndMeshBakeTogetherRespectHolesAndWorldHeight()
         {
             var terrain=CreateTerrain();var data=terrain.terrainData;

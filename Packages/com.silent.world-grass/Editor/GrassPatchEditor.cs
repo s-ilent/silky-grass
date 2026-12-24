@@ -183,7 +183,7 @@ namespace WorldGrass.Editor
             bool sourcesChanged=hasBake && !analysisPending && analysis!=null && !legacy && analysis.fingerprint!=Patch.bakedSourceFingerprint;
             string status=blocker!=null?"Cannot build":!hasBake?"Not built":settingsChanged||sourcesChanged||legacy?"Rebuild needed":analysisPending?"Checking sources":analysis==null?"Check sources":Patch.PendingSceneSave?"Save scene":"Built";
             string statusTip=blocker??(settingsChanged?"Placement settings changed. Rebuild to update the grass.":legacy?"This bake predates source tracking. Rebuild once to establish a baseline.":sourcesChanged?"Planting geometry, ground appearance, placement masks, exclusions or wind shelter changed. Rebuild to update the grass.":analysisPending?"Checking source changes.":analysis==null?analysisError??"Open the owning scene to check sources.":Patch.PendingSceneSave?"Save the scene to release previous grass data.":"The current planting recipe and generated data.");
-            EditorGUILayout.LabelField("Last bake",hasBake?$"{Patch.rootCount:N0} blades · {Patch.rendererCount:N0} renderers":"Not built");
+            EditorGUILayout.LabelField("Last bake",hasBake?$"{(FieldBake?"~":"")}{Patch.rootCount:N0} blades · {Patch.rendererCount:N0} renderers":"Not built");
             EditorGUILayout.LabelField(new GUIContent("Status",statusTip),new GUIContent(status,statusTip));
             EditorGUILayout.Space(10);
             using(new EditorGUI.DisabledScope(blocker!=null))
@@ -219,9 +219,11 @@ namespace WorldGrass.Editor
                 $"{plantingPreview.Count:N0} roots · {plantingPreview.DensityScale:P1} density";
             if(!analysisPending && plantingPreview!=null && plantingPreview.CandidatesVisited>=WorldGrassBaker.PreviewCandidateLimit)status+=" (capped)";
             EditorGUILayout.LabelField(Label("Preview","Static sampled geometry; final wind, lighting, LOD and shading are not simulated."),new GUIContent(status));
+            if(analysis!=null && GrassSurfaceField.Requested(RecipeSettings,analysis))EditorGUILayout.LabelField("Preview is a reduced-density explicit sample; field roots are reconstructed at build time.",EditorStyles.wordWrappedMiniLabel);
             if(!analysisPending && !string.IsNullOrEmpty(plantingPreviewError))EditorGUILayout.HelpBox(plantingPreviewError,MessageType.Warning);
             if(HasBake)EditorGUILayout.LabelField("Hide the existing grass using Scene visibility to compare the preview.",EditorStyles.wordWrappedMiniLabel);
         }
+        bool FieldBake=>Patch && (Patch.generated??Array.Empty<UnityEngine.Object>()).OfType<Material>().Any(GrassSurfaceField.IsMaterial);
         void DrawEstimate()
         {
             Heading("Estimated build");
@@ -229,9 +231,28 @@ namespace WorldGrass.Editor
             string unavailable=analysisPending?"Checking…":"—";
             EditorGUILayout.LabelField(Label("Eligible surface area","World-space triangle area after material, slope and species filtering."),new GUIContent(ready?$"{analysis.area:N1} m²":unavailable));
             EditorGUILayout.LabelField(Label("Candidate roots","Expected count before stochastic rounding and clump thinning, terrain layer thinning, masks and exclusions; not a hard upper bound."),new GUIContent(ready?$"{analysis.candidates:N0}":unavailable));
-            EditorGUILayout.LabelField(Label("Placement payload","Estimated unpadded root and attribute texture bytes at candidate density. Excludes block headers, lookup tables, meshes, materials and CPU copies."),new GUIContent(ready?$"{analysis.placementBytes/1048576.0:N2} MiB":unavailable));
+            GrassSurfaceField.Plan field=null;string fieldError=null;
+            bool requested=ready && GrassSurfaceField.Requested(RecipeSettings,analysis);
+            if(requested)
+            {
+                try{field=GrassSurfaceField.MakePlan(RecipeSettings,analysis);}
+                catch(Exception ex){fieldError=ex.Message;}
+            }
+            EditorGUILayout.LabelField(Label("Placement storage","Auto uses compact surface fields for landscapes above the explicit-root budget, when compatible."),new GUIContent(!ready?unavailable:field!=null?"Surface field":requested && RecipeSettings.placementStorage==GrassPlacementStorage.SurfaceField?"Unavailable":"Explicit roots"));
+            if(field!=null)
+            {
+                EditorGUILayout.LabelField(Label("Field samples","Surface texels, not individual grass roots. Empty samples also occupy storage."),new GUIContent($"{field.width:N0} × {field.height:N0}"));
+                EditorGUILayout.LabelField(Label("Placement payload","Field textures only; excludes geometry, materials and CPU copies."),new GUIContent($"{field.Bytes(RecipeSettings)/1048576.0:N2} MiB"));
+                EditorGUILayout.LabelField(Label("Camera candidate slots","Fixed geometry budget across all distance bands, before per-root rejection. Independent of world size."),new GUIContent($"{field.Slots:N0}"));
+                EditorGUILayout.HelpBox("Large landscape: roots are reconstructed near the camera. Placement edges and masks are sampled at the field spacing. Stacked surfaces require separate systems.",MessageType.Info);
+            }
+            else
+            {
+                EditorGUILayout.LabelField(Label("Placement payload","Unpadded explicit root and attribute texture bytes before thinning. Actual storage depends on accepted roots. Excludes block headers, lookup tables, meshes, materials and CPU copies."),new GUIContent(ready?$"{analysis.placementBytes/1048576.0:N2} MiB":unavailable));
+                if(fieldError!=null)EditorGUILayout.HelpBox(fieldError,MessageType.Warning);
+                if(ready && analysis.ExceedsCandidateBudget(RecipeSettings))EditorGUILayout.HelpBox("The unfiltered candidate count is above the explicit-root budget. The build checks accepted roots after thinning and masks. Choose Surface Field for dense landscapes.",MessageType.Warning);
+            }
             if(GUILayout.Button(Label("Recheck sources","Recalculate the estimate and compare sources, masks and exclusions to the last bake."),EditorStyles.miniButton))RequestAnalysis();
-            if(ready && analysis.ExceedsCandidateBudget(RecipeSettings))EditorGUILayout.HelpBox("Candidate count exceeds the root budget before thinning. Reduce density or split the planting area if the build exceeds its budget.",MessageType.Warning);
             if(!analysisPending && !string.IsNullOrEmpty(analysisError))EditorGUILayout.HelpBox(analysisError,MessageType.Warning);
         }
         void Objects(bool shelter)
@@ -373,7 +394,10 @@ namespace WorldGrass.Editor
                 if(Settings.FindPropertyRelative("maskSource").enumValueIndex==(int)GrassMaskSource.VertexColors)EditorGUILayout.HelpBox("Terrain has no vertex colours. Use a texture mask or painted density instead.",MessageType.Warning);
             }
             Heading("Distribution");
-            Field("density","Density (blades/m²)","Maximum candidate blades per square metre before clump thinning. 512 is the dense grass default; 128 is suitable for sparse growth. Higher density increases geometry and placement storage.");
+            Field("density","Density (blades/m²)","Maximum candidate blades per square metre before clump thinning. Higher density increases camera geometry; only explicit-root storage scales directly with density.");
+            Field("placementStorage","Placement storage","Auto uses explicit roots below the budget and a compact surface field for compatible large landscapes. Surface Field is single-layer, default ribbon grass only.");
+            if(Settings.FindPropertyRelative("placementStorage").enumValueIndex!=(int)GrassPlacementStorage.ExplicitRoots)
+                Field("fieldResolution","Field spacing (m)","Surface sample spacing for large landscapes. Smaller samples preserve edges, holes and masks more accurately; larger samples reduce texture memory.");
             if(GUILayout.Button(Label("Use dense grass defaults","Set density to 512, default blade width to 16–34 mm and density variation to 0.20. Other species and settings are unchanged. Rebuild to apply."),EditorStyles.miniButton))
             {
                 Settings.FindPropertyRelative("density").floatValue=GrassSettings.DenseDensity;
@@ -584,7 +608,7 @@ namespace WorldGrass.Editor
             Heading("Allocation");
             Field("tileSize","Block width (m)","Horizontal root partition size; smaller blocks improve spatial rejection but add metadata.");Field("verticalSlice","Block height (m)","Vertical root partition size.");Field("cameraCellSize","Camera grid spacing (m)","Size of the offline camera lookup cells.");Field("capacity","Roots per block","Maximum number of roots in a block, power of two from 16 to 1024.");Field("regionTiles","Region width (blocks)","Maximum horizontal region size for regional and baked rendering.");
             Field("compactRoots","Compact root texture","Use one RGBA16 UNorm root record when supported.");Field("packAttributes","Pack attributes","Combine compatible root attributes into fewer texture fetches.");Field("specializeDataFormats","Specialise packed formats","Compile out unsupported legacy format paths for compatible materials.");Field("compactCameraLists","Compact camera lists","Share identical lookup lists and inline singleton blocks.");Field("splitPartialBlocks","Split partial blocks","Allow smaller carrier capacity classes for sparsely occupied blocks.");Field("adaptiveCarrierCapacity","Adaptive carrier sizing","Fit carriers to root occupancy independently at each LOD.");Field("tightCarrierBounds","Tight carrier bounds","Calculate conservative bounds for each draw rather than the whole region.");Field("partitionRegionalViews","Subdivide regional views","Split regional carriers when estimated frustum rejection improves.");Field("spatialLODOrder","Spatial LOD ordering","Distribute retained roots spatially when reducing density at distance.");
-            Field("maxBlades","Maximum blades","Safety limit on total candidate roots before asset generation.");Field("maxLookupEntries","Maximum lookup entries","Safety limit on camera lookup allocation.");
+            Field("maxBlades","Maximum explicit roots","Safety limit on accepted explicit roots after thinning. Auto uses this threshold to choose compact fields; field capacity has separate sample and camera-slot limits.");Field("maxLookupEntries","Maximum lookup entries","Safety limit on camera lookup allocation.");
         }
         void Output()
         {
@@ -601,7 +625,7 @@ namespace WorldGrass.Editor
                     if(GUILayout.Button("Check previous data"))Run(()=>Patch.RetireAfterSceneSave(SceneManager.GetActiveScene()));
             }
             if(!HasBake){EditorGUILayout.LabelField("Nothing built yet.");return;}
-            EditorGUILayout.LabelField("Blocks",Patch.blockCount.ToString("N0"));
+            EditorGUILayout.LabelField(FieldBake?"Occupied field samples":"Blocks",Patch.blockCount.ToString("N0"));
             EditorGUILayout.LabelField("Meshes",Patch.generated.OfType<Mesh>().Count().ToString("N0"));
             EditorGUILayout.LabelField("Textures",Patch.generated.OfType<Texture2D>().Count().ToString("N0"));
             EditorGUILayout.LabelField("Materials",Patch.generated.OfType<Material>().Count().ToString("N0"));

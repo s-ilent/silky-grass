@@ -5,7 +5,8 @@ P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
 M=(P/'Editor/GrassPlacementMask.cs').read_text();B=(P/'Editor/WorldGrassBaker.cs').read_text();A=(P/'Editor/GrassSourceAnalysis.cs').read_text();I=(P/'Editor/GrassPatchEditor.cs').read_text()
 class PlacementMasks(unittest.TestCase):
     def test_density_and_height_independent(self):
-        self.assertIn('draw<Mathf.Clamp01(mask.r)',M)
+        self.assertIn('draw<Density(surfacePoint,mask)',M)
+        self.assertIn('settings.maskSource==GrassMaskSource.None?1:Mathf.Clamp01(mask.r)',M)
         self.assertIn('Mathf.Lerp(settings.maskMinimumHeight,1,Mathf.Clamp01(mask.g))',M)
         self.assertIn('placement.HeightScale(mask)',B)
     def test_separate_random_stream_and_no_empty_tiles(self):

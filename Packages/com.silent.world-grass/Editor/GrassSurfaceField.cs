@@ -1,0 +1,223 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.Experimental.Rendering;
+using Object=UnityEngine.Object;
+
+namespace WorldGrass.Editor
+{
+    // A single-valued landscape field. One texel describes a small surface plane,
+    // not a blade. A camera-relative lattice reconstructs nested LOD roots in the shader.
+    internal sealed class GrassSurfaceField
+    {
+        internal const long MaxSamples=16L*1024*1024;
+        internal const long MaxSlots=4000000;
+        internal const float DefaultResolution=.25f;
+        internal static bool IsMaterial(Material m)=>m && m.shader && m.shader.name.StartsWith("World Grass/Opaque Surface Field",StringComparison.Ordinal);
+        internal static float Resolution(GrassSettings s)=>s.fieldResolution==0?DefaultResolution:s.fieldResolution;
+        internal static bool Requested(GrassSettings s,GrassSourceAnalysis a)=>s.placementStorage==GrassPlacementStorage.SurfaceField ||
+            (s.placementStorage==GrassPlacementStorage.Auto && a.ExceedsCandidateBudget(s));
+        internal static bool UsesSurfaceColor(GrassSettings s)=>s.inheritGroundColor || s.vertexColors==GrassVertexColorMode.AmbientOcclusionRGB ||
+            s.vertexColors==GrassVertexColorMode.AmbientOcclusionAlpha || s.vertexColors==GrassVertexColorMode.AlbedoAndAmbientOcclusionAlpha;
+        internal static string Unsupported(GrassSettings s)
+        {
+            if(s.backends!=GrassBackend.Camera)return "Surface fields require the Camera rendering method.";
+            if(s.defaultSpeciesWeight<=0 || (s.species??Array.Empty<GrassSpecies>()).Any(p=>p!=null && p.weight>0))return "Surface fields currently support the default ribbon species only. Use a separate explicit-root grass system for flowers and mixed species.";
+            if(s.aggregateLOD)return "Surface fields do not yet support distant canopy.";
+            if(s.bakeWindExposure)return "Surface fields do not yet support baked wind shelter.";
+            if(!SystemInfo.IsFormatSupported(GraphicsFormat.R16G16B16A16_UNorm,FormatUsage.Sample))return "Surface fields require RGBA16 UNorm texture sampling.";
+            return null;
+        }
+        internal struct Window
+        {
+            public int x,z,width,height,lod;
+            public long Slots=>(long)width*height;
+        }
+        internal sealed class Plan
+        {
+            internal int width,height;
+            internal float resolution,spacing,baseY,rangeY,gradient;
+            internal Vector2 origin;
+            internal Bounds bounds;
+            internal Window[] windows;
+            internal long Samples=>(long)width*height;
+            internal long Slots=>windows.Sum(w=>w.Slots);
+            internal long Bytes(GrassSettings s)=>Samples*(12+(UsesSurfaceColor(s)?4:0));
+        }
+        internal static Plan MakePlan(GrassSettings s,GrassSourceAnalysis analysis)
+        {
+            string unsupported=Unsupported(s);if(unsupported!=null)throw new InvalidOperationException(unsupported);
+            if(!analysis.hasBounds || !(analysis.area>0) || double.IsInfinity(analysis.area))throw new InvalidOperationException("No eligible planting surfaces.");
+            float resolution=Resolution(s);
+            if(!(resolution>=.125f && resolution<=2))throw new InvalidOperationException("Field resolution must be between 0.125 and 2 metres.");
+            var b=analysis.bounds;var lo=b.min;var hi=b.max;
+            // Align the field to world coordinates. Double precision for dimension checks.
+            double x=Math.Floor(lo.x/(double)resolution)*resolution,z=Math.Floor(lo.z/(double)resolution)*resolution;
+            double w=Math.Max(1,Math.Ceiling((hi.x-x)/resolution)),h=Math.Max(1,Math.Ceiling((hi.z-z)/resolution));
+            if(w>SystemInfo.maxTextureSize || h>SystemInfo.maxTextureSize || w*h>MaxSamples)
+                throw new InvalidOperationException("Surface field exceeds the texture/sample budget. Increase Field spacing or split disconnected landscapes into separate grass systems.");
+            float minUp=Mathf.Clamp(analysis.minUp,.017f,1);
+            float spacing=Mathf.Sqrt(minUp/s.density);
+            if(!(spacing>0) || float.IsInfinity(spacing))throw new InvalidOperationException("Invalid field lattice spacing.");
+            var p=new Plan{width=(int)w,height=(int)h,resolution=resolution,spacing=spacing,origin=new Vector2((float)x,(float)z),bounds=b,
+                baseY=lo.y,rangeY=Mathf.Max(.01f,hi.y-lo.y),gradient=Mathf.Max(1,Mathf.Sqrt(Mathf.Max(0,1/(minUp*minUp)-1))+.001f)};
+            var windows=new List<Window>();
+            float[] distances={s.nearDistance,s.midDistance,s.farDistance};
+            for(int lod=0;lod<3;lod++)
+            {
+                double step=spacing*(1<<lod);
+                // A 4x4 permutation can shift a root by up to four fine lattice cells.
+                double outer=Math.Ceiling((distances[lod]+4*spacing)/step)+1;
+                if(double.IsNaN(outer) || outer>100000)throw new InvalidOperationException("Surface field camera lattice is too dense. Reduce density or LOD distances.");
+                int r=(int)outer,side=2*r+1;
+                // Omit only a square guaranteed to lie inside the previous distance ring,
+                // for all camera snap residuals and all 4x4 permutations/jitter.
+                int inner=lod==0?-1:(int)Math.Floor((distances[lod-1]/Math.Sqrt(2)-4*spacing)/step)-2;
+                inner=Math.Min(inner,r-1);
+                void Add(int ox,int oz,int nx,int nz){if(nx>0&&nz>0)windows.Add(new Window{x=ox,z=oz,width=nx,height=nz,lod=lod});}
+                if(inner<0)Add(-r,-r,side,side);
+                else
+                {
+                    int hole=2*inner+1,edge=r-inner;
+                    Add(-r,-r,side,edge);Add(-r,inner+1,side,edge);
+                    Add(-r,-inner,edge,hole);Add(inner+1,-inner,edge,hole);
+                }
+            }
+            p.windows=windows.ToArray();
+            if(p.Slots>MaxSlots)throw new InvalidOperationException("Surface field camera lattice exceeds 4 million candidate slots. Reduce density or LOD distances; world area does not affect this limit.");
+            // Integer lattice positions and the texel address must remain well resolved in float.
+            if(Math.Max(w,h)*resolution/spacing>8000000)throw new InvalidOperationException("Surface field lattice exceeds its coordinate precision budget.");
+            return p;
+        }
+
+        readonly Plan plan;
+        readonly GrassSettings settings;
+        readonly GrassPlacementMask placement;
+        readonly GrassSurfaceSampler sampler;
+        readonly ushort[] geometry;
+        readonly Color32[] attributes,colors;
+        internal int occupied;
+        internal double expectedRoots;
+        readonly float slope;
+        readonly Action<string,float> progress;
+        int work;
+        internal GrassSurfaceField(Plan p,GrassSettings s,GrassSurfaceSampler sampler,GrassPlacementMask placement,Action<string,float> progress)
+        {
+            plan=p;settings=s;this.sampler=sampler;this.placement=placement;this.progress=progress;
+            geometry=new ushort[checked((int)p.Samples*4)];attributes=new Color32[(int)p.Samples];
+            if(UsesSurfaceColor(s))colors=new Color32[(int)p.Samples];slope=Mathf.Cos(s.maxSlope*Mathf.Deg2Rad);
+        }
+        static ushort Q16(float v)=>(ushort)Mathf.Clamp(Mathf.RoundToInt(v*65535),0,65535);
+        static byte Q8(float v)=>(byte)Mathf.Clamp(Mathf.RoundToInt(v*255),0,255);
+        struct Sample
+        {
+            public Vector3 p,normal;
+            public Vector2 uv;
+            public Color vertex;
+            public Color32 color;
+            public float layerDensity;
+        }
+        // The rasterizer evaluates source triangles at texel centres, keeping a local
+        // height plane for sub-texel blade placement. It does not allocate candidate roots.
+        void Raster(Vector3 a,Vector3 b,Vector3 c,Vector3 face,Func<Vector3,float,float,Sample> evaluate)
+        {
+            float gx=-face.x/face.y,gz=-face.z/face.y;
+            float inv=1/((b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x));
+            float r=plan.resolution;var o=plan.origin;
+            int x0=Mathf.Max(0,Mathf.CeilToInt((Mathf.Min(a.x,Mathf.Min(b.x,c.x))-o.x)/r-.5f));
+            int x1=Mathf.Min(plan.width-1,Mathf.FloorToInt((Mathf.Max(a.x,Mathf.Max(b.x,c.x))-o.x)/r-.5f));
+            int z0=Mathf.Max(0,Mathf.CeilToInt((Mathf.Min(a.z,Mathf.Min(b.z,c.z))-o.y)/r-.5f));
+            int z1=Mathf.Min(plan.height-1,Mathf.FloorToInt((Mathf.Max(a.z,Mathf.Max(b.z,c.z))-o.y)/r-.5f));
+            for(int z=z0;z<=z1;z++)for(int x=x0;x<=x1;x++)
+            {
+                if((++work&65535)==0)progress?.Invoke("Rasterizing landscape surface field",.4f);
+                float px=o.x+(x+.5f)*r,pz=o.y+(z+.5f)*r;
+                float dx=px-a.x,dz=pz-a.z;
+                float u=(dx*(c.z-a.z)-dz*(c.x-a.x))*inv,v=((b.x-a.x)*dz-(b.z-a.z)*dx)*inv;
+                if(u< -1e-5f || v< -1e-5f || u+v>1.00001f)continue;
+                var q=evaluate(new Vector3(px,a.y+gx*dx+gz*dz,pz),u,v);
+                Color mask=placement.Active?placement.Sample(q.uv,q.vertex):Color.white;
+                float density=placement.Density(q.p,mask)*q.layerDensity;
+                float clump=WorldGrassBaker.ClumpField(q.p,settings.clumpSize,settings.seed);
+                // Candidate lattice is sized for the steepest accepted surface. Thin to
+                // the actual surface-area density, including authored masks and clumping.
+                float probability=density*Mathf.Lerp(1,clump,settings.clumpDensity)*settings.density*plan.spacing*plan.spacing/face.y;
+                byte weight=Q8(probability);if(weight==0)continue;
+                int i=z*plan.width+x,j=i*4;
+                if((geometry[j+3]&255)!=0)
+                {
+                    float oldY=plan.baseY+geometry[j]*(plan.rangeY/65535f);
+                    // Refuse actual stacked surfaces instead of silently dropping a layer.
+                    if(Mathf.Abs(oldY-q.p.y)>Mathf.Max(.03f,2*plan.rangeY/65535f))
+                        throw new InvalidOperationException("Surface field encountered overlapping planting surfaces at different heights. Separate the layers into different grass systems, or use explicit roots for that area.");
+                    continue;
+                }
+                geometry[j]=Q16((q.p.y-plan.baseY)/plan.rangeY);
+                geometry[j+1]=Q16(gx/plan.gradient*.5f+.5f);geometry[j+2]=Q16(gz/plan.gradient*.5f+.5f);
+                geometry[j+3]=(ushort)(weight|(Q8(clump)<<8));
+                var normal=GrassSurfaceSampler.EncodeNormal(q.normal);
+                attributes[i]=new Color32(normal.r,normal.g,Q8(placement.HeightScale(mask)),settings.clumpOrientation>0?WorldGrassBaker.Orientation(q.p,settings.clumpSize,settings.seed,1,0):(byte)0);
+                if(colors!=null)colors[i]=q.color;
+                occupied++;expectedRoots+=(weight/255.0)*r*r/(plan.spacing*plan.spacing);
+            }
+        }
+        internal void Fill(MeshFilter[] filters,Terrain[] terrains)
+        {
+            var tokens=WorldGrassBaker.MaterialTokens(settings.materialFilter);
+            foreach(var f in filters)
+            {
+                var m=f.sharedMesh;var vertices=m.vertices;var matrix=f.transform.localToWorldMatrix;
+                for(int i=0;i<vertices.Length;i++)vertices[i]=matrix.MultiplyPoint3x4(vertices[i]);
+                var normals=m.normals;var uv=m.uv;var vc=m.colors;bool hasUV=uv.Length==vertices.Length,hasVC=vc.Length==vertices.Length,hasN=normals.Length==vertices.Length;
+                if(settings.inheritSurfaceNormal&&hasN){var nm=matrix.inverse.transpose;for(int i=0;i<normals.Length;i++)normals[i]=nm.MultiplyVector(normals[i]).normalized;}
+                bool flipped=matrix.determinant<0;var materials=f.GetComponent<MeshRenderer>().sharedMaterials;
+                for(int sm=0;sm<m.subMeshCount;sm++)
+                {
+                    if(m.GetTopology(sm)!=MeshTopology.Triangles)continue;
+                    var mat=sm<materials.Length?materials[sm]:null;if(!WorldGrassBaker.MaterialAllowed(tokens,mat))continue;
+                    GrassPlacementMask.ValidateMesh(settings,m,hasUV,hasVC);var source=sampler.GetSource(mat,hasUV);
+                    var ix=m.GetTriangles(sm);
+                    for(int k=0;k<ix.Length;k+=3)
+                    {
+                        if((k&65535)==0)progress?.Invoke("Rasterizing "+f.name,.4f);
+                        int i0=ix[k],i1=ix[k+1],i2=ix[k+2];var a=vertices[i0];var b=vertices[i1];var c=vertices[i2];var cross=Vector3.Cross(b-a,c-a);float mag=cross.magnitude;
+                        if(!WorldGrassBaker.AcceptTriangle(cross,mag,flipped,slope))continue;
+                        var face=(flipped?-cross:cross)/mag;
+                        Raster(a,b,c,face,(p,u,v)=>{
+                            float w=1-u-v;var tex=hasUV?uv[i0]*w+uv[i1]*u+uv[i2]*v:Vector2.zero;
+                            var vertex=hasVC?vc[i0]*w+vc[i1]*u+vc[i2]*v:Color.white;
+                            var n=settings.inheritSurfaceNormal&&hasN?(normals[i0]*w+normals[i1]*u+normals[i2]*v).normalized:face;
+                            if(n.sqrMagnitude<.5f)n=face;else if(Vector3.Dot(n,face)<0)n=-n;
+                            return new Sample{p=p,uv=tex,vertex=vertex,normal=n,layerDensity=1,color=colors!=null?sampler.Sample(source,tex,vertex):default};
+                        });
+                    }
+                }
+            }
+            foreach(var t in terrains)
+            {
+                var terrain=new GrassTerrainSource(t,settings,sampler);if(!terrain.Eligible(settings))continue;
+                int i=0;
+                foreach(var tri in terrain.Triangles())
+                {
+                    if((++i&65535)==0)progress?.Invoke("Rasterizing "+t.name,.4f);
+                    var cross=tri.Cross;float mag=cross.magnitude;if(!WorldGrassBaker.AcceptTriangle(cross,mag,false,slope))continue;
+                    var face=cross/mag;
+                    Raster(tri.a,tri.b,tri.c,face,(p,u,v)=>{
+                        var uv=terrain.UV(p);p.y=terrain.Height(uv);
+                        return new Sample{p=p,uv=uv,normal=settings.inheritSurfaceNormal?terrain.Normal(uv):face,vertex=Color.white,layerDensity=terrain.Density(uv),color=colors!=null?terrain.ColorAt(uv):default};
+                    });
+                }
+            }
+            if(occupied==0)throw new InvalidOperationException("No occupied grass field samples. Check masks and filters, or use a finer field spacing.");
+        }
+        internal Texture2D[] Textures(List<Object> pending)
+        {
+            Texture2D Save(Texture2D tex,string name){tex.name=name;tex.filterMode=FilterMode.Point;tex.wrapMode=TextureWrapMode.Clamp;pending.Add(tex);return tex;}
+            var geom=Save(new Texture2D(plan.width,plan.height,GraphicsFormat.R16G16B16A16_UNorm,TextureCreationFlags.None),"fieldGeometry");
+            geom.SetPixelData(geometry,0);geom.Apply(false,false);
+            Texture2D Attr(Color32[] data,string name){var tex=Save(new Texture2D(plan.width,plan.height,TextureFormat.RGBA32,false,true),name);tex.SetPixels32(data);tex.Apply(false,false);return tex;}
+            return new[]{geom,Attr(attributes,"fieldAttributes"),colors==null?null:Attr(colors,"fieldSurface")};
+        }
+    }
+}
