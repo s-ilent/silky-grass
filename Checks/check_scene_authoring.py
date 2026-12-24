@@ -33,7 +33,11 @@ class SceneAuthoring(unittest.TestCase):
     def test_owner_and_copy_safety(self):
         self.assertIn('GetGlobalObjectIdSlow(a)',S)
         self.assertIn('p.sceneOwnerId==id && p.ScenePath==a.gameObject.scene.path',S)
-        self.assertIn('if(AssetDatabase.LoadMainAssetAtPath(path))throw',S)
+        self.assertIn('if(!p || !CanRecover(a,p,true))throw',S)
+        self.assertIn('if(owner && owner!=a)return false',S)
+        self.assertIn('other!=a && other.outputAsset==p',S)
+        self.assertIn('p.sceneOwnerId=oldOwner;p.sceneGuid=oldGuid',S)
+        self.assertIn('if(System.IO.File.Exists(path) || System.IO.File.Exists(path+".meta"))throw',S)
         self.assertIn('linked.ScenePath!=a.gameObject.scene.path',S)
         self.assertIn('if(SceneManaged)throw',A)
         self.assertIn('SceneOwner.outputAsset!=this',A)

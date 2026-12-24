@@ -28,6 +28,30 @@ namespace WorldGrass.Editor
             string id=OwnerId(a);
             return p && !string.IsNullOrEmpty(id) && p.sceneOwnerId==id && p.ScenePath==a.gameObject.scene.path ? p : null;
         }
+        // Only used on explicit Build, never in the inspector's repaint path.
+        static bool UsesGeneratedChild(WorldGrassAuthoring a,GrassPatch p)
+        {
+            var meshes=new HashSet<Mesh>(p.AllGenerated.OfType<Mesh>());
+            return meshes.Count>0 && a.GetComponentsInChildren<MeshFilter>(true).Any(f=>meshes.Contains(f.sharedMesh));
+        }
+        static bool CanRecover(WorldGrassAuthoring a,GrassPatch p,bool explicitlySelected=false)
+        {
+            if(!p || p.ScenePath!=a.gameObject.scene.path || string.IsNullOrEmpty(OwnerId(a)))return false;
+            // Never take a live owner's asset, even if its component link has been cleared.
+            var owner=p.SceneOwner;
+            if(owner && owner!=a)return false;
+            for(int i=0;i<SceneManager.sceneCount;i++)
+            {
+                var scene=SceneManager.GetSceneAt(i);if(!scene.isLoaded)continue;
+                if(scene.GetRootGameObjects().SelectMany(g=>g.GetComponentsInChildren<WorldGrassAuthoring>(true)).Any(other=>other!=a && other.outputAsset==p))return false;
+            }
+            if(a.outputAsset==p || UsesGeneratedChild(a,p))return true;
+            // The asset picker explicitly authorizes reuse of a same-scene patch
+            // with no other live owner, even if planting sources changed. Never
+            // auto-adopt a standalone/orphaned patch by matching its recipe alone.
+            // BakePatch still validates the old hierarchy before replacement.
+            return explicitlySelected;
+        }
         internal static GameObject[] Objects(WorldGrassAuthoring a,bool shelter) =>
             (shelter?a.shelters:a.surfaces)??Array.Empty<GameObject>();
         internal static void SetObjects(WorldGrassAuthoring a,GameObject[] objects,bool shelter)
@@ -78,7 +102,7 @@ namespace WorldGrass.Editor
             if(GrassPatch.Filters(surfaces,a.includeChildren).Length+GrassPatch.Terrains(surfaces,a.includeChildren).Length==0)return "Add a mesh with a MeshFilter and MeshRenderer, or a Terrain with TerrainData.";
             // An ordinary generated child is expected after a successful build. A
             // duplicate of the system may carry a copy of another owner's output.
-            if(linked && linked!=OwnedPatch(a))
+            if(linked && linked!=OwnedPatch(a) && !CanRecover(a,linked))
             {
                 var meshes=new HashSet<Mesh>(linked.AllGenerated.OfType<Mesh>());
                 if(a.GetComponentsInChildren<MeshFilter>(true).Any(f=>meshes.Contains(f.sharedMesh)))
@@ -91,32 +115,62 @@ namespace WorldGrass.Editor
         internal static void Build(WorldGrassAuthoring a,Action<string,float> progress,string newAssetPath=null)
         {
             string blocker=BuildBlocker(a,true);if(blocker!=null)throw new InvalidOperationException(blocker);
+            string owner=OwnerId(a);
             var p=OwnedPatch(a);
             if(!p)
             {
-                // A first bake followed by Discard/Undo may leave its asset on disk but
-                // remove the scene link. Reuse only an exact owner match, never a duplicate's data.
-                string owner=OwnerId(a);
-                var matches=GrassAssetCleanup.Patches().Where(x=>x.sceneOwnerId==owner && x.ScenePath==a.gameObject.scene.path).ToArray();
-                if(matches.Length>1)throw new InvalidOperationException("More than one data asset claims this system. Clean unused grass data or resolve the ownership conflict first.");
+                // Recover a lost scene link after Discard/Undo, or stale ownership
+                // after scene/component migration. Prefer the exact owner, then
+                // a valid linked patch or an unambiguous generated child.
+                var patches=GrassAssetCleanup.Patches();
+                var matches=patches.Where(x=>x.sceneOwnerId==owner && x.ScenePath==a.gameObject.scene.path).ToArray();
+                if(matches.Length>1)throw new InvalidOperationException("More than one data asset claims this system. Resolve the ownership conflict first.");
                 if(matches.Length==1)p=matches[0];
+                if(!p && CanRecover(a,a.outputAsset as GrassPatch))p=a.outputAsset as GrassPatch;
+                if(!p)
+                {
+                    var childMeshes=new HashSet<Mesh>(a.GetComponentsInChildren<MeshFilter>(true).Select(f=>f.sharedMesh).Where(m=>m));
+                    var attached=patches.Where(x=>x.AllGenerated.OfType<Mesh>().Any(childMeshes.Contains)).ToArray();
+                    if(attached.Length>1)throw new InvalidOperationException("More than one existing grass asset is attached to this system. Resolve the conflicting generated children first.");
+                    if(attached.Length==1)
+                    {
+                        if(!CanRecover(a,attached[0]))throw new InvalidOperationException("This system contains generated grass belonging to another system. Remove the copied grass output before building independent data.");
+                        p=attached[0];
+                    }
+                }
             }
-            bool created=!p;
-            if(created)
+            bool created=false;
+            if(!p)
             {
-                // A duplicated component or a Save As scene never takes ownership of the old bake.
-                string path=newAssetPath??EditorUtility.SaveFilePanelInProject("Save Grass Data",a.name+" Grass","asset","Choose where to store this system's generated meshes, textures and materials.");
+                string path=newAssetPath??EditorUtility.SaveFilePanelInProject("Save or Reuse Grass Data",a.name+" Grass","asset","Choose a new data asset, or select the existing Grass Patch to rebuild in place.");
                 if(string.IsNullOrEmpty(path))throw new OperationCanceledException();
                 if(!path.StartsWith("Assets/",StringComparison.Ordinal) || !path.EndsWith(".asset",StringComparison.OrdinalIgnoreCase) || !AssetDatabase.IsValidFolder(System.IO.Path.GetDirectoryName(path).Replace('\\','/')))throw new InvalidOperationException("Choose a .asset file in an existing Assets folder.");
-                if(System.IO.File.Exists(path))throw new InvalidOperationException("Choose a new asset path.");
-                if(AssetDatabase.LoadMainAssetAtPath(path))throw new InvalidOperationException("Choose a new asset name. This system cannot overwrite another system's data.");
-                p=ScriptableObject.CreateInstance<GrassPatch>();p.name=System.IO.Path.GetFileNameWithoutExtension(path);
-                p.sceneOwnerId=OwnerId(a);p.sceneGuid=AssetDatabase.AssetPathToGUID(a.gameObject.scene.path);
-                AssetDatabase.CreateAsset(p,path);
+                var existing=AssetDatabase.LoadMainAssetAtPath(path);
+                if(!existing && System.IO.File.Exists(path))
+                {
+                    AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport);
+                    existing=AssetDatabase.LoadMainAssetAtPath(path);
+                }
+                if(existing)
+                {
+                    p=existing as GrassPatch;
+                    if(!p || !CanRecover(a,p,true))throw new InvalidOperationException("The selected asset is not recoverable grass data for this system. Choose this system's own Grass Patch or a new asset name; other assets are not overwritten.");
+                }
+                else
+                {
+                    if(System.IO.File.Exists(path) || System.IO.File.Exists(path+".meta"))throw new InvalidOperationException("Unity cannot load the existing asset at this path. Reimport it or choose another path; the existing file is protected.");
+                    p=ScriptableObject.CreateInstance<GrassPatch>();p.name=System.IO.Path.GetFileNameWithoutExtension(path);
+                    p.sceneOwnerId=owner;p.sceneGuid=AssetDatabase.AssetPathToGUID(a.gameObject.scene.path);
+                    AssetDatabase.CreateAsset(p,path);created=true;
+                }
             }
             var oldSettings=p.settings;var oldSurfaces=p.surfaceIds;var oldShelters=p.shelterIds;var oldExclusions=p.exclusionIds;bool oldChildren=p.includeChildren;
+            string oldOwner=p.sceneOwnerId,oldGuid=p.sceneGuid;
             try
             {
+                // FindOutput and Commit must see the new owner to locate the old
+                // child safely and parent the replacement. Roll back on failure.
+                p.sceneOwnerId=owner;p.sceneGuid=AssetDatabase.AssetPathToGUID(a.gameObject.scene.path);
                 p.settings=SettingsCopy(a);p.includeChildren=a.includeChildren;
                 p.surfaceIds=Objects(a,false).Select(GrassPatch.ObjectId).ToArray();
                 p.shelterIds=Objects(a,true).Select(GrassPatch.ObjectId).ToArray();
@@ -127,7 +181,7 @@ namespace WorldGrass.Editor
             catch
             {
                 if(created)AssetDatabase.DeleteAsset(AssetDatabase.GetAssetPath(p));
-                else{p.settings=oldSettings;p.surfaceIds=oldSurfaces;p.shelterIds=oldShelters;p.exclusionIds=oldExclusions;p.includeChildren=oldChildren;EditorUtility.SetDirty(p);AssetDatabase.SaveAssets();}
+                else{p.settings=oldSettings;p.surfaceIds=oldSurfaces;p.shelterIds=oldShelters;p.exclusionIds=oldExclusions;p.includeChildren=oldChildren;p.sceneOwnerId=oldOwner;p.sceneGuid=oldGuid;EditorUtility.SetDirty(p);AssetDatabase.SaveAssets();}
                 throw;
             }
             // Do not link an uncommitted bake. The scene recipe remains independent of asset data.

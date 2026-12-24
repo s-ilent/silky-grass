@@ -221,7 +221,7 @@ namespace WorldGrass.Editor
             if(blocker!=null)EditorGUILayout.HelpBox(blocker,MessageType.Info);
             if(Patch && Patch.PendingSceneSave && tab!=5)EditorGUILayout.HelpBox(Patch.cleanupNote??"Previous grass data is retained until the scene is saved and reference checks pass.",MessageType.Info);
             if(Authoring && Authoring.outputAsset && !Patch)
-                EditorGUILayout.HelpBox("This component does not own its referenced grass data (for example, after duplication). Build to save separate data. Existing rendered grass is not removed.",MessageType.Info);
+                EditorGUILayout.HelpBox("The saved grass data link needs verification. Build will try to recover this system’s existing data before asking for a new asset. Data owned by another system is protected.",MessageType.Info);
             if(!string.IsNullOrEmpty(error))EditorGUILayout.HelpBox(error,MessageType.Error);
         }
 

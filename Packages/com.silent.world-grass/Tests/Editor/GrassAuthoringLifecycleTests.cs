@@ -670,6 +670,68 @@ namespace WorldGrass.Editor.Tests
         }
 
         [Test]
+        public void RebuildSwitchesPlacementBackendsInSameAsset()
+        {
+            var patch=Bake();Save();string guid=AssetDatabase.AssetPathToGUID(assetPath);
+            var previous=patch.FindOutput();var original=patch.generated.ToArray();
+            authoring.settings.placementStorage=GrassPlacementStorage.SurfaceField;
+            Assert.AreSame(patch,Bake(path:folder+"/MustNotBeCreated.asset"));
+            Assert.IsFalse(previous);Assert.IsTrue(patch.Materials(false).All(GrassSurfaceField.IsMaterial));
+            Assert.IsTrue(original.All(o=>o));Assert.IsTrue(patch.PendingSceneSave);
+            authoring.settings.placementStorage=GrassPlacementStorage.TriangleRecords;
+            Assert.AreSame(patch,Bake());Assert.IsTrue(patch.Materials(false).All(GrassTrianglePlacement.IsMaterial));
+            Assert.AreEqual(guid,AssetDatabase.AssetPathToGUID(assetPath));
+            Assert.AreEqual(assetPath,AssetDatabase.GetAssetPath(patch));
+            Assert.IsNull(AssetDatabase.LoadMainAssetAtPath(folder+"/MustNotBeCreated.asset"));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void RebuildRecoversStaleOwnershipWithExistingChild(bool keepLink)
+        {
+            var patch=Bake();Save();var old=patch.FindOutput();string guid=AssetDatabase.AssetPathToGUID(assetPath);
+            patch.sceneOwnerId="stale owner";EditorUtility.SetDirty(patch);AssetDatabase.SaveAssets();
+            if(!keepLink)authoring.outputAsset=null;
+            Assert.IsNull(GrassSceneAuthoring.OwnedPatch(authoring));
+            Assert.AreSame(patch,Bake(path:folder+"/MustNotBeCreated.asset"));
+            Assert.IsFalse(old);Assert.AreEqual(GrassSceneAuthoring.OwnerId(authoring),patch.sceneOwnerId);
+            Assert.AreEqual(guid,AssetDatabase.AssetPathToGUID(assetPath));
+            Assert.IsNull(AssetDatabase.LoadMainAssetAtPath(folder+"/MustNotBeCreated.asset"));
+            Save();Reload();Assert.AreEqual(guid,AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(GrassSceneAuthoring.OwnedPatch(authoring))));
+        }
+
+        [Test]
+        public void ExistingLegacyAssetCanBeSelectedAndMigratedInPlace()
+        {
+            var patch=Bake();Save();var old=patch.FindOutput();old.transform.SetParent(null,true);
+            patch.sceneOwnerId="";authoring.outputAsset=null;EditorUtility.SetDirty(patch);AssetDatabase.SaveAssets();
+            var replacement=Object.Instantiate(authoring.surfaces[0]);replacement.name="Replacement ground";
+            authoring.surfaces=new[]{replacement};GrassSceneAuthoring.Dirty(authoring);Save();
+            string guid=AssetDatabase.AssetPathToGUID(assetPath);
+            Assert.AreSame(patch,Bake());Assert.IsFalse(old);Assert.AreEqual(guid,AssetDatabase.AssetPathToGUID(assetPath));
+        }
+
+        [Test]
+        public void CancelledRecoveryDoesNotClaimOrDeleteExistingAsset()
+        {
+            var patch=Bake();Save();var old=patch.FindOutput();var original=patch.generated.ToArray();
+            patch.sceneOwnerId="stale owner";EditorUtility.SetDirty(patch);AssetDatabase.SaveAssets();
+            Assert.Throws<OperationCanceledException>(()=>GrassSceneAuthoring.Build(authoring,(message,fraction)=>throw new OperationCanceledException(),assetPath));
+            Assert.AreEqual("stale owner",patch.sceneOwnerId);Assert.AreSame(patch,authoring.outputAsset);
+            Assert.IsTrue(old);CollectionAssert.AreEqual(original,patch.generated);Assert.IsTrue(original.All(o=>o));
+            Assert.AreSame(patch,AssetDatabase.LoadMainAssetAtPath(assetPath));
+        }
+
+        [Test]
+        public void ExistingNonGrassAssetCannotBeOverwritten()
+        {
+            string meshPath=folder+"/Quad.asset";var mesh=AssetDatabase.LoadMainAssetAtPath(meshPath);
+            Assert.Throws<InvalidOperationException>(()=>GrassSceneAuthoring.Build(authoring,null,meshPath));
+            Assert.AreSame(mesh,AssetDatabase.LoadMainAssetAtPath(meshPath));
+            Assert.IsNull(authoring.outputAsset);
+        }
+
+        [Test]
         public void RepeatedRebuildsRetainThenReleaseOnlyObsoleteGenerations()
         {
             var patch = Bake(); Save();
