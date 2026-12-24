@@ -2,6 +2,10 @@ Shader "World Grass/Opaque Comparative"
 {
     Properties
     {
+        // WG_GROUND_REFLECTANCE_PROPERTIES_BEGIN
+        [HideInInspector] _GroundReflectance("Ground roughness",2D)="black" {}
+        [HideInInspector] _GroundReflectanceWidth("Ground roughness width",Float)=1
+        // WG_GROUND_REFLECTANCE_PROPERTIES_END
         // WG_BAKED_LIGHT_PROPERTIES_BEGIN
         [HideInInspector] _GroundLightmap("Baked ground illumination",2D)="black"{}
         [HideInInspector] _GroundLightmapWidth("Baked illumination width",Float)=1
@@ -93,6 +97,7 @@ Shader "World Grass/Opaque Comparative"
             #pragma vertex vert
             #pragma fragment frag
             #pragma shader_feature_local_vertex _ WG_GROUND_LIGHTMAP
+            #pragma shader_feature_local_vertex _ WG_GROUND_REFLECTANCE
             #pragma shader_feature_local _ WG_SPECULAR
             #pragma shader_feature_local _ WG_TRANSMISSION
             #pragma shader_feature_local_vertex _ WG_NATIVE WG_BAKED
@@ -402,7 +407,11 @@ Shader "World Grass/Opaque Comparative"
                 // width/distance for filtering. No change to geometry or coverage.
                 float specularFade=1-smoothstep(_Distances.x,_Distances.z,d);
                 o.specular=GrassVegetationSpecular(GrassSpecularView(world),lightDir,n,groundNormal,
-                    projected,screenDetail,d,specularFade,surface.a,t);
+                    projected,screenDetail,d,specularFade,surface.a,t
+                    #if defined(WG_GROUND_REFLECTANCE)
+                    ,GrassLoadGroundReflectance(id)
+                    #endif
+                    );
                 // WG_SPECULAR_FILTERED_END
                 #endif
                 // WG_BAKED_LIGHT_VERTEX_BEGIN

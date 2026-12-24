@@ -3,6 +3,10 @@ Shader "World Grass/Opaque Triangle Records"
 {
     Properties
     {
+        // WG_GROUND_REFLECTANCE_PROPERTIES_BEGIN
+        [HideInInspector] _GroundReflectance("Ground roughness",2D)="black" {}
+        [HideInInspector] _GroundReflectanceWidth("Ground roughness width",Float)=1
+        // WG_GROUND_REFLECTANCE_PROPERTIES_END
         // WG_BAKED_LIGHT_PROPERTIES_BEGIN
         [HideInInspector] _GroundLightmap("Baked ground illumination",2D)="black"{}
         [HideInInspector] _GroundLightmapWidth("Baked illumination width",Float)=1
@@ -105,6 +109,7 @@ Shader "World Grass/Opaque Triangle Records"
             #pragma vertex vert
             #pragma fragment frag
             #pragma shader_feature_local_vertex _ WG_GROUND_LIGHTMAP
+            #pragma shader_feature_local_vertex _ WG_GROUND_REFLECTANCE
             #pragma shader_feature_local _ WG_SPECULAR
             #pragma shader_feature_local _ WG_TRANSMISSION
             #define WG_FIELD 1
@@ -199,7 +204,7 @@ Shader "World Grass/Opaque Triangle Records"
                     float fieldAngle;float2 fieldNormal;float4 fieldColor;
                     uint slot=(uint)round(v.vertex.x*256.0)+256u*(uint)round(v.vertex.y*256.0);
                     // WG_BAKED_LIGHT_INDEX_BEGIN
-                    #if defined(WG_GROUND_LIGHTMAP)
+                    #if defined(WG_GROUND_LIGHTMAP) || defined(WG_GROUND_REFLECTANCE)
                     uint bakedLightIndex;
                     if(!FieldRoot(camera,slot,lod,root,h,id,rank,fieldAngle,fieldNormal,fieldColor,bakedLightIndex))return o;
                     #else
@@ -441,7 +446,11 @@ Shader "World Grass/Opaque Triangle Records"
                 // width/distance for filtering. No change to geometry or coverage.
                 float specularFade=1-smoothstep(_Distances.x,_Distances.z,d);
                 o.specular=GrassVegetationSpecular(GrassSpecularView(world),lightDir,n,groundNormal,
-                    projected,screenDetail,d,specularFade,surface.a,t);
+                    projected,screenDetail,d,specularFade,surface.a,t
+                    #if defined(WG_GROUND_REFLECTANCE)
+                    ,GrassLoadGroundReflectance(bakedLightIndex)
+                    #endif
+                    );
                 // WG_SPECULAR_FILTERED_END
                 #endif
                 // WG_BAKED_LIGHT_VERTEX_BEGIN

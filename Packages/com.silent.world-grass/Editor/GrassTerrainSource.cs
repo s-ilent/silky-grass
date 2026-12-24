@@ -21,6 +21,8 @@ namespace WorldGrass.Editor
         readonly TerrainLayer[] layers;
         readonly bool[] allowed;
         readonly bool filterLayers;
+        readonly bool inheritReflectance;
+        internal bool InheritsReflectance=>inheritReflectance;
         readonly GrassSurfaceSampler.Image[] images;
         readonly GrassSettings settings;
         internal Material Material => terrain.materialTemplate;
@@ -30,7 +32,7 @@ namespace WorldGrass.Editor
             internal Vector3 a,b,c;
             internal Vector3 Cross => Vector3.Cross(b-a,c-a);
         }
-        internal GrassTerrainSource(Terrain terrain,GrassSettings s,GrassSurfaceSampler sampler=null,bool readColorLayers=true)
+        internal GrassTerrainSource(Terrain terrain,GrassSettings s,GrassSurfaceSampler sampler=null,bool readColorLayers=true,bool readReflectance=true)
         {
             this.terrain=terrain;settings=s;data=terrain.terrainData;origin=terrain.GetPosition();size=data.size;
             cells=data.heightmapResolution-1;
@@ -42,8 +44,9 @@ namespace WorldGrass.Editor
             if(s.maskSource==GrassMaskSource.VertexColors)throw new InvalidOperationException("Terrain has no vertex colours. Use a texture mask or painted density: "+terrain.name);
             layers=data.terrainLayers??Array.Empty<TerrainLayer>();
             filterLayers=!string.IsNullOrWhiteSpace(s.terrainLayerFilter);
+            inheritReflectance=readColorLayers&&readReflectance&&s.inheritGroundColor&&GrassGroundReflectance.TerrainSupported(Material)&&layers.Any(GrassGroundReflectance.LayerSupported);
             allowed=layers.Select(l=>l && WorldGrassBaker.Matches(s.terrainLayerFilter,l.name)).ToArray();
-            if(layers.Length>0 && (filterLayers || (readColorLayers && s.inheritGroundColor && s.sampleAlbedoTexture)))
+            if(layers.Length>0 && (filterLayers || inheritReflectance || (readColorLayers && s.inheritGroundColor && s.sampleAlbedoTexture)))
                 alpha=data.GetAlphamaps(0,0,data.alphamapWidth,data.alphamapHeight);
             if(sampler!=null && s.inheritGroundColor && s.sampleAlbedoTexture)
                 images=layers.Select(l=>l && l.diffuseTexture?sampler.Snapshot(l.diffuseTexture):null).ToArray();
@@ -83,6 +86,19 @@ namespace WorldGrass.Editor
             float weight=0;for(int i=0;i<allowed.Length;i++)if(allowed[i])weight+=Weight(uv,i);
             return Mathf.Clamp01(weight);
         }
+        internal byte ReflectanceAt(Vector2 uv)
+        {
+            if(!inheritReflectance)return 0;
+            float rough=0,total=0,unknown=0;
+            for(int i=0;i<layers.Length;i++)
+            {
+                float weight=Weight(uv,i);if(weight<=0)continue;
+                if(!GrassGroundReflectance.LayerSupported(layers[i])){unknown+=weight;continue;}
+                rough+=weight*(1-Mathf.Clamp01(layers[i].smoothness));total+=weight;
+            }
+            // Don't extrapolate a small known contribution over an unknown layer.
+            return total>0 && unknown<.01f?GrassGroundReflectance.Encode(rough/total):(byte)0;
+        }
         internal Color32 ColorAt(Vector2 uv)
         {
             Color fallback=GrassSurfaceSampler.WorkingColor(settings.rootColor);
@@ -108,10 +124,11 @@ namespace WorldGrass.Editor
             w.Write(origin.x);w.Write(origin.y);w.Write(origin.z);w.Write(size.x);w.Write(size.y);w.Write(size.z);w.Write(cells);
             foreach(float h in heights)w.Write(h);w.Write(holes.GetLength(0));w.Write(holes.GetLength(1));foreach(bool solid in holes)w.Write(solid);
             w.Write(Material?Material.name:"");w.Write(settings.terrainLayerFilter??"");
-            w.Write(layers.Length);
+            w.Write(inheritReflectance);w.Write(layers.Length);
             foreach(var l in layers)
             {
                 w.Write(l?l.name:"");if(!l)continue;
+                w.Write(GrassGroundReflectance.LayerSupported(l));w.Write(l.smoothness);w.Write(l.metallic);
                 if(!settings.inheritGroundColor || !settings.sampleAlbedoTexture)continue;
                 w.Write(l.tileSize.x);w.Write(l.tileSize.y);w.Write(l.tileOffset.x);w.Write(l.tileOffset.y);
                 for(int i=0;i<4;i++){w.Write(l.diffuseRemapMin[i]);w.Write(l.diffuseRemapMax[i]);}

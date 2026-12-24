@@ -208,6 +208,40 @@ namespace WorldGrass.Editor.Tests
             finally {LightmapSettings.lightmapsMode=previousMode;LightmapSettings.lightmaps=previousMaps;}
         }
 
+        [TestCase(GrassPlacementStorage.ExplicitRoots)]
+        [TestCase(GrassPlacementStorage.SurfaceField)]
+        [TestCase(GrassPlacementStorage.TriangleRecords)]
+        public void GroundRoughnessIsBakedAndRemovedWhenMetallic(GrassPlacementStorage storage)
+        {
+            if(!SystemInfo.SupportsTextureFormat(TextureFormat.R8))Assert.Ignore("Requires R8 texture support.");
+            var ground=authoring.surfaces[0].GetComponent<MeshRenderer>().sharedMaterial;
+            ground.SetFloat("_Glossiness",.2f);ground.SetFloat("_Metallic",0);
+            authoring.settings.inheritGroundColor=true;authoring.settings.placementStorage=storage;
+            GrassSceneAuthoring.Build(authoring,null,assetPath);patch=GrassSceneAuthoring.OwnedPatch(authoring);
+            var materials=patch.Materials(false).ToArray();Assert.IsNotEmpty(materials);
+            foreach(var m in materials)
+            {
+                Assert.IsTrue(m.IsKeywordEnabled("WG_GROUND_REFLECTANCE"));
+                var tex=m.GetTexture("_GroundReflectance") as Texture2D;Assert.IsNotNull(tex);
+                Assert.AreEqual(TextureFormat.R8,tex.format);
+                var valid=tex.GetPixelData<byte>(0).ToArray().Where(v=>v!=0).ToArray();Assert.IsNotEmpty(valid);
+                Assert.IsTrue(valid.All(v=>v==GrassGroundReflectance.Encode(.8f)));
+            }
+            capture.Render();Assert.IsTrue(materials.All(m=>!ShaderUtil.ShaderHasError(m.shader)));
+            ground.SetFloat("_Metallic",1);
+            GrassSceneAuthoring.Build(authoring,null,assetPath);patch=GrassSceneAuthoring.OwnedPatch(authoring);
+            Assert.IsTrue(patch.Materials(false).All(m=>!m.IsKeywordEnabled("WG_GROUND_REFLECTANCE")));
+        }
+
+        [Test]
+        public void MappedRoughnessUsesAlphaAndRejectsMetallicSamples()
+        {
+            var image=new GrassSurfaceSampler.Image{width=2,height=1,pixels=new[]{new Color32(0,0,0,128),new Color32(255,0,0,255)},point=true};
+            var source=new GrassGroundReflectance.Source{descriptor=new GrassGroundReflectance.Descriptor{valid=true,smoothness=.5f,scale=Vector2.one},gloss=image};
+            Assert.AreEqual(GrassGroundReflectance.Encode(1-.5f*128/255),source.Sample(new Vector2(.25f,.5f)));
+            Assert.AreEqual(0,source.Sample(new Vector2(.75f,.5f)));
+        }
+
         [Test]
         public void DirectionalGroundLightmapUsesSurfaceNormalAndBlackIsValid()
         {

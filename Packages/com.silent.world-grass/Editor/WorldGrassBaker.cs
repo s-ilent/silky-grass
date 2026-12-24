@@ -15,14 +15,14 @@ namespace WorldGrass.Editor
         const string Folder="Assets/Grass Patches";
         const int AtlasWidth=1024, MaxCarrierVertices=65535;
         const float NaturalBend=.22f;
-        struct Root { public Vector3 p; public float h; public Color32 surface, normal, exposure; public Color bakedLight; public byte species, angle; }
+        struct Root { public Vector3 p; public float h; public Color32 surface, normal, exposure; public Color bakedLight; public byte reflectance; public byte species, angle; }
         sealed class Block { public GrassGeometryFamily family; public int customId; public Vector3Int key; public int page, id, first; public Root[] roots; }
         sealed class Baker
         {
             public GrassSettings s; public Shader shader; public GameObject root;
             public readonly List<Object> pending=new List<Object>();
             public GrassAggregateBuilder aggregate;
-            public List<Block> blocks=new List<Block>(); public Texture2D roots, headers, surface, normals, traits, palette, exposure, bakedLight;
+            public List<Block> blocks=new List<Block>(); public Texture2D roots, headers, surface, normals, traits, palette, exposure, bakedLight, reflectance;
             public GrassGeometryFamily family;
             public int customId;
             public Dictionary<GrassPlantTemplate,GrassPlantGeometry.Template[]> customTemplates;
@@ -66,6 +66,7 @@ namespace WorldGrass.Editor
                 if(s.interactiveDeformation)m.EnableKeyword("WG_INTERACTION");
                 m.enableInstancing=keyword=="WG_NATIVE";
                 GrassGroundLightmap.Bind(m,bakedLight);
+                GrassGroundReflectance.Bind(m,reflectance);
                 if(surface){m.EnableKeyword("WG_SURFACE");if(keyword!="WG_BAKED"){m.SetTexture("_Surface",surface);m.SetFloat("_SurfaceWidth",surface.width);}}
                 if(normals){m.EnableKeyword("WG_NORMALS");if(keyword!="WG_BAKED"){m.SetTexture("_Normals",normals);m.SetFloat("_NormalsWidth",normals.width);}}
                 m.SetFloat("_GroundColorInfluence",s.inheritGroundColor ? .65f : 0f);
@@ -108,7 +109,7 @@ namespace WorldGrass.Editor
                 var normalData=s.inheritSurfaceNormal?new Color32[w*attrHeight]:null;
                 var traitData=useTraits?new Color32[w*attrHeight]:null;
                 var exposureData=s.bakeWindExposure?new Color32[w*attrHeight]:null;
-                Color[] lightData=null;
+                Color[] lightData=null;byte[] reflectanceData=null;
                 foreach(var b in blocks)
                 {
                     Vector3 origin=Origin(b.key);
@@ -122,6 +123,7 @@ namespace WorldGrass.Editor
                         int x=Quant(p.x/Size.x),y=Quant(p.y/Size.y),z=Quant(p.z/Size.z),h=Quant(r.h/HeightMax);
                         int id=b.first+i;
                         if(surfaceData!=null)surfaceData[id]=r.surface;
+                        if(r.reflectance!=0){if(reflectanceData==null)reflectanceData=new byte[w*attrHeight];reflectanceData[id]=r.reflectance;}
                         if(r.bakedLight.a>0){if(lightData==null)lightData=new Color[w*attrHeight];lightData[id]=r.bakedLight;}
                         if(exposureData!=null)exposureData[id]=r.exposure;
                         if(normalData!=null)normalData[id]=r.normal;
@@ -135,6 +137,7 @@ namespace WorldGrass.Editor
                 Setup(roots);if(wideRoots)roots.SetPixelData(wide,0);else roots.SetPixels32(raw);
                 roots.Apply(false,false);Save(roots,"roots");
                 headers=FloatTexture(metadata,"blocks");
+                if(reflectanceData!=null){var tex=GrassGroundReflectance.Texture(w,attrHeight,reflectanceData,"rootReflectance");if(tex)reflectance=Save(tex,"rootReflectance");}
                 if(lightData!=null)bakedLight=Save(GrassGroundLightmap.Texture(w,attrHeight,lightData,"rootBakedLight"),"rootBakedLight");
                 Texture2D Attr(Color32[] pixels,string name){var tex=new Texture2D(w,attrHeight,TextureFormat.RGBA32,false,true);Setup(tex);tex.SetPixels32(pixels);tex.Apply(false,false);return Save(tex,name);}
                 packedSurfaceExposure=s.packAttributes && surfaceData!=null && exposureData!=null &&
@@ -564,7 +567,7 @@ namespace WorldGrass.Editor
                     if(mesh.GetTopology(sm)!=MeshTopology.Triangles)continue;
                     var material=sm<mats.Length?mats[sm]:null;
                     if(!MaterialAllowed(tokens,material))continue;
-                    var source=sampler.GetSource(material,hasUV);
+                    var source=sampler.GetSource(material,hasUV,candidateLimit==0);
                     var cumulative=new double[profiles.Length];double totalWeight=0;
                     for(int pi=0;pi<profiles.Length;pi++){if(Matches(profiles[pi].materialFilter,material?material.name:""))totalWeight+=profiles[pi].weight;cumulative[pi]=totalWeight;}
                     if(totalWeight<=0)continue;
@@ -607,7 +610,7 @@ namespace WorldGrass.Editor
                             if(GrassPlacementMask.HasSpeciesPaint(profile) && SpeciesMaskRandom(surfacePoint,s.seed)>=placement.SpeciesDensity(profile,surfacePoint))continue;
                             if(candidateLimit==0 && b.total>=s.maxBlades)throw new InvalidOperationException("Accepted root budget exceeded. For a large landscape, use the Camera rendering method with automatic procedural placement, or reduce planted density.");
                             if(!tiles.TryGetValue(k,out var list))tiles.Add(k,list=new List<Root>());
-                            var root=new Root{p=p,h=Mathf.Lerp(profile.heightMin,profile.heightMax,height01)*placement.HeightScale(mask),surface=sampler.Sample(source,texUV,vc),bakedLight=lm.Valid?lm.Sample(lmUV[i0]*w0+lmUV[i1]*u+lmUV[i2]*v,surfaceNormal):default,normal=GrassSurfaceSampler.EncodeNormal(surfaceNormal),species=(byte)species,angle=angle,exposure=wind!=null?wind.Sample(p):GrassWindExposure.Open};
+                            var root=new Root{p=p,h=Mathf.Lerp(profile.heightMin,profile.heightMax,height01)*placement.HeightScale(mask),surface=sampler.Sample(source,texUV,vc),reflectance=source.reflectance.Sample(texUV),bakedLight=lm.Valid?lm.Sample(lmUV[i0]*w0+lmUV[i1]*u+lmUV[i2]*v,surfaceNormal):default,normal=GrassSurfaceSampler.EncodeNormal(surfaceNormal),species=(byte)species,angle=angle,exposure=wind!=null?wind.Sample(p):GrassWindExposure.Open};
                             list.Add(root);b.total++;
                             if(aggregateSamples!=null)aggregateSamples.Add(new GrassAggregateBuilder.Sample{p=root.p,height=root.h,color=root.surface,exposure=root.exposure,rootTint=GrassSurfaceSampler.WorkingColor(profile.rootColor),tipTint=GrassSurfaceSampler.WorkingColor(profile.tipColor)});
                         }
@@ -619,7 +622,7 @@ namespace WorldGrass.Editor
             foreach(var t in terrains??Array.Empty<Terrain>())
             {
                 progress?.Invoke($"Planting terrain {t.name}",.1f+.4f*sourceIndex++/Mathf.Max(1,filters.Length+terrains.Length));
-                var terrain=new GrassTerrainSource(t,s,sampler);if(!terrain.Eligible(s))continue;
+                var terrain=new GrassTerrainSource(t,s,sampler,true,candidateLimit==0);if(!terrain.Eligible(s))continue;
                 var lm=candidateLimit==0?sampler.lightmaps.Get(t.lightmapIndex,t.lightmapScaleOffset,true):default;
                 var material=terrain.Material;var cumulative=new double[profiles.Length];double totalWeight=0;
                 for(int pi=0;pi<profiles.Length;pi++){if(Matches(profiles[pi].materialFilter,material?material.name:""))totalWeight+=profiles[pi].weight;cumulative[pi]=totalWeight;}
@@ -660,7 +663,7 @@ namespace WorldGrass.Editor
                         if(GrassPlacementMask.HasSpeciesPaint(profile) && SpeciesMaskRandom(surfacePoint,s.seed)>=placement.SpeciesDensity(profile,surfacePoint))continue;
                         if(candidateLimit==0 && b.total>=s.maxBlades)throw new InvalidOperationException("Accepted root budget exceeded. For a large landscape, use the Camera rendering method with automatic procedural placement, or reduce planted density.");
                         if(!tiles.TryGetValue(k,out var list))tiles.Add(k,list=new List<Root>());
-                        var root=new Root{p=p,h=Mathf.Lerp(profile.heightMin,profile.heightMax,height01)*placement.HeightScale(mask),surface=terrain.ColorAt(texUV),bakedLight=lm.Sample(texUV,surfaceNormal),normal=GrassSurfaceSampler.EncodeNormal(surfaceNormal),species=(byte)species,angle=angle,exposure=wind!=null?wind.Sample(p):GrassWindExposure.Open};
+                        var root=new Root{p=p,h=Mathf.Lerp(profile.heightMin,profile.heightMax,height01)*placement.HeightScale(mask),surface=terrain.ColorAt(texUV),reflectance=terrain.ReflectanceAt(texUV),bakedLight=lm.Sample(texUV,surfaceNormal),normal=GrassSurfaceSampler.EncodeNormal(surfaceNormal),species=(byte)species,angle=angle,exposure=wind!=null?wind.Sample(p):GrassWindExposure.Open};
                         list.Add(root);b.total++;
                         if(aggregateSamples!=null)aggregateSamples.Add(new GrassAggregateBuilder.Sample{p=root.p,height=root.h,color=root.surface,exposure=root.exposure,rootTint=GrassSurfaceSampler.WorkingColor(profile.rootColor),tipTint=GrassSurfaceSampler.WorkingColor(profile.tipColor)});
                     }
@@ -805,7 +808,7 @@ namespace WorldGrass.Editor
                     (b.traits?(b.traits.graphicsFormat==GraphicsFormat.R8G8_UNorm?2:4):0)+
                     (b.normals?(b.normals.graphicsFormat==GraphicsFormat.R8G8_UNorm?2:4):0);
                 int surfaceExposureBytes=b.packedSurfaceExposure?8:(b.surface?4:0)+(b.exposure?4:0);
-                int extra=normalTraitBytes+surfaceExposureBytes+(b.bakedLight?8:0);
+                int extra=normalTraitBytes+surfaceExposureBytes+(b.bakedLight?8:0)+(b.reflectance?1:0);
                 Debug.Log($"World Grass packed attributes: normal/traits {b.packedNormalTraits}, surface/exposure {b.packedSurfaceExposure}.",b.root);
                 if(b.useTraits)Debug.Log("World Grass species counts: "+string.Join(", ",b.blocks.SelectMany(x=>x.roots).GroupBy(r=>r.species).OrderBy(g=>g.Key).Select(g=>$"{profiles[g.Key].name}: {g.Count():N0}")),b.root);
                 Debug.Log($"World Grass optional root data: {extra} additional bytes/root, {b.total*extra/1048576.0:F2} MiB raw; color space {QualitySettings.activeColorSpace}.",b.root);return b.root;
@@ -853,6 +856,7 @@ namespace WorldGrass.Editor
                 if(s.inheritSurfaceNormal)prototype.EnableKeyword("WG_NORMALS");
                 if(textures[2]){prototype.EnableKeyword("WG_SURFACE");prototype.SetTexture("_FieldColor",textures[2]);}
                 GrassGroundLightmap.Bind(prototype,textures[5]);
+                GrassGroundReflectance.Bind(prototype,textures[6]);
                 prototype.SetTexture("_FieldGeom",textures[0]);prototype.SetTexture("_FieldAttr",textures[1]);
                 prototype.SetVector("_FieldGrid",new Vector4(plan.origin.x,plan.origin.y,plan.resolution,1/plan.resolution));
                 prototype.SetVector("_FieldSize",new Vector4(plan.width,plan.height,0,0));
@@ -914,7 +918,7 @@ namespace WorldGrass.Editor
                 int estimated=(int)Math.Min(int.MaxValue,Math.Round(field.expectedRoots));
                 patch.Commit(b.root,b.pending,previous,estimated,field.occupied,(int)b.rendererCount,analysis.fingerprint);committed=true;
                 patch.RememberAppearance();if(!patch.SceneManaged)AssetDatabase.SaveAssetIfDirty(patch);
-                Debug.Log($"World Grass field: {field.occupied:N0}/{plan.Samples:N0} occupied samples; ~{field.expectedRoots:N0} world roots (procedural); {(plan.Bytes(s)+field.PaintBytes+field.LightmapBytes)/1048576.0:F2} MiB field data; {totalSlots:N0} camera candidate slots; {b.rendererCount:N0} renderers.",b.root);
+                Debug.Log($"World Grass field: {field.occupied:N0}/{plan.Samples:N0} occupied samples; ~{field.expectedRoots:N0} world roots (procedural); {(plan.Bytes(s)+field.PaintBytes+field.LightmapBytes+(textures[6]?plan.Samples:0))/1048576.0:F2} MiB field data; {totalSlots:N0} camera candidate slots; {b.rendererCount:N0} renderers.",b.root);
                 return b.root;
             }
             catch
@@ -938,6 +942,7 @@ namespace WorldGrass.Editor
                 var group=b.Group("Triangle Records",b.root.transform);
                 var records=b.FloatTexture(triangles.records.ToArray(),"triangleRecords");
                 long bytes=(long)records.width*records.height*16,totalSlots=0;int index=0;
+                Texture2D reflectance=null;if(triangles.reflectance!=null){int w=Mathf.Min(AtlasWidth,Mathf.NextPowerOfTwo(Mathf.Max(1,triangles.TriangleCount))),h=(triangles.TriangleCount+w-1)/w;var data=triangles.reflectance.ToArray();Array.Resize(ref data,w*h);var tex=GrassGroundReflectance.Texture(w,h,data,"triangleReflectance");if(tex){reflectance=b.Save(tex,"triangleReflectance");bytes+=(long)w*h;}}
                 Texture2D bakedLight=null;if(triangles.bakedLight!=null){int w=Mathf.Min(AtlasWidth,Mathf.NextPowerOfTwo(Mathf.Max(1,triangles.TriangleCount))),h=(triangles.TriangleCount+w-1)/w;var data=triangles.bakedLight.ToArray();Array.Resize(ref data,w*h);bakedLight=b.Save(GrassGroundLightmap.Texture(w,h,data,"triangleBakedLight"),"triangleBakedLight");bytes+=(long)w*h*8;}
                 uint seed=unchecked((uint)s.seed);
                 foreach(var bucket in triangles.Pack())
@@ -963,6 +968,7 @@ namespace WorldGrass.Editor
                     if(b.family==GrassGeometryFamily.Custom)prototype.EnableKeyword("WG_FIELD_CUSTOM");
                     else if(b.family!=GrassGeometryFamily.Ribbon)prototype.EnableKeyword("WG_PLANT");
                     GrassGroundLightmap.Bind(prototype,bakedLight);
+                    GrassGroundReflectance.Bind(prototype,reflectance);
                     prototype.SetTexture("_TriRecords",records);prototype.SetTexture("_TriHeaders",headers);prototype.SetTexture("_TriWork",works);
                     prototype.SetVector("_TriGrid",new Vector4(bucket.origin.x,bucket.origin.y,bucket.width,bucket.height));
                     prototype.SetVector("_TriAtlas",new Vector4(records.width,headers.width,works.width,bucket.peak));

@@ -7,6 +7,10 @@ import re
 
 def forward_only(text):
     text=raw_forward_only(text)
+    for tag in ('PROPERTIES','SHARED','LOBE'):
+        text=re.sub(r'^[ \t]*// WG_GROUND_REFLECTANCE_'+tag+r'_BEGIN\n.*?^[ \t]*// WG_GROUND_REFLECTANCE_'+tag+r'_END\n','',text,flags=re.M|re.S)
+    text=re.sub(r'\n[ \t]*// WG_GROUND_REFLECTANCE_ARGS_BEGIN\n.*?^[ \t]*// WG_GROUND_REFLECTANCE_ARGS_END\n[ \t]*\)',')',text,flags=re.M|re.S)
+    text=re.sub(r'^[ \t]*#pragma shader_feature_local_vertex _ WG_GROUND_REFLECTANCE\n','',text,flags=re.M)
     # Strip the opt-in baked-light path, retaining exact legacy branches.
     for tag in ('PROPERTIES','SHARED','BASE','LV'):
         text=re.sub(r'^[ \t]*// WG_BAKED_LIGHT_'+tag+r'_BEGIN\n.*?^[ \t]*// WG_BAKED_LIGHT_'+tag+r'_END\n','',text,flags=re.M|re.S)

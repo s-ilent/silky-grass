@@ -35,7 +35,24 @@ float3 GrassSpecularView(float3 world)
     float3 v=_WorldSpaceCameraPos-world;
     return unity_OrthoParams.w>.5 ? UNITY_MATRIX_V[2].xyz : v*rsqrt(max(dot(v,v),1e-8));
 }
-float GrassSpecular(float3 v, float3 l, float3 n, float screenDetail, float distanceFade)
+// WG_GROUND_REFLECTANCE_SHARED_BEGIN
+#if defined(WG_GROUND_REFLECTANCE)
+Texture2D<float> _GroundReflectance;
+float _GroundReflectanceWidth;
+float GrassLoadGroundReflectance(uint index)
+{
+    uint w=(uint)_GroundReflectanceWidth;
+    return _GroundReflectance.Load(int3(index%w,index/w,0));
+}
+#endif
+// WG_GROUND_REFLECTANCE_SHARED_END
+float GrassSpecular(float3 v, float3 l, float3 n, float screenDetail, float distanceFade
+    // WG_GROUND_REFLECTANCE_ARGS_BEGIN
+    #if defined(WG_GROUND_REFLECTANCE)
+    ,float inheritedRoughness
+    #endif
+    // WG_GROUND_REFLECTANCE_ARGS_END
+    )
 {
     // Face the viewing hemisphere. Reflection must not light the opposite side;
     // that is handled separately by transmission. Invariant to the authored normal sign.
@@ -50,6 +67,17 @@ float GrassSpecular(float3 v, float3 l, float3 n, float screenDetail, float dist
     // conservative projected-size heuristic, not derivative-based NDF filtering.
     float filter=saturate(_SpecularFiltering)*(1-saturate(screenDetail));
     float r=lerp(clamp(_SpecularRoughness,.4,1),1,filter);
+    // WG_GROUND_REFLECTANCE_LOBE_BEGIN
+    #if defined(WG_GROUND_REFLECTANCE)
+    // 0 = unknown; [1,255] encode perceptual roughness [0,1].
+    // Keep a conservative broadening floor even for glossy ground.
+    if(inheritedRoughness>0)
+    {
+        float ground=clamp((inheritedRoughness*255-1)/254,.4,1);
+        r=max(lerp(clamp(_SpecularRoughness,.4,1),ground,filter),lerp(.4,.85,filter));
+    }
+    #endif
+    // WG_GROUND_REFLECTANCE_LOBE_END
     float a=r*r, a2=a*a;
     float denom=(1-NoH*NoH)+NoH*NoH*a2;
     float D=a2/(3.14159265*denom*denom);
@@ -65,11 +93,19 @@ float GrassSpecular(float3 v, float3 l, float3 n, float screenDetail, float dist
 float _SpecularModel;
 float GrassVegetationSpecular(float3 v, float3 l, float3 n, float3 ground,
                              float projectedWidth, float legacyScreenDetail,
-                             float distanceToRoot, float fade, float ao, float bladeT)
+                             float distanceToRoot, float fade, float ao, float bladeT
+                             #if defined(WG_GROUND_REFLECTANCE)
+                             ,float inheritedRoughness
+                             #endif
+                             )
 {
     // The original lobe is deliberately retained as an exact comparison path.
     UNITY_BRANCH if (_SpecularModel < .5)
-        return GrassSpecular(v,l,n,legacyScreenDetail,fade);
+        return GrassSpecular(v,l,n,legacyScreenDetail,fade
+            #if defined(WG_GROUND_REFLECTANCE)
+            ,0
+            #endif
+            );
 
     // Independent of the density LOD toggle. Use the existing stereo-stable
     // nominal projected width; no derivatives or extra texture fetches.
@@ -98,7 +134,11 @@ float GrassVegetationSpecular(float3 v, float3 l, float3 n, float3 ground,
     float root=1-saturate(bladeT);
     float occlusion=lerp(1,saturate(ao),saturate(_BakedAOInfluence))
                    *(1-saturate(_RootAO)*root*root);
-    return GrassSpecular(v,l,blended,1-roughnessVariance,fade)*occlusion;
+    return GrassSpecular(v,l,blended,1-roughnessVariance,fade
+        #if defined(WG_GROUND_REFLECTANCE)
+        ,inheritedRoughness
+        #endif
+        )*occlusion;
 }
 // WG_SPECULAR_FILTERED_END
 #endif

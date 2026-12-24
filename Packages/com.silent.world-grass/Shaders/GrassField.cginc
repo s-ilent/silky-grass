@@ -25,12 +25,12 @@ uint FieldHash(int2 coord,uint seed)
     return Hash(asuint(coord.x)*0x9e3779b9u ^ asuint(coord.y)*0x85ebca6bu ^ seed);
 }
 bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out uint id,out uint rank,out float angle,out float2 normal,out float4 color
-#if defined(WG_GROUND_LIGHTMAP)
+#if defined(WG_GROUND_LIGHTMAP) || defined(WG_GROUND_REFLECTANCE)
     ,out uint bakedLightIndex
 #endif
 )
 {
-    #if defined(WG_GROUND_LIGHTMAP)
+    #if defined(WG_GROUND_LIGHTMAP) || defined(WG_GROUND_REFLECTANCE)
     bakedLightIndex=0;
     #endif
     root=0;h=0;id=0;rank=0;angle=0;normal=.5;color=float4(_RootColor.rgb,1);
@@ -83,7 +83,7 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     float4x4 vp=UNITY_MATRIX_VP;
     if(OutsidePlane(vp[3]+vp[0],root,extent)||OutsidePlane(vp[3]-vp[0],root,extent)||
        OutsidePlane(vp[3]+vp[1],root,extent)||OutsidePlane(vp[3]-vp[1],root,extent))return false;
-    #if defined(WG_GROUND_LIGHTMAP)
+    #if defined(WG_GROUND_LIGHTMAP) || defined(WG_GROUND_REFLECTANCE)
     bakedLightIndex=(uint)cell.y*(uint)_FieldSize.x+(uint)cell.x;
     #endif
     float4 attr=_FieldAttr.Load(int3(cell,0));
