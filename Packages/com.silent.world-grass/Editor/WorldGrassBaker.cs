@@ -194,6 +194,13 @@ namespace WorldGrass.Editor
                 int w=Mathf.Min(AtlasWidth,Mathf.NextPowerOfTwo(Mathf.Max(1,data.Length))),h=Height(data.Length,w);
                 Array.Resize(ref data,w*h);var t=new Texture2D(w,h,TextureFormat.RGBAFloat,false,true);Setup(t);t.SetPixels(data);t.Apply(false,false);return Save(t,name);
             }
+            public Texture2D PairTexture(Color[] data,string name)
+            {
+                if(!SystemInfo.SupportsTextureFormat(TextureFormat.RGFloat))return FloatTexture(data,name);
+                int w=Mathf.Min(AtlasWidth,Mathf.NextPowerOfTwo(Mathf.Max(1,data.Length))),h=Height(data.Length,w);
+                var packed=new float[checked(w*h*2)];for(int i=0;i<data.Length;i++){packed[2*i]=data[i].r;packed[2*i+1]=data[i].g;}
+                var t=new Texture2D(w,h,TextureFormat.RGFloat,false,true);Setup(t);t.SetPixelData(packed,0);t.Apply(false,false);return Save(t,name);
+            }
             Texture2D NativeMapTexture(Color[] map)
             {
                 if(!s.compactCameraLists || !SystemInfo.IsFormatSupported(GraphicsFormat.R32_SFloat,FormatUsage.Sample))return FloatTexture(map,"nativeMap");
@@ -562,7 +569,7 @@ namespace WorldGrass.Editor
                         Vector3 a=verts[ix[i]],e=verts[ix[i+1]]-a,g=verts[ix[i+2]]-a,cross=Vector3.Cross(e,g);float mag=cross.magnitude;
                         if(!AcceptTriangle(cross,mag,flipped,slope))continue;
                         double expected=(double)mag*.5*s.density;expected*=densityScale;
-                        if(candidateLimit==0 && expected>=int.MaxValue-1d)throw new InvalidOperationException("Too many candidates on one triangle. Use Surface Field storage or reduce density.");
+                        if(candidateLimit==0 && expected>=int.MaxValue-1d)throw new InvalidOperationException("Too many candidates on one triangle. Use automatic procedural placement or reduce density.");
                         if(candidateLimit>0)expected=Math.Min(expected,candidateLimit);
                     int n=(int)expected;if(rng.NextDouble()<expected-n)n++;
 
@@ -590,7 +597,7 @@ namespace WorldGrass.Editor
                             byte angle=b.useTraits?Orientation(p,s.clumpSize,s.seed,s.clumpOrientation,(float)rng.NextDouble()):(byte)0;
                             Color mask=placement.Active?placement.Sample(texUV,vc):Color.white;
                             if(placement.Active && !placement.Allows(surfacePoint,mask,maskRandom.NextDouble()))continue;
-                            if(candidateLimit==0 && b.total>=s.maxBlades)throw new InvalidOperationException("Accepted root budget exceeded. In Placement, change Placement storage to Auto or Surface Field, or reduce Density (blades/m²).");
+                            if(candidateLimit==0 && b.total>=s.maxBlades)throw new InvalidOperationException("Accepted root budget exceeded. For a large landscape, use the Camera rendering method with automatic procedural placement, or reduce planted density.");
                             if(!tiles.TryGetValue(k,out var list))tiles.Add(k,list=new List<Root>());
                             var root=new Root{p=p,h=Mathf.Lerp(profile.heightMin,profile.heightMax,height01)*placement.HeightScale(mask),surface=sampler.Sample(source,texUV,vc),normal=GrassSurfaceSampler.EncodeNormal(surfaceNormal),species=(byte)species,angle=angle,exposure=wind!=null?wind.Sample(p):GrassWindExposure.Open};
                             list.Add(root);b.total++;
@@ -615,7 +622,7 @@ namespace WorldGrass.Editor
                     if((++triangleIndex&65535)==0)progress?.Invoke($"Planting terrain {t.name}",.1f+.4f*(sourceIndex-1)/Mathf.Max(1,filters.Length+terrains.Length));
                     Vector3 cross=tri.Cross;float mag=cross.magnitude;if(!AcceptTriangle(cross,mag,false,slope))continue;
                     double expected=(double)mag*.5*s.density*densityScale;
-                    if(candidateLimit==0 && expected>=int.MaxValue-1d)throw new InvalidOperationException("Too many candidates on one triangle. Use Surface Field storage or reduce density.");
+                    if(candidateLimit==0 && expected>=int.MaxValue-1d)throw new InvalidOperationException("Too many candidates on one triangle. Use automatic procedural placement or reduce density.");
                     if(candidateLimit>0)expected=Math.Min(expected,candidateLimit);
                     int n=(int)expected;if(rng.NextDouble()<expected-n)n++;
 
@@ -641,7 +648,7 @@ namespace WorldGrass.Editor
                         Vector3 surfaceNormal=s.inheritSurfaceNormal?terrain.Normal(texUV):face;
                         int species=profiles.Length>1?PickSpecies(cumulative,totalWeight,rng.NextDouble()):0;var profile=profiles[species];
                         byte angle=b.useTraits?Orientation(p,s.clumpSize,s.seed,s.clumpOrientation,(float)rng.NextDouble()):(byte)0;
-                        if(candidateLimit==0 && b.total>=s.maxBlades)throw new InvalidOperationException("Accepted root budget exceeded. In Placement, change Placement storage to Auto or Surface Field, or reduce Density (blades/m²).");
+                        if(candidateLimit==0 && b.total>=s.maxBlades)throw new InvalidOperationException("Accepted root budget exceeded. For a large landscape, use the Camera rendering method with automatic procedural placement, or reduce planted density.");
                         if(!tiles.TryGetValue(k,out var list))tiles.Add(k,list=new List<Root>());
                         var root=new Root{p=p,h=Mathf.Lerp(profile.heightMin,profile.heightMax,height01)*placement.HeightScale(mask),surface=terrain.ColorAt(texUV),normal=GrassSurfaceSampler.EncodeNormal(surfaceNormal),species=(byte)species,angle=angle,exposure=wind!=null?wind.Sample(p):GrassWindExposure.Open};
                         list.Add(root);b.total++;
@@ -706,11 +713,22 @@ namespace WorldGrass.Editor
             if(terrains.Any(t=>t.gameObject.scene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene()))throw new InvalidOperationException("All terrains must be in the active scene.");
             if(filters.Any(f=>f.gameObject.scene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene()))throw new InvalidOperationException("All sources must be in the active scene.");
             var sourceAnalysis=GrassSourceAnalysis.Capture(filters,s,terrains);
+            if(s.placementStorage==GrassPlacementStorage.TriangleRecords)
+                return BakeTriangles(b,filters,terrains,patch,previous,sourceAnalysis,sampler,placement,progress);
             if(GrassSurfaceField.Requested(s,sourceAnalysis))
             {
-                // Never silently switch a large landscape to a root allocation that
-                // is already known to exceed its budget.
-                return BakeField(b,filters,terrains,patch,previous,sourceAnalysis,sampler,placement,progress);
+                // Keep the validated field path as the normal large-landscape choice.
+                // If a single-valued field cannot represent stacked geometry, use
+                // procedural triangles, never the oversized explicit-root path.
+                try{return BakeField(b,filters,terrains,patch,previous,sourceAnalysis,sampler,placement,progress);}
+                catch(GrassSurfaceField.OverlappingSurfacesException) when(s.placementStorage==GrassPlacementStorage.Auto)
+                {
+                    return BakeTriangles(b,filters,terrains,patch,previous,sourceAnalysis,sampler,placement,progress);
+                }
+                catch(GrassSurfaceField.FieldExtentException) when(s.placementStorage==GrassPlacementStorage.Auto)
+                {
+                    return BakeTriangles(b,filters,terrains,patch,previous,sourceAnalysis,sampler,placement,progress);
+                }
             }
             var tiles=ScatterRoots(filters,b,sampler,placement,wind,rng,maskRandom,progress,1d,0,out _,terrains);
             if(wind!=null)Debug.Log($"World Grass wind exposure: {wind.TriangleCount:N0} occluder triangles, {wind.SampleCount:N0} shared directional samples.");
@@ -882,6 +900,100 @@ namespace WorldGrass.Editor
             catch
             {
                 if(committed){Debug.LogWarning("World Grass: field bake committed, but a later diagnostic failed.",b.root);return b.root;}
+                Rollback(b,patch);throw;
+            }
+        }
+        static GameObject BakeTriangles(Baker b,MeshFilter[] filters,Terrain[] terrains,GrassPatch patch,GameObject previous,
+            GrassSourceAnalysis analysis,GrassSurfaceSampler sampler,GrassPlacementMask placement,Action<string,float> progress)
+        {
+            var s=b.s;string unsupported=GrassTrianglePlacement.Unsupported(s);if(unsupported!=null)throw new InvalidOperationException(unsupported);
+            if(s.useLightVolumes)GrassLightVolumes.Generate(false,false,true);
+            var shader=GrassLightVolumes.GetTriangleShader(s.useLightVolumes);
+            var triangles=new GrassTrianglePlacement(s,b.profiles,sampler,placement,progress);
+            progress?.Invoke("Preparing procedural triangle records",.2f);triangles.Fill(filters,terrains);
+            bool committed=false;
+            try
+            {
+                b.root=new GameObject(patch.name);b.root.SetActive(false);b.useTraits=false;
+                var group=b.Group("Triangle Records",b.root.transform);
+                var records=b.FloatTexture(triangles.records.ToArray(),"triangleRecords");
+                long bytes=(long)records.width*records.height*16,totalSlots=0;int index=0;
+                var windows=GrassTrianglePlacement.Windows(s);
+                uint seed=unchecked((uint)s.seed);
+                foreach(var bucket in triangles.Pack())
+                {
+                    progress?.Invoke("Packing triangle work blocks",.65f);
+                    var headers=b.PairTexture(bucket.headers,"triangleTileHeaders_"+index);
+                    var works=b.PairTexture(bucket.works,"triangleWork_"+index);
+                    bytes+=(headers.format==TextureFormat.RGFloat?8L:16L)*headers.width*headers.height+(works.format==TextureFormat.RGFloat?8L:16L)*works.width*works.height;
+                    var profile=b.profiles[bucket.profile];b.family=profile.geometry;b.customId=b.CustomId(profile);
+                    // Every work block references a triangle within one tile of its
+                    // centroid. Bounds contain the actual geometry (not the carrier codes).
+                    float tile=GrassTrianglePlacement.TileSize,pad=b.HeightMax+2*b.WidthMax+.1f;
+                    var lo=new Vector3((bucket.origin.x-1)*tile-pad,analysis.bounds.min.y-Mathf.Abs(s.rootOffset)-pad,(bucket.origin.y-1)*tile-pad);
+                    var hi=new Vector3((bucket.origin.x+bucket.width+1)*tile+pad,analysis.bounds.max.y+Mathf.Abs(s.rootOffset)+pad,(bucket.origin.y+bucket.height+1)*tile+pad);
+                    var bounds=new Bounds((lo+hi)*.5f,hi-lo);var pivot=bounds.center;bounds.center=Vector3.zero;
+                    var prototype=b.Save(new Material(shader),"triangleTemplate");
+                    prototype.EnableKeyword("WG_SPECULAR");prototype.SetFloat("_Specular",1);
+                    if(s.useLightVolumes)GrassLightVolumes.SpecializeMode(prototype);
+                    if(s.interactiveDeformation)prototype.EnableKeyword("WG_INTERACTION");
+                    if(s.inheritSurfaceNormal)prototype.EnableKeyword("WG_NORMALS");
+                    if(GrassSurfaceField.UsesSurfaceColor(s))prototype.EnableKeyword("WG_SURFACE");
+                    if(b.family==GrassGeometryFamily.Custom)prototype.EnableKeyword("WG_FIELD_CUSTOM");
+                    else if(b.family!=GrassGeometryFamily.Ribbon)prototype.EnableKeyword("WG_PLANT");
+                    prototype.SetTexture("_TriRecords",records);prototype.SetTexture("_TriHeaders",headers);prototype.SetTexture("_TriWork",works);
+                    prototype.SetVector("_TriGrid",new Vector4(bucket.origin.x,bucket.origin.y,bucket.width,bucket.height));
+                    prototype.SetVector("_TriAtlas",new Vector4(records.width,headers.width,works.width,bucket.peak));
+                    prototype.SetVector("_TriControl",new Vector4(bucket.capacity,s.rootOffset,s.clumpSize,s.clumpDensity));
+                    prototype.SetVector("_FieldLattice",new Vector4(0,seed&65535u,seed>>16,profile.heightMin));
+                    prototype.SetVector("_FieldClump",new Vector4(s.clumpHeight,s.clumpOrientation,0,0));
+                    prototype.SetVector("_Distances",new Vector4(s.nearDistance,s.midDistance,s.farDistance,0));
+                    prototype.SetFloat("_BoundsWidthMax",b.WidthMax);prototype.SetFloat("_HeightMax",profile.heightMax);
+                    prototype.SetVector("_WidthRange",new Vector4(profile.widthMin,profile.widthMax,0,0));
+                    prototype.SetColor("_RootColor",profile.rootColor);prototype.SetColor("_TipColor",profile.tipColor);prototype.SetFloat("_Bend",profile.bend);
+                    prototype.SetFloat("_FieldWindResponse",profile.windResponse);prototype.SetColor("_FieldBloom",profile.bloomColor);
+                    prototype.SetFloat("_GroundColorInfluence",s.inheritGroundColor ? .65f : 0);
+                    // Tiny regions are cheaper to enumerate directly than to scan a
+                    // large camera window. Each LOD still uses exactly the same rank IDs.
+                    var bucketWindows=new List<GrassSurfaceField.Window>();
+                    for(int lod=0;lod<3;lod++)
+                    {
+                        var ring=windows.Where(w=>w.lod==lod).ToArray();
+                        if((long)bucket.width*bucket.height<ring.Sum(w=>w.Slots))
+                            bucketWindows.Add(new GrassSurfaceField.Window{x=0,z=0,width=bucket.width,height=bucket.height,lod=lod});
+                        else bucketWindows.AddRange(ring);
+                    }
+                    foreach(var window in bucketWindows)
+                    {
+                        bool direct=(long)bucket.width*bucket.height<windows.Where(w=>w.lod==window.lod).Sum(w=>w.Slots);
+                        long slots=window.Slots*bucket.peak*(bucket.capacity>>(2*window.lod));
+                        if(slots>=GrassTrianglePlacement.MaxExactIndex)throw new InvalidOperationException("Triangle camera window exceeds its candidate precision budget. Reduce density or visibility distances.");
+                        totalSlots+=slots;
+                        int maxSlots=MaxCarrierVertices/b.VerticesPerRoot(window.lod);
+                        for(long start=0;start<slots;start+=maxSlots)
+                        {
+                            int count=(int)Math.Min(maxSlots,slots-start);
+                            var mat=b.Save(new Material(prototype),"triangleMaterial_"+index);
+                            mat.SetVector("_TriWindow",new Vector4(window.x,window.z,direct?-window.width:window.width,start));
+                            // Mesh bounds are part of the shared carrier key; use the
+                            // local size, not the world centre, for safe asset reuse.
+                            string key="tri_"+window.lod+"_"+count+"_"+bounds.size.x.ToString("R",System.Globalization.CultureInfo.InvariantCulture)+"_"+bounds.size.y.ToString("R",System.Globalization.CultureInfo.InvariantCulture)+"_"+bounds.size.z.ToString("R",System.Globalization.CultureInfo.InvariantCulture);
+                            var mesh=b.Carrier(window.lod,count,bounds,key);
+                            b.Renderer(group.transform,profile.name+" L"+window.lod+" / "+index++,mesh,mat,pivot);
+                        }
+                    }
+                    b.pending.Remove(prototype);Object.DestroyImmediate(prototype);
+                }
+                progress?.Invoke("Saving generated triangle placement",.95f);
+                GrassMaterialGUI.CopyLiveSettings(patch,b.pending.OfType<Material>());
+                patch.Commit(b.root,b.pending,previous,(int)Math.Min(int.MaxValue,Math.Round(triangles.expectedRoots)),triangles.TriangleCount,(int)b.rendererCount,analysis.fingerprint);committed=true;
+                patch.RememberAppearance();if(!patch.SceneManaged)AssetDatabase.SaveAssetIfDirty(patch);
+                Debug.Log($"World Grass triangles: {triangles.TriangleCount:N0} records; {triangles.workCount:N0} work blocks; ~{triangles.expectedRoots:N0} world roots (procedural); {bytes/1048576.0:F2} MiB placement atlases; {totalSlots:N0} total allocated camera slots across regions; {b.rendererCount:N0} renderers.",b.root);
+                return b.root;
+            }
+            catch
+            {
+                if(committed){Debug.LogWarning("World Grass: triangle bake committed, but a later diagnostic failed.",b.root);return b.root;}
                 Rollback(b,patch);throw;
             }
         }

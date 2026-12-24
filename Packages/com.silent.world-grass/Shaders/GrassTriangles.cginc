@@ -1,0 +1,88 @@
+#ifndef WG_TRIANGLE_DATA
+#define WG_TRIANGLE_DATA
+// RGBAFloat atlases. A four-texel triangle record contains origin, edges,
+// count/phase/seed and sampled surface attributes. Work blocks contain only
+// a triangle ID and aligned rank start. No per-root storage.
+Texture2D<float4> _TriRecords, _TriHeaders, _TriWork;
+float4 _TriGrid;    // region tile origin XZ, width, height
+float4 _TriAtlas;   // record, header and work atlas widths; peak work blocks/tile
+float4 _TriWindow;  // relative tile rectangle XZ, width, draw slot offset
+float4 _TriControl; // work block capacity, root offset, clump size, clump density
+float4 _FieldLattice; // unused, global seed halves, minimum height
+float4 _FieldClump;
+float _FieldWindResponse;
+float4 _FieldBloom;
+float4 TriLoad(Texture2D<float4> tex,uint width,uint i)
+{
+    return tex.Load(int3(i%width,i/width,0));
+}
+float TriClump(float2 p,uint seed)
+{
+    float2 coord=p/_TriControl.z;
+    int2 c=(int2)floor(coord);float2 f=frac(coord);f=f*f*(3-2*f);
+    uint x=asuint(c.x),z=asuint(c.y);
+    uint a=x*0x9e3779b9u,b=(x+1u)*0x9e3779b9u;
+    uint k=z*0x85ebca6bu^seed,l=(z+1u)*0x85ebca6bu^seed;
+    return lerp(lerp(Rand(a^k),Rand(b^k),f.x),lerp(Rand(a^l),Rand(b^l),f.x),f.y);
+}
+bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out uint id,out uint rank,out float angle,out float2 normal,out float4 color)
+{
+    root=0;h=0;id=0;rank=0;angle=0;normal=.5;color=float4(_RootColor.rgb,1);
+    // All centroid tiles fit a fixed camera-relative window; the one-tile
+    // apron covers the longest permitted triangle edge and camera snap residual.
+    const float tile=4;
+    float2 local=camera.xz-_TriGrid.xy*tile;
+    float2 delta=max(max(-local,local-_TriGrid.zw*tile),0);
+    float outer=_Distances[lod];
+    if(dot(delta,delta)>(outer+tile*1.415)*(outer+tile*1.415))return false;
+    uint index=slot+(uint)_TriWindow.w;
+    uint stride=1u<<(2u*lod),perBlock=(uint)_TriControl.x/stride;
+    uint peak=(uint)_TriAtlas.w,perTile=peak*perBlock;
+    uint tileSlot=index/perTile,within=index%perTile,width=(uint)abs(_TriWindow.z);
+    int2 cell=int2(tileSlot%width,tileSlot/width);
+    if(_TriWindow.z>0)cell+=(int2)floor(local/tile)+(int2)_TriWindow.xy;
+    if(any(cell<0)||any(cell>=(int2)_TriGrid.zw))return false;
+    // Coherent rejection of a tile expanded by one tile on either side.
+    float2 low=float2(cell)*tile-local-tile,high=low+3*tile;
+    float2 nearest=max(max(low,-high),0);
+    if(dot(nearest,nearest)>outer*outer)return false;
+    if(lod>0u){float inner=_Distances[lod-1u];float2 farthest=max(abs(low),abs(high));if(dot(farthest,farthest)<inner*inner)return false;}
+    uint blockSlot=within/perBlock;
+    float4 header=TriLoad(_TriHeaders,(uint)_TriAtlas.y,(uint)cell.y*(uint)_TriGrid.z+(uint)cell.x);
+    if(blockSlot>=(uint)header.y)return false;
+    float4 work=TriLoad(_TriWork,(uint)_TriAtlas.z,(uint)header.x+blockSlot);
+    uint triId=(uint)work.x,baseIndex=triId*4u;
+    rank=(uint)work.y+(within%perBlock)*stride;
+    float4 a=TriLoad(_TriRecords,(uint)_TriAtlas.x,baseIndex),e=TriLoad(_TriRecords,(uint)_TriAtlas.x,baseIndex+1u);
+    uint phase=(uint)e.w;
+    if(rank<phase || rank-phase>=(uint)a.w)return false;
+    float4 f=TriLoad(_TriRecords,(uint)_TriAtlas.x,baseIndex+2u);
+    uint seed=(uint)_FieldLattice.y|((uint)_FieldLattice.z<<16);
+    id=Hash(triId*0x9e3779b9u ^ rank*0x85ebca6bu ^ (uint)f.w ^ seed);
+    float2 bary=float2(Rand(id^0x85ebca6bu),Rand(id^0xc2b2ae35u));
+    if(bary.x+bary.y>1)bary=1-bary;
+    root=a.xyz+e.xyz*bary.x+f.xyz*bary.y;
+    root.y+=_TriControl.y;
+    float2 offset=root.xz-camera.xz;float d2=dot(offset,offset);
+    if(d2>=outer*outer)return false;
+    if(lod>0u){float inner=_Distances[lod-1u];if(d2<inner*inner)return false;}
+    float pad=_HeightMax+2*max(_WidthRange.y,_BoundsWidthMax)+.025;
+    float3 extent=float3(pad,_HeightMax+.025,pad);
+    float4x4 vp=UNITY_MATRIX_VP;
+    if(OutsidePlane(vp[3]+vp[0],root,extent)||OutsidePlane(vp[3]-vp[0],root,extent)||
+       OutsidePlane(vp[3]+vp[1],root,extent)||OutsidePlane(vp[3]-vp[1],root,extent))return false;
+    float clump=TriClump(root.xz,seed);
+    if(Rand(id^0x27d4eb2fu)>=lerp(1,clump,_TriControl.w))return false;
+    float4 attr=TriLoad(_TriRecords,(uint)_TriAtlas.x,baseIndex+3u);
+    uint2 packed=(uint2)attr.xy;
+    h=lerp(_FieldLattice.w,_HeightMax,lerp(Rand(id^0x165667b1u),clump,_FieldClump.x))*((packed.y&255u)*(1.0/255.0));
+    angle=Rand(id);float orientation=(packed.y>>8)*(1.0/256.0);
+    angle=frac(angle+(frac(orientation-angle+.5)-.5)*_FieldClump.y);
+    normal=float2(packed.x&255u,packed.x>>8)*(1.0/255.0);
+    #if defined(WG_SURFACE)
+    uint2 rgba=(uint2)attr.zw;
+    color=float4(rgba.x&255u,rgba.x>>8,rgba.y&255u,rgba.y>>8)*(1.0/255.0);
+    #endif
+    return true;
+}
+#endif

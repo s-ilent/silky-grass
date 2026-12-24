@@ -196,7 +196,7 @@ namespace WorldGrass.Editor
             bool sourcesChanged=hasBake && !analysisPending && !analysisStale && analysis!=null && !legacy && analysis.fingerprint!=Patch.bakedSourceFingerprint;
             string status=blocker!=null?"Cannot build":!hasBake?"Not built":settingsChanged||sourcesChanged||legacy?"Rebuild needed":analysisPending?"Checking sources":analysis==null||analysisStale?"Check sources":Patch.PendingSceneSave?"Save scene":"Built";
             string statusTip=blocker??(!hasBake?"Build to generate grass from the current planting recipe.":settingsChanged?"Placement settings changed. Rebuild to update the grass.":legacy?"This bake predates source tracking. Rebuild once to establish a baseline.":sourcesChanged?"Planting geometry, ground appearance, placement masks, exclusions or wind shelter changed. Rebuild to update the grass.":analysisPending?"Checking source changes.":analysis==null||analysisStale?analysisError??"Sources have not been checked for the current recipe. Use Recheck sources in Placement.":Patch.PendingSceneSave?"Save the scene to release previous grass data.":"The current planting recipe and generated data.");
-            EditorGUILayout.LabelField("Last bake",hasBake?$"{(FieldBake?"~":"")}{Patch.rootCount:N0} blades · {Patch.rendererCount:N0} renderers":"Not built");
+            EditorGUILayout.LabelField("Last bake",hasBake?$"{((FieldBake||TriangleBake)?"~":"")}{Patch.rootCount:N0} blades · {Patch.rendererCount:N0} renderers":"Not built");
             EditorGUILayout.LabelField(new GUIContent("Status",statusTip),new GUIContent(status,statusTip));
             EditorGUILayout.Space(10);
             using(new EditorGUI.DisabledScope(blocker!=null))
@@ -232,10 +232,11 @@ namespace WorldGrass.Editor
                 $"{plantingPreview.Count:N0} roots · {plantingPreview.DensityScale:P1} density"+(analysisStale?" (stale)":"");
             if(!analysisPending && plantingPreview!=null && plantingPreview.CandidatesVisited>=WorldGrassBaker.PreviewCandidateLimit)status+=" (capped)";
             EditorGUILayout.LabelField(Label("Preview","Static sampled geometry; final wind, lighting, LOD and shading are not simulated."),new GUIContent(status));
-            if(!analysisStale && analysis!=null && GrassSurfaceField.Requested(RecipeSettings,analysis))EditorGUILayout.LabelField("Preview is a reduced-density explicit sample; field roots are reconstructed at build time.",EditorStyles.wordWrappedMiniLabel);
+            if(!analysisStale && analysis!=null && (GrassSurfaceField.Requested(RecipeSettings,analysis)||RecipeSettings.placementStorage==GrassPlacementStorage.TriangleRecords))EditorGUILayout.LabelField("Preview is a reduced-density sample; procedural root positions may differ from the preview.",EditorStyles.wordWrappedMiniLabel);
             if(!analysisPending && !string.IsNullOrEmpty(plantingPreviewError))EditorGUILayout.HelpBox(plantingPreviewError,MessageType.Warning);
             if(HasBake)EditorGUILayout.LabelField("Hide the existing grass using Scene visibility to compare the preview.",EditorStyles.wordWrappedMiniLabel);
         }
+        bool TriangleBake=>Patch && (Patch.generated??Array.Empty<UnityEngine.Object>()).OfType<Material>().Any(GrassTrianglePlacement.IsMaterial);
         bool FieldBake=>Patch && (Patch.generated??Array.Empty<UnityEngine.Object>()).OfType<Material>().Any(GrassSurfaceField.IsMaterial);
         void DrawEstimate()
         {
@@ -248,19 +249,25 @@ namespace WorldGrass.Editor
             var field=ready?analysisField:null;
             string fieldError=ready && !analysisStale?analysisFieldError:null;
             bool requested=ready && GrassSurfaceField.Requested(analysisSettings,analysis);
-            EditorGUILayout.LabelField(Label("Placement storage","Auto uses compact surface fields for landscapes above the explicit-root budget."),new GUIContent(!ready?unavailable:field!=null?"Surface field":requested?"Unavailable":"Explicit roots"));
+            bool triangles=ready && analysisSettings.placementStorage==GrassPlacementStorage.TriangleRecords;
+            EditorGUILayout.LabelField(Label("Estimated placement","Automatic placement uses fields for large landscapes and triangle records if layers overlap. Benchmark overrides are available in Tools > World Grass > Benchmarks."),new GUIContent(!ready?unavailable:triangles?"Triangle records":field!=null?"Surface field":requested?"Procedural (plan pending)":"Explicit roots"));
             if(field!=null)
             {
                 EditorGUILayout.LabelField(Label("Field samples","Surface texels, not individual grass roots. Empty samples also occupy storage."),new GUIContent($"{field.width:N0} × {field.height:N0} · {field.resolution:0.###} m"));
                 EditorGUILayout.LabelField(Label("Placement payload","Field textures only; excludes geometry, materials and CPU copies."),new GUIContent($"{field.Bytes(analysisSettings)/1048576.0:N2} MiB"));
                 EditorGUILayout.LabelField(Label("Reference camera slots","Reference single-mixture lattice across all distance bands; actual mixed-species slots depend on material eligibility and species weights. Independent of world area."),new GUIContent($"{field.Slots:N0}"));
-                EditorGUILayout.HelpBox("Large landscape: roots are reconstructed near the camera. Placement edges and masks are sampled at the field spacing. Stacked surfaces require separate systems.",MessageType.Info);
+                EditorGUILayout.HelpBox("Large landscape: roots are reconstructed near the camera. Placement edges and masks are sampled at the field spacing. Automatic placement can use triangle records for stacked surfaces.",MessageType.Info);
+            }
+            else if(triangles || requested)
+            {
+                EditorGUILayout.LabelField("Placement payload","Calculated during build");
+                if(fieldError!=null)EditorGUILayout.HelpBox(fieldError,MessageType.Warning);
             }
             else
             {
                 EditorGUILayout.LabelField(Label("Placement payload","Unpadded explicit root and attribute texture bytes before thinning. Actual storage depends on accepted roots. Excludes block headers, lookup tables, meshes, materials and CPU copies."),new GUIContent(ready?$"{analysis.placementBytes/1048576.0:N2} MiB":unavailable));
                 if(fieldError!=null)EditorGUILayout.HelpBox(fieldError,MessageType.Warning);
-                if(ready && !analysisStale && !requested && analysis.ExceedsCandidateBudget(analysisSettings))EditorGUILayout.HelpBox("Explicit roots may exceed the accepted-root limit. Change Placement storage to Auto or Surface Field for dense landscapes.",MessageType.Warning);
+                if(ready && !analysisStale && !requested && analysis.ExceedsCandidateBudget(analysisSettings))EditorGUILayout.HelpBox("The explicit-root benchmark override may exceed its limit. Reset it in Tools > World Grass > Benchmarks > Placement.",MessageType.Warning);
             }
             using(new EditorGUI.DisabledScope(analysisPending || !IsOpen))
                 if(GUILayout.Button(Label("Recheck sources","Explicitly recalculate the estimate, source fingerprint and enabled planting preview. This can take time on large landscapes."),EditorStyles.miniButton))RequestAnalysis();
@@ -405,10 +412,9 @@ namespace WorldGrass.Editor
                 if(Settings.FindPropertyRelative("maskSource").enumValueIndex==(int)GrassMaskSource.VertexColors)EditorGUILayout.HelpBox("Terrain has no vertex colours. Use a texture mask or painted density instead.",MessageType.Warning);
             }
             Heading("Distribution");
+            if(RecipeSettings.placementStorage!=GrassPlacementStorage.Auto)
+                EditorGUILayout.HelpBox("Benchmark override: "+RecipeSettings.placementStorage+". Reset in Tools > World Grass > Benchmarks > Placement > Automatic.",MessageType.Info);
             Field("density","Density (blades/m²)","Maximum candidate blades per square metre before clump thinning. Higher density increases camera geometry; only explicit-root storage scales directly with density.");
-            Field("placementStorage","Placement storage","Auto uses explicit roots below the budget and a compact surface field for large landscapes. Both support all species; fields represent one surface height per sample.");
-            if(Settings.FindPropertyRelative("placementStorage").enumValueIndex!=(int)GrassPlacementStorage.ExplicitRoots)
-                Field("fieldResolution","Field spacing (m)","Surface sample spacing for large landscapes. Smaller samples preserve edges, holes and masks more accurately. Auto may increase spacing to fit the texture budget.");
             if(GUILayout.Button(Label("Use dense grass defaults","Set density to 512, default blade width to 16–34 mm and density variation to 0.20. Other species and settings are unchanged. Rebuild to apply."),EditorStyles.miniButton))
             {
                 Settings.FindPropertyRelative("density").floatValue=GrassSettings.DenseDensity;
@@ -636,7 +642,8 @@ namespace WorldGrass.Editor
                     if(GUILayout.Button("Check previous data"))Run(()=>Patch.RetireAfterSceneSave(SceneManager.GetActiveScene()));
             }
             if(!HasBake){EditorGUILayout.LabelField("Nothing built yet.");return;}
-            EditorGUILayout.LabelField(FieldBake?"Occupied field samples":"Blocks",Patch.blockCount.ToString("N0"));
+            EditorGUILayout.LabelField("Built placement",TriangleBake?"Triangle records":FieldBake?"Surface field":"Explicit roots");
+            EditorGUILayout.LabelField(TriangleBake?"Triangle records":FieldBake?"Occupied field samples":"Blocks",Patch.blockCount.ToString("N0"));
             EditorGUILayout.LabelField("Meshes",Patch.generated.OfType<Mesh>().Count().ToString("N0"));
             EditorGUILayout.LabelField("Textures",Patch.generated.OfType<Texture2D>().Count().ToString("N0"));
             EditorGUILayout.LabelField("Materials",Patch.generated.OfType<Material>().Count().ToString("N0"));

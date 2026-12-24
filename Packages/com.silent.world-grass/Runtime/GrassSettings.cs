@@ -7,7 +7,7 @@ namespace WorldGrass.Editor
     public enum GrassVertexColorMode { Ignore, Albedo, AmbientOcclusionRGB, AmbientOcclusionAlpha, AlbedoAndAmbientOcclusionAlpha }
     public enum GrassGeometryFamily { Ribbon=0, FoldedBlade=1, Tuft=2, SeedHead=3, Flower=4, Rosette=5, Custom=6 }
     public enum GrassMaskSource { None, Texture, VertexColors }
-    public enum GrassPlacementStorage { Auto=0, ExplicitRoots=1, SurfaceField=2 }
+    public enum GrassPlacementStorage { Auto=0, ExplicitRoots=1, SurfaceField=2, TriangleRecords=3 }
     [Flags] public enum GrassBackend { Camera=1, Native=2, Regional=4, Baked=8, All=15 }
     [Serializable] public struct GrassPaintStamp
     {
@@ -18,8 +18,8 @@ namespace WorldGrass.Editor
     [Serializable] public sealed class GrassSettings
     {
         public GrassBackend backends=GrassBackend.Camera;
-        public GrassPlacementStorage placementStorage=GrassPlacementStorage.Auto;
-        [Range(.125f,2)] public float fieldResolution=.25f;
+        [HideInInspector] public GrassPlacementStorage placementStorage=GrassPlacementStorage.Auto;
+        [HideInInspector, Range(.125f,2)] public float fieldResolution=.25f;
         internal const float DenseDensity=512, DenseWidthMin=.016f, DenseWidthMax=.034f, DenseClumpDensity=.20f;
         public float density=DenseDensity, tileSize=2, verticalSlice=2, cameraCellSize=8;
         public float heightMin=.09f, heightMax=.30f, widthMin=DenseWidthMin, widthMax=DenseWidthMax;

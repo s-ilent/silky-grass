@@ -193,7 +193,53 @@ namespace WorldGrass.Editor.Tests
             if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
             var copy=Object.Instantiate(authoring.surfaces[0]);copy.transform.position=Vector3.up;
             authoring.surfaces=new[]{authoring.surfaces[0],copy};Save();
-            var ex=Assert.Throws<InvalidOperationException>(()=>Bake());StringAssert.Contains("overlapping planting surfaces",ex.Message);
+            var ex=Assert.Throws<GrassSurfaceField.OverlappingSurfacesException>(()=>Bake());StringAssert.Contains("overlapping planting surfaces",ex.Message);
+        }
+        [Test]
+        public void TrianglePlacementExceedsLegacyRootBudgetAndKeepsStableOutput()
+        {
+            var s=authoring.settings;s.placementStorage=GrassPlacementStorage.TriangleRecords;
+            s.maxBlades=32;s.density=512;s.inheritGroundColor=false;s.rootOffset=0;
+            authoring.surfaces[0].transform.localScale=new Vector3(8,1,8);Save();
+            var patch=Bake();Assert.AreEqual(32768,patch.rootCount);
+            Assert.Less(patch.blockCount,patch.rootCount);Assert.IsFalse(patch.generated.Any(o=>o.name=="roots"));
+            Assert.IsTrue(patch.Materials(false).All(GrassTrianglePlacement.IsMaterial));
+            var tex=patch.generated.OfType<Texture2D>().Single(t=>t.name=="triangleRecords");
+            var data=tex.GetPixelData<float>(0);double area=0;int count=0;
+            for(int i=0;i<patch.blockCount;i++)
+            {
+                int k=i*GrassTrianglePlacement.RecordTexels*4;
+                var e=new Vector3(data[k+4],data[k+5],data[k+6]);var f=new Vector3(data[k+8],data[k+9],data[k+10]);
+                area+=Vector3.Cross(e,f).magnitude*.5;count+=(int)data[k+3];
+            }
+            Assert.AreEqual(64,area,1e-5);Assert.AreEqual(32768,count);
+            Save();Reload();patch=GrassSceneAuthoring.OwnedPatch(authoring);Assert.IsTrue(patch.OutputIsCurrent(patch.FindOutput()));
+            Assert.IsTrue(patch.Materials(false).All(GrassTrianglePlacement.IsMaterial));
+        }
+        [Test]
+        public void AutoLargeStackedMeshUsesTrianglesInsteadOfExplicitRoots()
+        {
+            var s=authoring.settings;s.maxBlades=32;s.inheritGroundColor=false;s.rootOffset=0;
+            if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
+            var copy=Object.Instantiate(authoring.surfaces[0]);copy.transform.position=Vector3.up;
+            authoring.surfaces=new[]{authoring.surfaces[0],copy};Save();
+            var patch=Bake();Assert.AreEqual(64,patch.rootCount);
+            Assert.IsTrue(patch.Materials(false).All(GrassTrianglePlacement.IsMaterial));
+            var tex=patch.generated.OfType<Texture2D>().Single(t=>t.name=="triangleRecords");var data=tex.GetPixelData<float>(0);
+            var elevations=Enumerable.Range(0,patch.blockCount).Select(i=>data[i*GrassTrianglePlacement.RecordTexels*4+1]).Distinct().ToArray();
+            CollectionAssert.AreEquivalent(new[]{0f,1f},elevations);
+        }
+        [Test]
+        public void TrianglePlacementSupportsMixedSpeciesAndNativeTerrainHoles()
+        {
+            var t=CreateTerrain();t.terrainData.SetHoles(0,0,new bool[1,1]);authoring.surfaces=new[]{t.gameObject};
+            var s=authoring.settings;s.placementStorage=GrassPlacementStorage.TriangleRecords;s.inheritGroundColor=false;s.rootOffset=0;
+            var p=GrassSpeciesLibrary.Profiles().First(x=>x.geometry!=GrassGeometryFamily.Ribbon && x.geometry!=GrassGeometryFamily.Custom);
+            p.weight=1;s.defaultSpeciesWeight=1;s.species=new[]{p};s.density=64;Save();
+            var patch=Bake();Assert.AreEqual(4092,patch.rootCount);
+            Assert.IsTrue(patch.Materials(false).All(GrassTrianglePlacement.IsMaterial));
+            Assert.IsTrue(patch.Materials(false).Any(m=>m.IsKeywordEnabled("WG_PLANT")));
+            Assert.IsTrue(patch.Materials(false).Any(m=>!m.IsKeywordEnabled("WG_PLANT")));
         }
         [Test]
         public void TerrainAndMeshBakeTogetherRespectHolesAndWorldHeight()

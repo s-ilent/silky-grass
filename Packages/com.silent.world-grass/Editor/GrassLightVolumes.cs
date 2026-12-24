@@ -25,14 +25,14 @@ namespace WorldGrass.Editor
         [KeywordEnum(ReplaceAmbient,AdditiveOnly)] _LVMode(""Light Volumes mode"",Float)=0
         _LVSampleHeight(""Lighting sample height fraction"",Range(0,1))=.35
         _LVBladeDirectionality(""Two-sided blade directionality"",Range(0,1))=.35";
-        static readonly string[] BaseNames = { "World Grass/Opaque Comparative", "World Grass/Opaque Aggregate", "World Grass/Opaque Custom Plant", "World Grass/Opaque Surface Field" };
-        static readonly string[] FileNames = { "WorldGrass.shader", "WorldGrassAggregate.shader", "WorldGrassCustomPlant.shader", "WorldGrassField.shader" };
+        static readonly string[] BaseNames = { "World Grass/Opaque Comparative", "World Grass/Opaque Aggregate", "World Grass/Opaque Custom Plant", "World Grass/Opaque Surface Field", "World Grass/Opaque Triangle Records" };
+        static readonly string[] FileNames = { "WorldGrass.shader", "WorldGrassAggregate.shader", "WorldGrassCustomPlant.shader", "WorldGrassField.shader", "WorldGrassTriangles.shader" };
         static string OutputPath(int index) => OutputFolder + "/" + FileNames[index];
 
         static PackageInfo FindPackage(string name) => PackageInfo.GetAllRegisteredPackages().FirstOrDefault(p=>p.name==name);
 
-        public static void Generate()=>Generate(File.Exists(OutputPath(2)),File.Exists(OutputPath(3)));
-        internal static void Generate(bool custom,bool field=false)
+        public static void Generate()=>Generate(File.Exists(OutputPath(2)),File.Exists(OutputPath(3)),File.Exists(OutputPath(4)));
+        internal static void Generate(bool custom,bool field=false,bool triangles=false)
         {
             var lv = FindPackage(VolumePackage);
             if (lv==null || !lv.version.StartsWith("3.",StringComparison.Ordinal) ||
@@ -41,7 +41,7 @@ namespace WorldGrass.Editor
             var own = FindPackage(PackageName);
             if (own==null) throw new InvalidOperationException("World Grass must be installed as a Unity package.");
             var contents = new string[FileNames.Length];
-            int[] indices=new[]{0,1}.Concat(custom?new[]{2}:Array.Empty<int>()).Concat(field?new[]{3}:Array.Empty<int>()).ToArray();
+            int[] indices=new[]{0,1}.Concat(custom?new[]{2}:Array.Empty<int>()).Concat(field?new[]{3}:Array.Empty<int>()).Concat(triangles?new[]{4}:Array.Empty<int>()).ToArray();
             // Validate every source and destination before modifying anything.
             foreach (int i in indices)
             {
@@ -53,7 +53,7 @@ namespace WorldGrass.Editor
                     throw new InvalidOperationException("Refusing to overwrite a non-generated shader: "+path);
                 source=source.Replace("\""+BaseNames[i]+"\"","\""+BaseNames[i]+Suffix+"\"")
                     .Replace(PropsMarker,Properties).Replace(DefineMarker,"#pragma shader_feature_local_vertex _ _LVMODE_REPLACEAMBIENT _LVMODE_ADDITIVEONLY\n            #define WG_LIGHT_VOLUMES 1\n            #include \"Packages/red.sim.lightvolumes/Shaders/LightVolumes.cginc\"");
-                foreach (string include in new[]{"GrassCommon.cginc","GrassData.cginc","GrassLighting.cginc","GrassField.cginc"})
+                foreach (string include in new[]{"GrassCommon.cginc","GrassData.cginc","GrassLighting.cginc","GrassField.cginc","GrassTriangles.cginc"})
                     source=source.Replace("#include \""+include+"\"","#include \"Packages/"+PackageName+"/Shaders/"+include+"\"");
                 contents[i]=Marker+"\n"+source;
             }
@@ -73,6 +73,7 @@ namespace WorldGrass.Editor
         }
         internal static Shader GetCustomShader(bool enabled)=>GetShaderAt(2,enabled);
         internal static Shader GetFieldShader(bool enabled)=>GetShaderAt(3,enabled);
+        internal static Shader GetTriangleShader(bool enabled)=>GetShaderAt(4,enabled);
         static Shader GetShaderAt(int index,bool enabled)
         {
             Shader shader=enabled?AssetDatabase.LoadAssetAtPath<Shader>(OutputPath(index)):Shader.Find(BaseNames[index]);
@@ -113,9 +114,9 @@ namespace WorldGrass.Editor
         {
             var materials=SelectedMaterials().ToArray();
             if(materials.Length==0)throw new InvalidOperationException("Select generated grass materials or grass root objects first.");
-            if(enable)Generate(materials.Any(m=>m.shader.name.StartsWith(BaseNames[2],StringComparison.Ordinal)),materials.Any(GrassSurfaceField.IsMaterial));
+            if(enable)Generate(materials.Any(m=>m.shader.name.StartsWith(BaseNames[2],StringComparison.Ordinal)),materials.Any(GrassSurfaceField.IsMaterial),materials.Any(GrassTrianglePlacement.IsMaterial));
             var blade=GetShader(false,enable);var canopy=GetShader(true,enable);
-            foreach(var m in materials)SetShader(m,m.shader.name.StartsWith(BaseNames[3],StringComparison.Ordinal)?GetFieldShader(enable):m.shader.name.StartsWith(BaseNames[2],StringComparison.Ordinal)?GetCustomShader(enable):m.shader.name.StartsWith(BaseNames[1],StringComparison.Ordinal)?canopy:blade);
+            foreach(var m in materials)SetShader(m,m.shader.name.StartsWith(BaseNames[4],StringComparison.Ordinal)?GetTriangleShader(enable):m.shader.name.StartsWith(BaseNames[3],StringComparison.Ordinal)?GetFieldShader(enable):m.shader.name.StartsWith(BaseNames[2],StringComparison.Ordinal)?GetCustomShader(enable):m.shader.name.StartsWith(BaseNames[1],StringComparison.Ordinal)?canopy:blade);
             AssetDatabase.SaveAssets();
             Debug.Log($"World Grass: switched {materials.Length} selected materials to {(enable?"Light Volumes":"standard lighting")}. No rebake required.");
         }

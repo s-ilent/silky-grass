@@ -1,5 +1,7 @@
 # Large landscape placement, preview.14
 
+Historical report for preview.14. For current placement selection, mixed species and triangle-record support, see `TRIANGLE_PLACEMENT.md` and the package README.
+
 ## Reported failure
 361,196.3 square metres, 184,932,489 pre-thinning candidates and 2,821.85 MiB of explicit placement data. The previous per-triangle check rejected based on candidate count before any masks, painted density or clump thinning. Raising the root cap is not a scalable solution.
 

@@ -11,6 +11,10 @@ namespace WorldGrass.Editor
     // not a blade. A camera-relative lattice reconstructs nested LOD roots in the shader.
     internal sealed class GrassSurfaceField
     {
+        internal sealed class OverlappingSurfacesException:InvalidOperationException
+        {internal OverlappingSurfacesException():base("Surface field encountered overlapping planting surfaces at different heights. Use automatic placement or the triangle benchmark backend."){} }
+        internal sealed class FieldExtentException:InvalidOperationException
+        {internal FieldExtentException(string message):base(message){} }
         internal const long MaxSamples=16L*1024*1024;
         internal const long MaxSlots=4000000;
         internal const float DefaultResolution=.25f;
@@ -60,7 +64,7 @@ namespace WorldGrass.Editor
                 w=Math.Max(1,Math.Ceiling((hi.x-x)/resolution));h=Math.Max(1,Math.Ceiling((hi.z-z)/resolution));
                 if(w<=SystemInfo.maxTextureSize && h<=SystemInfo.maxTextureSize && w*h<=MaxSamples)break;
                 if(s.placementStorage!=GrassPlacementStorage.Auto || resolution>=2)
-                    throw new InvalidOperationException("Surface field exceeds the texture budget. Increase Placement > Field spacing (m), or split disconnected landscapes into separate grass systems.");
+                    throw new FieldExtentException("Surface field exceeds its texture budget. Automatic placement can use triangle records for widely separated planting surfaces.");
                 resolution=Mathf.Min(2,resolution*2);
             }
             float minUp=Mathf.Clamp(analysis.minUp,.017f,1);
@@ -71,7 +75,7 @@ namespace WorldGrass.Editor
             p.windows=Windows(s,spacing);
             if(p.Slots>MaxSlots)throw new InvalidOperationException("Surface field exceeds 4 million camera candidate slots. Reduce Placement > Density (blades/m²) or Rendering > Visibility distances.");
             // Integer lattice positions and the texel address must remain well resolved in float.
-            if(Math.Max(w,h)*resolution/spacing>8000000)throw new InvalidOperationException("Surface field lattice exceeds its coordinate precision budget. Split the landscape into separate grass systems.");
+            if(Math.Max(w,h)*resolution/spacing>8000000)throw new FieldExtentException("Surface field lattice exceeds its coordinate precision budget. Automatic placement can use triangle records.");
             return p;
         }
         internal static Window[] Windows(GrassSettings s,float spacing)
@@ -191,7 +195,7 @@ namespace WorldGrass.Editor
                     float oldY=plan.baseY+geometry[j]*(plan.rangeY/65535f);
                     // Refuse actual stacked surfaces instead of silently dropping a layer.
                     if(Mathf.Abs(oldY-q.p.y)>Mathf.Max(.03f,2*plan.rangeY/65535f))
-                        throw new InvalidOperationException("Surface field encountered overlapping planting surfaces at different heights. Separate the layers into different grass systems, or use explicit roots for that area.");
+                        throw new OverlappingSurfacesException();
                     continue;
                 }
                 geometry[j]=Q16((q.p.y-plan.baseY)/plan.rangeY);

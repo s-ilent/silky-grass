@@ -25,7 +25,16 @@ class Authoring(unittest.TestCase):
             parts.append(part)
             fields.update(x.split('=')[0].strip() for x in parts)
         shown=set(re.findall(r'Field\("(\w+)"',I))|{'species','windOccluders','exclusionVolumes','paintFromEmpty','paintStamps'}
-        self.assertEqual(fields-shown,set())
+        # Representation is an implementation detail; only the benchmark menu
+        # owns the hidden override. Former field spacing is retained for serialized recipes.
+        internal={'placementStorage','fieldResolution'}
+        self.assertEqual(fields-shown,internal)
+        for name in internal:
+            self.assertRegex(settings,r'\[HideInInspector[^\]]*\] public \w+ '+name)
+        bench=(P/'Editor/GrassPlacementBenchmark.cs').read_text()
+        self.assertIn('recipe.placementStorage=mode',bench)
+        self.assertNotIn('Field("placementStorage"',I)
+        self.assertNotIn('Field("fieldResolution"',I)
         paint=(P/'Editor/GrassPatchEditor.Paint.cs').read_text()
         self.assertIn('RecipeSettings.paintFromEmpty=fromEmpty;RecipeSettings.paintStamps=stamps',paint)
     def test_shader_public_controls_grouped(self):
