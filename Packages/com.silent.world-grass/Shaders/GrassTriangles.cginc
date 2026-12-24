@@ -25,8 +25,15 @@ float TriClump(float2 p,uint seed)
     uint k=z*0x85ebca6bu^seed,l=(z+1u)*0x85ebca6bu^seed;
     return lerp(lerp(Rand(a^k),Rand(b^k),f.x),lerp(Rand(a^l),Rand(b^l),f.x),f.y);
 }
-bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out uint id,out uint rank,out float angle,out float2 normal,out float4 color)
+bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out uint id,out uint rank,out float angle,out float2 normal,out float4 color
+#if defined(WG_GROUND_LIGHTMAP)
+    ,out uint bakedLightIndex
+#endif
+)
 {
+    #if defined(WG_GROUND_LIGHTMAP)
+    bakedLightIndex=0;
+    #endif
     root=0;h=0;id=0;rank=0;angle=0;normal=.5;color=float4(_RootColor.rgb,1);
     // All centroid tiles fit a fixed camera-relative window; the one-tile
     // apron covers the longest permitted triangle edge and camera snap residual.
@@ -73,6 +80,9 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
        OutsidePlane(vp[3]+vp[1],root,extent)||OutsidePlane(vp[3]-vp[1],root,extent))return false;
     float clump=TriClump(root.xz,seed);
     if(Rand(id^0x27d4eb2fu)>=lerp(1,clump,_TriControl.w))return false;
+    #if defined(WG_GROUND_LIGHTMAP)
+    bakedLightIndex=triId;
+    #endif
     float4 attr=TriLoad(_TriRecords,(uint)_TriAtlas.x,baseIndex+3u);
     uint2 packed=(uint2)attr.xy;
     h=lerp(_FieldLattice.w,_HeightMax,lerp(Rand(id^0x165667b1u),clump,_FieldClump.x))*((packed.y&255u)*(1.0/255.0));

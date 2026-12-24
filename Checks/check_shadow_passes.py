@@ -1,7 +1,7 @@
 """Source contracts for depth/caster generation. Unity rendering still needs testing."""
 import unittest
 from pathlib import Path
-from plant_variant import forward_only
+from plant_variant import raw_forward_only as forward_only
 from generate_shadow_passes import NAMES, SHADERS, outputs
 
 class ShadowPasses(unittest.TestCase):
@@ -23,6 +23,7 @@ class ShadowPasses(unittest.TestCase):
             self.assertNotIn('GrassAmbient(',inc)
             self.assertNotIn('SHADOW_ATTENUATION(',inc)
             self.assertNotIn('WG_SPECULAR',shader[len(forward_only(shader).split('    CustomEditor')[0]):])
+            self.assertNotIn('WG_GROUND_LIGHTMAP',shader.split('// WG_GENERATED_SHADOW_BEGIN',1)[1])
             self.assertIn('ReferenceCamera()',inc)
             self.assertIn('o.pos=float4(2,2,2,1)',inc)
             if not name.endswith('Aggregate'):

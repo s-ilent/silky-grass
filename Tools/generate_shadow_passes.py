@@ -22,7 +22,7 @@ def outputs(name, shader):
     preamble, rest = program.split('            struct v2f {', 1)
     # Geometry-only variants: normals and aggregate tint are lighting-only. Surface
     # stays for explicit roots because packed wind/surface records share a decode.
-    excluded = ('WG_NORMALS', 'WG_AGGREGATE_SPECIES')
+    excluded = ('WG_NORMALS', 'WG_AGGREGATE_SPECIES', 'WG_GROUND_LIGHTMAP')
     pragmas = [l for l in preamble.splitlines() if '#pragma' in l and
                ('shader_feature_local_vertex' in l or 'multi_compile_instancing' in l or 'instancing_options' in l)
                and not any(k in l for k in excluded)]
@@ -33,6 +33,7 @@ def outputs(name, shader):
     vertex = rest[rest.index('            v2f vert(appdata v)'):]
     marker = '                float3 normal=UnityObjectToWorldNormal(v.normal);' if name.endswith('Aggregate') else '                float3 groundNormal=float3(0,1,0);'
     geometry = vertex.split(marker, 1)[0]
+    geometry = re.sub(r'^                    // WG_BAKED_LIGHT_INDEX_BEGIN\n.*?^                    #else\n(.*?)^                    #endif\n                    // WG_BAKED_LIGHT_INDEX_END\n',r'\1',geometry,flags=re.M|re.S)
     if not name.endswith('Aggregate'):
         projection = vertex[vertex.index('                #if !defined(WG_BAKED)\n                    // Project the final world position'):vertex.index('                TRANSFER_SHADOW(o);')]
         geometry += projection

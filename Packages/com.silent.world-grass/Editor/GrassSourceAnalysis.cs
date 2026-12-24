@@ -61,6 +61,21 @@ namespace WorldGrass.Editor
                 }
             }
         }
+        // Only hash lightmap dependencies, not read back atlas pixels during estimates.
+        static bool WriteLightmap(BinaryWriter w,int index,Vector4 st,bool subtractive)
+        {
+            var data=GrassGroundLightmap.Find(index);
+            if(data==null || !data.lightmapColor)return false;
+            w.Write("Baked ground light 1");w.Write(index);w.Write(st.x);w.Write(st.y);w.Write(st.z);w.Write(st.w);
+            w.Write((int)LightmapSettings.lightmapsMode);w.Write(subtractive);
+            foreach(var texture in new[]{data.lightmapColor,data.lightmapDir})
+            {
+                w.Write(texture!=null);if(!texture)continue;
+                w.Write(texture.width);w.Write(texture.height);w.Write((int)texture.format);w.Write(texture.imageContentsHash.ToString());
+                string path=AssetDatabase.GetAssetPath(texture);w.Write(string.IsNullOrEmpty(path)?"":AssetDatabase.GetAssetDependencyHash(path).ToString());
+            }
+            return true;
+        }
         static void WriteMaterial(BinaryWriter w, Material material, GrassSettings s,bool hasUV,Dictionary<Texture2D,string> textures)
         {
             w.Write(material!=null);if(!material)return;
@@ -97,6 +112,7 @@ namespace WorldGrass.Editor
             var tokens=WorldGrassBaker.MaterialTokens(s.materialFilter);
             var textures=new Dictionary<Texture2D,string>();
             float slope=Mathf.Cos(s.maxSlope*Mathf.Deg2Rad);
+            bool subtractive=GrassGroundLightmap.IsSubtractive();
             using(var hash=SHA256.Create())
             using(var crypto=new CryptoStream(Stream.Null,hash,CryptoStreamMode.Write))
             using(var w=new BinaryWriter(new BufferedStream(crypto,65536)))
@@ -118,6 +134,8 @@ namespace WorldGrass.Editor
                     var matrix=f.transform.localToWorldMatrix;WriteTransform(w,matrix);
                     var vertices=mesh.vertices;w.Write(vertices.Length);foreach(var v in vertices)Write(w,v);
                     var uv=mesh.uv;w.Write(uv.Length);foreach(var v in uv)Write(w,v);
+                    var renderer=f.GetComponent<MeshRenderer>();
+                    if(WriteLightmap(w,renderer.lightmapIndex,renderer.lightmapScaleOffset,subtractive)){var uv2=mesh.uv2;w.Write(uv2.Length);foreach(var v in uv2)Write(w,v);}
                     if(s.inheritSurfaceNormal){var normals=mesh.normals;w.Write(normals.Length);foreach(var v in normals)Write(w,v);}
                     if(s.vertexColors!=GrassVertexColorMode.Ignore || s.maskSource==GrassMaskSource.VertexColors){var colors=mesh.colors;w.Write(colors.Length);foreach(var c in colors)Write(w,c);}
                     for(int i=0;i<vertices.Length;i++)vertices[i]=matrix.MultiplyPoint3x4(vertices[i]);
@@ -146,6 +164,7 @@ namespace WorldGrass.Editor
                     foreach(var t in orderedTerrains)
                     {
                         var terrain=new GrassTerrainSource(t,s);terrain.WriteFingerprint(w,WriteTexture);
+                        WriteLightmap(w,t.lightmapIndex,t.lightmapScaleOffset,subtractive);
                         if(!terrain.Eligible(s))continue;
                         foreach(var tri in terrain.Triangles())
                         {

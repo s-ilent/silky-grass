@@ -42,6 +42,7 @@ namespace WorldGrass.Editor
         readonly Action<string,float> progress;
         readonly Dictionary<(int,int,Vector2Int),Bucket> buckets=new Dictionary<(int,int,Vector2Int),Bucket>();
         internal readonly List<Color> records=new List<Color>();
+        internal List<Color> bakedLight;
         internal double expectedRoots;
         internal long workCount;
         internal int TriangleCount=>records.Count/RecordTexels;
@@ -53,7 +54,7 @@ namespace WorldGrass.Editor
         static double Rand(uint x)=>(Hash(x)&0xffffffu)/16777216.0;
         static int Tile(float x)=>Mathf.FloorToInt(x/TileSize);
         static int Region(int x)=>(int)Math.Floor(x/(double)RegionTiles);
-        struct Sample {internal Vector3 normal;internal Color32 color;internal Color mask;internal float density;}
+        struct Sample {internal Vector3 normal;internal Color32 color;internal Color mask;internal float density;internal Color bakedLight;}
         float[] Shares(Material material)
         {
             var shares=new float[profiles.Length];double total=0;
@@ -103,6 +104,8 @@ namespace WorldGrass.Editor
                     records.Add(new Color(p.x,p.y,p.z,n));records.Add(new Color(e.x,e.y,e.z,phase));
                     records.Add(new Color(f.x,f.y,f.z,seed&65535u));
                     records.Add(new Color(normal.r|(normal.g<<8),height|(orientation<<8),sample.color.r|(sample.color.g<<8),sample.color.b|(sample.color.a<<8)));
+                    if(sample.bakedLight.a>0 && bakedLight==null){bakedLight=new List<Color>(id+1);for(int j=0;j<id;j++)bakedLight.Add(default);}
+                    if(bakedLight!=null)bakedLight.Add(sample.bakedLight);
                     // All packed attributes are <= 65535 and exact in float32.
                     expectedRoots+=n*(1-s.clumpDensity*.5);
                     for(int first=0;first<end;)
@@ -125,6 +128,7 @@ namespace WorldGrass.Editor
             {
                 var mesh=f.sharedMesh;var vertices=mesh.vertices;var matrix=f.transform.localToWorldMatrix;
                 for(int i=0;i<vertices.Length;i++)vertices[i]=matrix.MultiplyPoint3x4(vertices[i]);
+                var lmUV=mesh.uv2;var renderer=f.GetComponent<MeshRenderer>();var lm=sampler.lightmaps.Get(renderer.lightmapIndex,renderer.lightmapScaleOffset,lmUV.Length==vertices.Length);
                 var normals=mesh.normals;var uv=mesh.uv;var vc=mesh.colors;
                 bool hasUV=uv.Length==vertices.Length,hasVC=vc.Length==vertices.Length,hasN=normals.Length==vertices.Length;
                 if(s.inheritSurfaceNormal&&hasN){var nm=matrix.inverse.transpose;for(int i=0;i<normals.Length;i++)normals[i]=nm.MultiplyVector(normals[i]).normalized;}
@@ -139,6 +143,7 @@ namespace WorldGrass.Editor
                     // Sample mask/paint/exclusions at the same nominal scale as fields;
                     // exact surface attachment is independent of attribute sampling.
                     float detail=placement.RequiresAttributeSubdivision ? .5f:(source.image!=null || s.vertexColors!=GrassVertexColorMode.Ignore?1f:TileSize);
+                    if(lm.Valid)detail=Mathf.Min(detail,1f);
                     for(int k=0;k<ix.Length;k+=3)
                     {
                         if((k&65535)==0)progress?.Invoke("Preparing triangles: "+f.name,.3f);
@@ -150,7 +155,7 @@ namespace WorldGrass.Editor
                             var vertex=hasVC?vc[i0]*w+vc[i1]*u+vc[i2]*v:Color.white;
                             var n=s.inheritSurfaceNormal&&hasN?(normals[i0]*w+normals[i1]*u+normals[i2]*v).normalized:face;
                             if(n.sqrMagnitude<.5f)n=face;else if(Vector3.Dot(n,face)<0)n=-n;
-                            return new Sample{normal=n,color=sampler.Sample(source,tex,vertex),mask=placement.Active?placement.Sample(tex,vertex):Color.white,density=1};
+                            return new Sample{normal=n,color=sampler.Sample(source,tex,vertex),mask=placement.Active?placement.Sample(tex,vertex):Color.white,density=1,bakedLight=lm.Valid?lm.Sample(lmUV[i0]*w+lmUV[i1]*u+lmUV[i2]*v,n):default};
                         },detail);
                     }
                 }
@@ -160,12 +165,13 @@ namespace WorldGrass.Editor
                 var terrain=new GrassTerrainSource(t,s,sampler);if(!terrain.Eligible(s))continue;
                 var shares=Shares(terrain.Material);if(!shares.Any(x=>x>0))continue;
                 float detail=placement.RequiresAttributeSubdivision||!string.IsNullOrWhiteSpace(s.terrainLayerFilter) ? .5f:s.inheritGroundColor&&s.sampleAlbedoTexture?1f:TileSize;
+                var lm=sampler.lightmaps.Get(t.lightmapIndex,t.lightmapScaleOffset,true);if(lm.Valid)detail=Mathf.Min(detail,1f);
                 foreach(var tri in terrain.Triangles())
                 {
                     var cross=tri.Cross;float mag=cross.magnitude;if(!WorldGrassBaker.AcceptTriangle(cross,mag,false,slope))continue;
                     var face=cross/mag;
                     Emit(tri.a,tri.b,tri.c,face,shares,(p,bary)=>{
-                        var tex=terrain.UV(p);return new Sample{normal=s.inheritSurfaceNormal?terrain.Normal(tex):face,color=terrain.ColorAt(tex),mask=placement.Active?placement.Sample(tex,Color.white):Color.white,density=terrain.Density(tex)};
+                        var tex=terrain.UV(p);return new Sample{normal=s.inheritSurfaceNormal?terrain.Normal(tex):face,color=terrain.ColorAt(tex),mask=placement.Active?placement.Sample(tex,Color.white):Color.white,density=terrain.Density(tex),bakedLight=lm.Sample(tex,terrain.Normal(tex))};
                     },detail);
                 }
             }

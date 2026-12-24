@@ -1,0 +1,50 @@
+"""Reference math and integration contracts for optional ground lightmap inheritance."""
+import unittest, math, struct
+from pathlib import Path
+from plant_variant import forward_only
+P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+
+def sample(uv,st):return tuple(uv[i]*st[i]+st[i+2] for i in range(2))
+def directional(rgb, direction, normal):
+    f=max(0,sum((direction[i]-.5)*normal[i] for i in range(3))+.5)/max(direction[3],1e-4)
+    return tuple(c*f for c in rgb)
+def lighting(probe, baked, lv, enabled, additive, influence):
+    base=baked[:3] if baked[3] else probe
+    direct=0 if baked[3]==2 else 1
+    if enabled:
+        if additive:base=tuple(a+b*influence for a,b in zip(base,lv))
+        else:
+            base=tuple(a*(1-influence)+b*influence for a,b in zip(base,lv))
+            direct=direct*(1-influence)+influence
+    return base,direct
+
+class GroundLight(unittest.TestCase):
+    def test_atlas_transform(self):self.assertEqual(sample((.5,.25),(.5,.5,.25,.5)),(.5,.625))
+    def test_directional_decode(self):
+        self.assertEqual(directional((4,2,1),(.5,1,.5,1),(0,1,0)),(4,2,1))
+        self.assertEqual(directional((4,2,1),(.5,1,.5,1),(0,-1,0)),(0,0,0))
+        self.assertEqual(directional((4,2,1),(.5,.5,.5,.5),(0,1,0)),(4,2,1))
+    def test_black_is_valid(self):self.assertEqual(lighting((1,1,1),(0,0,0,1),(5,5,5),False,False,1),((0,0,0),1))
+    def test_lv_precedence(self):
+        self.assertEqual(lighting((1,1,1),(0,0,0,2),(5,5,5),True,False,1),((5,5,5),1))
+        self.assertEqual(lighting((1,1,1),(2,2,2,2),(5,5,5),True,True,1),((7,7,7),0))
+        self.assertEqual(lighting((1,1,1),(0,0,0,0),(5,5,5),False,False,1),((1,1,1),1))
+    def test_hdr_half(self):
+        for v in (0,.25,1,4,20,65504):self.assertEqual(struct.unpack('<e',struct.pack('<e',v))[0],v)
+    def test_source_contract(self):
+        e=P/'Editor'; sh=P/'Shaders'; sampler=(e/'GrassGroundLightmap.cs').read_text();baker=(e/'WorldGrassBaker.cs').read_text();field=(e/'GrassSurfaceField.cs').read_text();tri=(e/'GrassTrianglePlacement.cs').read_text();analysis=(e/'GrassSourceAnalysis.cs').read_text()
+        for s in (baker,field,tri):
+            for snippet in ('.uv2','lightmapScaleOffset','lightmapIndex','bakedLight=lm.Sample' if s==tri else 'lm.Sample'):
+                self.assertIn(snippet,s)
+        self.assertIn('if(lightData==null)',baker);self.assertIn('if(bakedLight==null)bakedLight=new Color',field)
+        self.assertIn('for(int j=0;j<id;j++)bakedLight.Add(default)',tri)
+        self.assertIn('if(!texture)return;',sampler);self.assertIn('TextureFormat.RGBAHalf',sampler)
+        self.assertIn('WriteLightmap',analysis);self.assertIn('GetAssetDependencyHash',analysis)
+        for name in ('WorldGrass','WorldGrassCustomPlant','WorldGrassField','WorldGrassTriangles'):
+            s=(sh/(name+'.shader')).read_text();shadow=(sh/(name+'Shadow.cginc')).read_text()
+            self.assertIn('#pragma shader_feature_local_vertex _ WG_GROUND_LIGHTMAP',s)
+            self.assertIn('o.direct*=directScale',s);self.assertNotIn('GrassLoadGroundLightmap',shadow)
+            self.assertNotIn('WG_GROUND_LIGHTMAP',forward_only(s))
+        self.assertIn('bakedLightIndex=triId',(sh/'GrassTriangles.cginc').read_text())
+        self.assertIn('bakedLightIndex=(uint)cell.y*(uint)_FieldSize.x+(uint)cell.x',(sh/'GrassField.cginc').read_text())
+if __name__=='__main__':unittest.main(verbosity=2)

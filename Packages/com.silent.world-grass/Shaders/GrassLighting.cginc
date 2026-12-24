@@ -103,13 +103,47 @@ float GrassVegetationSpecular(float3 v, float3 l, float3 n, float3 ground,
 // WG_SPECULAR_FILTERED_END
 #endif
 
+// WG_BAKED_LIGHT_SHARED_BEGIN
+#if defined(WG_GROUND_LIGHTMAP)
+Texture2D<float4> _GroundLightmap;
+float _GroundLightmapWidth;
+float4 GrassLoadGroundLightmap(uint index)
+{
+    // Full replacement Light Volumes need no inherited sample. Additive mode
+    // deliberately uses the baked base, and partial replacement blends from it.
+    #if defined(WG_LIGHT_VOLUMES)
+    #if defined(_LVMODE_REPLACEAMBIENT)
+    if(_LVInfluence>=1 && LightVolumesEnabled()>0)return 0;
+    #elif !defined(_LVMODE_ADDITIVEONLY)
+    if(_LVMode<=.5 && _LVInfluence>=1 && LightVolumesEnabled()>0)return 0;
+    #endif
+    #endif
+    uint width=(uint)_GroundLightmapWidth;
+    return _GroundLightmap.Load(int3(index%width,index/width,0));
+}
+#endif
+// WG_BAKED_LIGHT_SHARED_END
 // Legacy SH is deliberately unchanged for disabled / unavailable Light Volumes.
 // Full mode replaces probe lighting; additive mode preserves it. The grass
 // ForwardBase direct light and Unity shadow attenuation are handled separately.
 float3 GrassAmbient(float3 root, float height, float3 groundNormal,
-                    float3 bladeNormal, float detail, float ao)
+                    float3 bladeNormal, float detail, float ao
+                    // WG_BAKED_LIGHT_ARGS_BEGIN
+                    #if defined(WG_GROUND_LIGHTMAP)
+                    ,float4 bakedLight,out float directScale
+                    #endif
+                    // WG_BAKED_LIGHT_ARGS_END
+                    )
 {
     float3 probe = max(0, ShadeSH9(half4(groundNormal,1)));
+    // WG_BAKED_LIGHT_BASE_BEGIN
+    #if defined(WG_GROUND_LIGHTMAP)
+    if(bakedLight.a>.5)probe=bakedLight.rgb;
+    // Subtractive maps already include diffuse from the mixed main light.
+    // Keep view-dependent specular separate: it is not stored in a lightmap.
+    directScale=bakedLight.a>1.5?0:1;
+    #endif
+    // WG_BAKED_LIGHT_BASE_END
     float3 irradiance = probe;
     #if defined(WG_LIGHT_VOLUMES)
     float influence = saturate(_LVInfluence);
@@ -144,6 +178,11 @@ float3 GrassAmbient(float3 root, float height, float3 groundNormal,
             volume = lerp(volume,max(0,max(front,back)),directionality);
         }
         irradiance = additiveMode ? probe + volume*influence : lerp(probe,volume,influence);
+        // WG_BAKED_LIGHT_LV_BEGIN
+        #if defined(WG_GROUND_LIGHTMAP)
+        if(!additiveMode)directScale=lerp(directScale,1,influence);
+        #endif
+        // WG_BAKED_LIGHT_LV_END
     }
     #endif
     return irradiance*_Ambient*lerp(1,ao,saturate(_BakedAOInfluence));

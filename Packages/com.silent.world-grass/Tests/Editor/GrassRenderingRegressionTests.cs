@@ -172,6 +172,53 @@ namespace WorldGrass.Editor.Tests
             }
         }
 
+        [TestCase(GrassPlacementStorage.ExplicitRoots)]
+        [TestCase(GrassPlacementStorage.SurfaceField)]
+        [TestCase(GrassPlacementStorage.TriangleRecords)]
+        public void HDRGroundLightmapIsBakedAndRemovedWithSource(GrassPlacementStorage storage)
+        {
+            if(!SystemInfo.SupportsTextureFormat(TextureFormat.RGBAHalf) || !SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf))Assert.Ignore("Requires HDR texture support.");
+            var ground=authoring.surfaces[0].GetComponent<MeshRenderer>();
+            var mesh=ground.GetComponent<MeshFilter>().sharedMesh;
+            mesh.uv2=new[]{Vector2.zero,Vector2.right,Vector2.up,Vector2.one};
+            var atlas=new Texture2D(4,4,TextureFormat.RGBAHalf,false,true){name="Synthetic HDR lightmap"};
+            atlas.SetPixels(Enumerable.Repeat(new Color(3,1.5f,.5f,1),16).ToArray());atlas.Apply();
+            AssetDatabase.CreateAsset(atlas,folder+"/SyntheticLight.asset");
+            var previousMaps=LightmapSettings.lightmaps;var previousMode=LightmapSettings.lightmapsMode;
+            try
+            {
+                LightmapSettings.lightmapsMode=LightmapsMode.NonDirectional;
+                LightmapSettings.lightmaps=new[]{new LightmapData{lightmapColor=atlas}};
+                ground.lightmapIndex=0;ground.lightmapScaleOffset=new Vector4(.5f,.5f,.25f,.25f);
+                authoring.settings.placementStorage=storage;
+                GrassSceneAuthoring.Build(authoring,null,assetPath);patch=GrassSceneAuthoring.OwnedPatch(authoring);
+                var materials=patch.Materials(false).ToArray();Assert.IsNotEmpty(materials);
+                foreach(var material in materials)
+                {
+                    Assert.IsTrue(material.IsKeywordEnabled("WG_GROUND_LIGHTMAP"));
+                    var tex=material.GetTexture("_GroundLightmap") as Texture2D;Assert.IsNotNull(tex);
+                    var valid=tex.GetPixels().Where(c=>c.a>.5f).ToArray();Assert.IsNotEmpty(valid);
+                    Assert.AreEqual(3,valid[0].r,.02f);Assert.AreEqual(1.5f,valid[0].g,.02f);
+                }
+                capture.Render();Assert.IsTrue(materials.All(m=>!ShaderUtil.ShaderHasError(m.shader)));
+                ground.lightmapIndex=-1;LightmapSettings.lightmaps=Array.Empty<LightmapData>();
+                GrassSceneAuthoring.Build(authoring,null,assetPath);patch=GrassSceneAuthoring.OwnedPatch(authoring);
+                Assert.IsTrue(patch.Materials(false).All(m=>!m.IsKeywordEnabled("WG_GROUND_LIGHTMAP")));
+            }
+            finally {LightmapSettings.lightmapsMode=previousMode;LightmapSettings.lightmaps=previousMaps;}
+        }
+
+        [Test]
+        public void DirectionalGroundLightmapUsesSurfaceNormalAndBlackIsValid()
+        {
+            var color=new GrassGroundLightmap.Image{width=1,height=1,pixels=new[]{new Color(4,2,1,1)}};
+            var direction=new GrassGroundLightmap.Image{width=1,height=1,pixels=new[]{new Color(.5f,1,.5f,1)}};
+            var source=new GrassGroundLightmap.Source{color=color,direction=direction,st=new Vector4(1,1,0,0)};
+            Assert.AreEqual(new Color(4,2,1,1),source.Sample(Vector2.zero,Vector3.up));
+            Assert.AreEqual(new Color(0,0,0,1),source.Sample(Vector2.zero,Vector3.down));
+            Assert.AreEqual(0,default(GrassGroundLightmap.Source).Sample(Vector2.zero,Vector3.up).a);
+        }
+
         [Test]
         public void FlowerPigmentRendersIndependentlyFromGroundColour()
         {

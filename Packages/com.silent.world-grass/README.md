@@ -166,3 +166,9 @@ Whole plants use opaque indexed templates, separate batches by geometry family, 
 ### Custom plant templates (preview)
 
 Select **Custom** geometry in Species, assign or create a Plant Template asset, and provide ordinary readable Unity meshes (one to three LODs). Authored RGB vertex colours and alpha ground-colour weights are supported. The optional `.wgplant` interchange importer is useful for external procedural generators. See [Custom plant template specification](Documentation~/CustomPlantTemplates.md). Three starter Plant Lab imports are included in the Visual Test Range sample's `Custom Plants` folder. They are not the final flower collection. The original grass shader and shared shader includes are unchanged.
+
+### Baked ground illumination (preview.24)
+
+Bake the scene lighting first, then build or rebuild grass. For mesh renderers with valid lightmap UV2 and native HDR baked lightmaps, and for native Unity Terrain, World Grass automatically inherits diffuse illumination from the source surface. There is no terrain material replacement. Light Volumes replace the base when enabled in full replacement mode; additive mode adds to it. Missing or unsupported lightmaps use the existing SH fallback.
+
+This initial PC implementation supports native HDR (including BC6H), with directional lightmaps evaluated against the planting surface. Encoded RGBM/dLDR and custom lightmap modes are not supported yet. It does not recover baked directional specular or shadowmask-specific attenuation. After rebaking the scene lightmaps, rebuild the grass so it inherits the updated lighting. The experimental aggregate canopy is not included.

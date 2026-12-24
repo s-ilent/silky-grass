@@ -360,7 +360,8 @@ class LightingCheck(unittest.TestCase):
             self.assertLess(s.index('#include "GrassCommon.cginc"'),s.index('// WG_OPTIONAL_LIGHT_VOLUME_DEFINE'))
             self.assertLess(s.index('// WG_OPTIONAL_LIGHT_VOLUME_DEFINE'),s.index('#include "GrassLighting.cginc"'))
             self.assertNotIn('red.sim.lightvolumes',s)
-            self.assertEqual(s.count('GrassAmbient('),1)
+            from plant_variant import forward_only
+            self.assertEqual(forward_only(s).count('GrassAmbient('),1)
             self.assertIn('i.direct*SHADOW_ATTENUATION(i)',s)
         adapter=(pkg/'Shaders/GrassLighting.cginc').read_text()
         self.assertNotIn('red.sim.lightvolumes',adapter)

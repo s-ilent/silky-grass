@@ -12,7 +12,8 @@ namespace WorldGrass.Editor
         readonly GrassSettings settings;
         readonly Dictionary<Texture2D, Image> images = new Dictionary<Texture2D, Image>();
         readonly HashSet<string> warnings = new HashSet<string>();
-        internal GrassSurfaceSampler(GrassSettings settings) { this.settings = settings; }
+        internal readonly GrassGroundLightmap lightmaps;
+        internal GrassSurfaceSampler(GrassSettings settings) { this.settings = settings; lightmaps=new GrassGroundLightmap(settings.surfaceTextureLimit); }
         internal static Color WorkingColor(Color c) => QualitySettings.activeColorSpace == ColorSpace.Linear ? c.linear : c;
         void Warn(string key, string message) { if (warnings.Add(key)) Debug.LogWarning("World Grass: " + message); }
         internal sealed class Image

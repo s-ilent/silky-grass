@@ -3,6 +3,10 @@ Shader "World Grass/Opaque Triangle Records"
 {
     Properties
     {
+        // WG_BAKED_LIGHT_PROPERTIES_BEGIN
+        [HideInInspector] _GroundLightmap("Baked ground illumination",2D)="black"{}
+        [HideInInspector] _GroundLightmapWidth("Baked illumination width",Float)=1
+        // WG_BAKED_LIGHT_PROPERTIES_END
         // WG_OPTIONAL_LIGHT_VOLUME_PROPERTIES
         [Toggle(WG_SPECULAR)] _Specular("Specular highlights",Float)=0
         _SpecularStrength("Specular strength",Range(0,1))=.8
@@ -100,6 +104,7 @@ Shader "World Grass/Opaque Triangle Records"
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma shader_feature_local_vertex _ WG_GROUND_LIGHTMAP
             #pragma shader_feature_local _ WG_SPECULAR
             #pragma shader_feature_local _ WG_TRANSMISSION
             #define WG_FIELD 1
@@ -193,7 +198,14 @@ Shader "World Grass/Opaque Triangle Records"
                 #if defined(WG_FIELD)
                     float fieldAngle;float2 fieldNormal;float4 fieldColor;
                     uint slot=(uint)round(v.vertex.x*256.0)+256u*(uint)round(v.vertex.y*256.0);
+                    // WG_BAKED_LIGHT_INDEX_BEGIN
+                    #if defined(WG_GROUND_LIGHTMAP)
+                    uint bakedLightIndex;
+                    if(!FieldRoot(camera,slot,lod,root,h,id,rank,fieldAngle,fieldNormal,fieldColor,bakedLightIndex))return o;
+                    #else
                     if(!FieldRoot(camera,slot,lod,root,h,id,rank,fieldAngle,fieldNormal,fieldColor))return o;
+                    #endif
+                    // WG_BAKED_LIGHT_INDEX_END
                     #if defined(WG_RELATIVE_GEOMETRY)
                     blockOrigin=root;rootLocal=0;
                     #endif
@@ -432,7 +444,19 @@ Shader "World Grass/Opaque Triangle Records"
                     projected,screenDetail,d,specularFade,surface.a,t);
                 // WG_SPECULAR_FILTERED_END
                 #endif
+                // WG_BAKED_LIGHT_VERTEX_BEGIN
+                #if defined(WG_GROUND_LIGHTMAP)
+                float directScale;
+                float4 bakedLight=GrassLoadGroundLightmap(bakedLightIndex);
+                o.ambient=GrassAmbient(root,h,groundNormal,n,detail,surface.a,bakedLight,directScale);
+                o.direct*=directScale;
+                #if defined(WG_TRANSMISSION)
+                o.transmission*=directScale;
+                #endif
+                #else
                 o.ambient=GrassAmbient(root,h,groundNormal,n,detail,surface.a);
+                #endif
+                // WG_BAKED_LIGHT_VERTEX_END
                 float3 baseTint=lerp(_RootColor.rgb,_TipColor.rgb,t);
                 #if defined(WG_TRAITS)
                     [branch] if(species!=0u) baseTint=lerp(_SpeciesPalette.Load(int3(1,species,0)).rgb,_SpeciesPalette.Load(int3(2,species,0)).rgb,t);

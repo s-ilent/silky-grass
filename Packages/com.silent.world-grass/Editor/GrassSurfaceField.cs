@@ -112,6 +112,8 @@ namespace WorldGrass.Editor
         readonly GrassPlacementMask placement;
         readonly GrassSurfaceSampler sampler;
         readonly ushort[] geometry;
+        Color[] bakedLight;
+        internal long LightmapBytes=>bakedLight==null?0:plan.Samples*8;
         readonly Color32[] attributes,colors,mixtureIds;
         readonly GrassSpecies[] profiles;
         sealed class PaintSamples
@@ -173,6 +175,7 @@ namespace WorldGrass.Editor
             public Vector2 uv;
             public Color vertex;
             public Color32 color;
+            public Color bakedLight;
             public float layerDensity;
         }
         // The rasterizer evaluates source triangles at texel centres, keeping a local
@@ -216,6 +219,7 @@ namespace WorldGrass.Editor
                 var normal=GrassSurfaceSampler.EncodeNormal(q.normal);
                 attributes[i]=new Color32(normal.r,normal.g,Q8(placement.HeightScale(mask)),settings.clumpOrientation>0?WorldGrassBaker.Orientation(q.p,settings.clumpSize,settings.seed,1,0):(byte)0);
                 if(colors!=null)colors[i]=q.color;
+                if(q.bakedLight.a>0){if(bakedLight==null)bakedLight=new Color[checked(plan.width*plan.height)];bakedLight[i]=q.bakedLight;}
                 if(mixtureIds!=null)mixtureIds[i]=new Color32((byte)mixture,(byte)(mixture>>8),0,255);
                 UseMixture(mixture);
                 float shareSum=0;
@@ -241,6 +245,7 @@ namespace WorldGrass.Editor
             {
                 var m=f.sharedMesh;var vertices=m.vertices;var matrix=f.transform.localToWorldMatrix;
                 for(int i=0;i<vertices.Length;i++)vertices[i]=matrix.MultiplyPoint3x4(vertices[i]);
+                var lmUV=m.uv2;var renderer=f.GetComponent<MeshRenderer>();var lm=sampler.lightmaps.Get(renderer.lightmapIndex,renderer.lightmapScaleOffset,lmUV.Length==vertices.Length);
                 var normals=m.normals;var uv=m.uv;var vc=m.colors;bool hasUV=uv.Length==vertices.Length,hasVC=vc.Length==vertices.Length,hasN=normals.Length==vertices.Length;
                 if(settings.inheritSurfaceNormal&&hasN){var nm=matrix.inverse.transpose;for(int i=0;i<normals.Length;i++)normals[i]=nm.MultiplyVector(normals[i]).normalized;}
                 bool flipped=matrix.determinant<0;var materials=f.GetComponent<MeshRenderer>().sharedMaterials;
@@ -262,7 +267,7 @@ namespace WorldGrass.Editor
                             var vertex=hasVC?vc[i0]*w+vc[i1]*u+vc[i2]*v:Color.white;
                             var n=settings.inheritSurfaceNormal&&hasN?(normals[i0]*w+normals[i1]*u+normals[i2]*v).normalized:face;
                             if(n.sqrMagnitude<.5f)n=face;else if(Vector3.Dot(n,face)<0)n=-n;
-                            return new Sample{p=p,uv=tex,vertex=vertex,normal=n,layerDensity=1,color=colors!=null?sampler.Sample(source,tex,vertex):default};
+                            return new Sample{p=p,uv=tex,vertex=vertex,normal=n,layerDensity=1,color=colors!=null?sampler.Sample(source,tex,vertex):default,bakedLight=lm.Valid?lm.Sample(lmUV[i0]*w+lmUV[i1]*u+lmUV[i2]*v,n):default};
                         });
                     }
                 }
@@ -271,6 +276,7 @@ namespace WorldGrass.Editor
             {
                 var terrain=new GrassTerrainSource(t,settings,sampler);if(!terrain.Eligible(settings))continue;
                 int mixture=Mixture(terrain.Material);if(mixture<0)continue;
+                var lm=sampler.lightmaps.Get(t.lightmapIndex,t.lightmapScaleOffset,true);
                 int i=0;
                 foreach(var tri in terrain.Triangles())
                 {
@@ -279,7 +285,7 @@ namespace WorldGrass.Editor
                     var face=cross/mag;
                     Raster(tri.a,tri.b,tri.c,face,mixture,(p,u,v)=>{
                         var uv=terrain.UV(p);p.y=terrain.Height(uv);
-                        return new Sample{p=p,uv=uv,normal=settings.inheritSurfaceNormal?terrain.Normal(uv):face,vertex=Color.white,layerDensity=terrain.Density(uv),color=colors!=null?terrain.ColorAt(uv):default};
+                        return new Sample{p=p,uv=uv,normal=settings.inheritSurfaceNormal?terrain.Normal(uv):face,vertex=Color.white,layerDensity=terrain.Density(uv),color=colors!=null?terrain.ColorAt(uv):default,bakedLight=lm.Sample(uv,terrain.Normal(uv))};
                     });
                 }
             }
@@ -312,7 +318,8 @@ namespace WorldGrass.Editor
                 for(int row=0;row<mixtures.Count;row++)for(int i=0;i<profiles.Length;i++)values[row*profiles.Length+i]=new Color(maxShare[i]>0?mixtures[row][i]/maxShare[i]:0,0,0,0);
                 weights.SetPixels(values);weights.Apply(false,false);
             }
-            return new[]{geom,Attr(attributes,"fieldAttributes"),colors==null?null:Attr(colors,"fieldSurface"),Mixed?Attr(mixtureIds,"fieldMixtureIds"):null,weights};
+            Texture2D lm=null;if(bakedLight!=null){lm=GrassGroundLightmap.Texture(plan.width,plan.height,bakedLight,"fieldBakedLight");pending.Add(lm);}
+            return new[]{geom,Attr(attributes,"fieldAttributes"),colors==null?null:Attr(colors,"fieldSurface"),Mixed?Attr(mixtureIds,"fieldMixtureIds"):null,weights,lm};
         }
     }
 }
