@@ -18,6 +18,7 @@ node Tools/FlowerLibrary/generate3.mjs /path/to/ProcThreeTree-main 'Packages/com
 python Tools/FlowerLibrary/compact.py 'Packages/com.silent.world-grass/Editor/Flower Library'
 python Tools/FlowerLibrary/simplify_hero.py 'Packages/com.silent.world-grass/Editor/Flower Library'
 python Tools/FlowerLibrary/refine_lavender.py 'Packages/com.silent.world-grass/Editor/Flower Library'
+python Tools/FlowerLibrary/refine_attachments.py 'Packages/com.silent.world-grass/Editor/Flower Library'
 python Tools/FlowerLibrary/render.py 'Packages/com.silent.world-grass/Editor/Flower Library' flower-library.png
 python Tools/FlowerLibrary/render.py 'Packages/com.silent.world-grass/Editor/Flower Library' flower-library-02.png --second
 python Tools/FlowerLibrary/render.py 'Packages/com.silent.world-grass/Editor/Flower Library' groundcover-library.png --third
@@ -34,3 +35,5 @@ Preview 14 applies organ-aware topology reduction after compaction. It checks th
 From the repository root, `python Tools/FlowerLibrary/compare_hero.py comparison.png --metrics comparison.json` compares preview 14 against preview 13 using six CPU-rendered views for each of the six LOD meshes. This measures static silhouette overlap and RGB error, not GPU time or wind.
 
 Preview 15 refines the optimized lavender geometry with alternating opposite leaf pairs, deterministic node spacing, size and inclination variation, and roots attached to each LOD’s actual stem centerline. The final morphology step is required after the historical generator, compaction and simplification; it changes no topology and is idempotent. The output hashes are in `Checks/lavender_refined_sha256.json`.
+
+Preview 16 adds the deterministic attachment and cosmos node correction after the earlier morphology stages. Run `python Tools/FlowerLibrary/review_morphology.py /path/to/output` from the repository root for the library contact sheet and matched before/after images (uses Git baseline c685184). Attachment correction needs NumPy, and rendering also needs Pillow.
