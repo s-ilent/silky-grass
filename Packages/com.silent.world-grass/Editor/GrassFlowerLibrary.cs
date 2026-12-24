@@ -28,7 +28,11 @@ namespace WorldGrass.Editor
                 Profile("Garden Cosmos",.010f,.488f,.211f,.13f,.65f),
                 Profile("English Lavender",.008f,.360f,.114f,.08f,.38f),
                 Profile("Sweet Violet",.018f,.128f,.134f,.06f,.35f),
-                Profile("Red Spider Lily",.006f,.480f,.270f,.10f,.45f)
+                Profile("Red Spider Lily",.006f,.480f,.270f,.10f,.45f),
+                Profile("Woodland Fern",0.008f,0.330f,0.530f,0.110f,0.480f),
+                Profile("Meadow Foxtail",0.013f,0.468f,0.400f,0.130f,0.800f),
+                Profile("Cotton Grass",0.009f,0.365f,0.206f,0.120f,0.720f),
+                Profile("Broadleaf Plantain",0.024f,0.095f,0.279f,0.045f,0.280f)
             };
             foreach(var profile in profiles)if(profile!=null)yield return profile;
         }

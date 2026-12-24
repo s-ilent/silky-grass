@@ -43,7 +43,7 @@ New patches use 512 candidate blades/m², 16–34 mm default blade widths, 9–3
 
 ### Species
 
-Choose **Species > Add built-in preset…** to add a bundled editable profile. The six original ribbon-grass presets are below. Additional legacy plant families and nine authored flower templates are available in the same menu; see [Flower library](Documentation~/FlowerLibrary.md) and [Custom plant templates](Documentation~/CustomPlantTemplates.md). Presets are recipe values, not generated project files.
+Choose **Species > Add built-in preset…** to add a bundled editable profile. The six original ribbon-grass presets are below. Additional legacy plant families and thirteen authored flower and groundcover templates are available in the same menu; see [Flower library](Documentation~/FlowerLibrary.md) and [Custom plant templates](Documentation~/CustomPlantTemplates.md). Presets are recipe values, not generated project files.
 
 | Preset | Height | Width | Relative weight |
 |---|---:|---:|---:|
