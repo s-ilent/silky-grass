@@ -936,9 +936,10 @@ namespace WorldGrass.Editor
             {
                 b.root=new GameObject(patch.name);b.root.SetActive(false);b.useTraits=false;
                 var group=b.Group("Triangle Records",b.root.transform);
-                var records=b.FloatTexture(triangles.records.ToArray(),"triangleRecords");
+                var packed=triangles.PackRecords();
+                var records=b.FloatTexture(packed.records,"triangleRecords");
                 long bytes=(long)records.width*records.height*16,totalSlots=0;int index=0;
-                Texture2D bakedLight=null;if(triangles.bakedLight!=null){int w=Mathf.Min(AtlasWidth,Mathf.NextPowerOfTwo(Mathf.Max(1,triangles.TriangleCount))),h=(triangles.TriangleCount+w-1)/w;var data=triangles.bakedLight.ToArray();Array.Resize(ref data,w*h);bakedLight=b.Save(GrassGroundLightmap.Texture(w,h,data,"triangleBakedLight"),"triangleBakedLight");bytes+=(long)w*h*8;}
+                Texture2D bakedLight=null;if(packed.bakedLight!=null){int w=Mathf.Min(AtlasWidth,Mathf.NextPowerOfTwo(Mathf.Max(1,packed.triangleCount))),h=(packed.triangleCount+w-1)/w;var data=packed.bakedLight;Array.Resize(ref data,w*h);bakedLight=b.Save(GrassGroundLightmap.Texture(w,h,data,"triangleBakedLight"),"triangleBakedLight");bytes+=(long)w*h*8;}
                 uint seed=unchecked((uint)s.seed);
                 foreach(var bucket in triangles.Pack())
                 {
@@ -967,7 +968,7 @@ namespace WorldGrass.Editor
                     prototype.SetVector("_TriGrid",new Vector4(bucket.origin.x,bucket.origin.y,bucket.width,bucket.height));
                     prototype.SetVector("_TriAtlas",new Vector4(records.width,headers.width,works.width,bucket.peak));
                     prototype.SetVector("_TriControl",new Vector4(bucket.capacity,s.rootOffset,s.clumpSize,s.clumpDensity));
-                    prototype.SetVector("_FieldLattice",new Vector4(0,seed&65535u,seed>>16,profile.heightMin));
+                    prototype.SetVector("_FieldLattice",new Vector4(-packed.speciesOffset,seed&65535u,seed>>16,profile.heightMin));
                     prototype.SetVector("_FieldClump",new Vector4(s.clumpHeight,s.clumpOrientation,0,0));
                     prototype.SetVector("_Distances",GrassSpeciesVisibility.Uniform(distances));
                     prototype.SetFloat("_BoundsWidthMax",b.WidthMax);prototype.SetFloat("_HeightMax",profile.heightMax);
@@ -1008,9 +1009,9 @@ namespace WorldGrass.Editor
                 }
                 progress?.Invoke("Saving generated triangle placement",.95f);
                 GrassMaterialGUI.CopyLiveSettings(patch,b.pending.OfType<Material>());
-                patch.Commit(b.root,b.pending,previous,(int)Math.Min(int.MaxValue,Math.Round(triangles.expectedRoots)),triangles.TriangleCount,(int)b.rendererCount,analysis.fingerprint);committed=true;
+                patch.Commit(b.root,b.pending,previous,(int)Math.Min(int.MaxValue,Math.Round(triangles.expectedRoots)),packed.triangleCount,(int)b.rendererCount,analysis.fingerprint);committed=true;
                 patch.RememberAppearance();if(!patch.SceneManaged)AssetDatabase.SaveAssetIfDirty(patch);
-                Debug.Log($"World Grass triangles: {triangles.TriangleCount:N0} records; {triangles.workCount:N0} work blocks; ~{triangles.expectedRoots:N0} world roots (procedural); {bytes/1048576.0:F2} MiB placement atlases; {totalSlots:N0} total allocated camera slots across regions; {b.rendererCount:N0} renderers.",b.root);
+                Debug.Log($"World Grass triangles: {packed.triangleCount:N0} stored surface records / {triangles.ProfileRecordCount:N0} profile records; {triangles.workCount:N0} work blocks; ~{triangles.expectedRoots:N0} world roots (procedural); {bytes/1048576.0:F2} MiB placement atlases; {totalSlots:N0} total allocated camera slots across regions; {b.rendererCount:N0} renderers.",b.root);
                 return b.root;
             }
             catch

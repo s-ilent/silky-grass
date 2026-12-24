@@ -217,6 +217,29 @@ namespace WorldGrass.Editor.Tests
             Assert.IsTrue(patch.Materials(false).All(GrassTrianglePlacement.IsMaterial));
         }
         [Test]
+        public void TriangleMixtureSharesSurfaceRecordsAndRebuildsSingleSpecies()
+        {
+            var s=authoring.settings;s.placementStorage=GrassPlacementStorage.TriangleRecords;
+            s.inheritGroundColor=false;s.rootOffset=0;s.density=64;s.defaultSpeciesWeight=1;
+            var p=GrassSpeciesLibrary.Profiles().First(x=>x.geometry!=GrassGeometryFamily.Ribbon && x.geometry!=GrassGeometryFamily.Custom);
+            p.weight=1;s.species=new[]{p};Save();
+            var patch=Bake();Assert.AreEqual(64,patch.rootCount);Assert.AreEqual(2,patch.blockCount);
+            var materials=patch.Materials(false);Assert.IsTrue(materials.All(m=>m.GetVector("_FieldLattice").x==-8));
+            var tex=patch.generated.OfType<Texture2D>().Single(t=>t.name=="triangleRecords");
+            var data=tex.GetPixelData<float>(0);
+            // Two geometry records, four profile descriptors (two per surface).
+            for(int i=0;i<4;i++)
+            {
+                int k=(8+i)*4;Assert.AreEqual(i/2,(int)data[k]);Assert.AreEqual(16,(int)data[k+1]);
+                Assert.That((int)data[k+2],Is.InRange(0,1048575));
+            }
+            Save();string guid=AssetDatabase.AssetPathToGUID(assetPath);
+            s.species=Array.Empty<GrassSpecies>();Assert.AreSame(patch,Bake());
+            Assert.AreEqual(64,patch.rootCount);Assert.AreEqual(2,patch.blockCount);
+            Assert.IsTrue(patch.Materials(false).All(m=>m.GetVector("_FieldLattice").x==0));
+            Assert.AreEqual(guid,AssetDatabase.AssetPathToGUID(assetPath));
+        }
+        [Test]
         public void AutoLargeStackedMeshUsesTrianglesInsteadOfExplicitRoots()
         {
             var s=authoring.settings;s.maxBlades=32;s.inheritGroundColor=false;s.rootOffset=0;

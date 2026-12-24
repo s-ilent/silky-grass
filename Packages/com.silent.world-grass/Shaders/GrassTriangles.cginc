@@ -1,14 +1,16 @@
 #ifndef WG_TRIANGLE_DATA
 #define WG_TRIANGLE_DATA
 // RGBAFloat atlases. A four-texel triangle record contains origin, edges,
-// count/phase/seed and sampled surface attributes. Work blocks contain only
+// count/phase/seed and sampled surface attributes (legacy inline layout), or
+// an appended descriptor table when multiple species share the same surface.
+// Work blocks contain only
 // a triangle ID and aligned rank start. No per-root storage.
 Texture2D<float4> _TriRecords, _TriHeaders, _TriWork;
 float4 _TriGrid;    // region tile origin XZ, width, height
 float4 _TriAtlas;   // record, header and work atlas widths; peak work blocks/tile
 float4 _TriWindow;  // relative tile rectangle XZ, width, draw slot offset
 float4 _TriControl; // work block capacity, root offset, clump size, clump density
-float4 _FieldLattice; // unused, global seed halves, minimum height
+float4 _FieldLattice; // negative descriptor offset (0 = legacy), global seed halves, minimum height
 float4 _FieldClump;
 float _FieldWindResponse;
 float4 _FieldBloom;
@@ -58,14 +60,29 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     float4 header=TriLoad(_TriHeaders,(uint)_TriAtlas.y,(uint)cell.y*(uint)_TriGrid.z+(uint)cell.x);
     if(blockSlot>=(uint)header.y)return false;
     float4 work=TriLoad(_TriWork,(uint)_TriAtlas.z,(uint)header.x+blockSlot);
-    uint triId=(uint)work.x,baseIndex=triId*4u;
+    uint triId=(uint)work.x,geometryId=triId;
     rank=(uint)work.y+(within%perBlock)*stride;
-    float4 a=TriLoad(_TriRecords,(uint)_TriAtlas.x,baseIndex),e=TriLoad(_TriRecords,(uint)_TriAtlas.x,baseIndex+1u);
-    uint phase=(uint)e.w;
-    if(rank<phase || rank-phase>=(uint)a.w)return false;
-    float4 f=TriLoad(_TriRecords,(uint)_TriAtlas.x,baseIndex+2u);
+    uint atlasWidth=(uint)_TriAtlas.x;
+    uint count=0,phase=0,profileSeed=0;
+    bool shared=_FieldLattice.x<0;
+    UNITY_BRANCH if(shared)
+    {
+        float4 desc=TriLoad(_TriRecords,atlasWidth,(uint)(-_FieldLattice.x)+triId);
+        geometryId=(uint)desc.x;count=(uint)desc.y;
+        uint bits=(uint)desc.z;phase=bits&15u;profileSeed=bits>>4;
+        if(rank<phase || rank-phase>=count)return false;
+    }
+    uint baseIndex=geometryId*4u;
+    float4 a=TriLoad(_TriRecords,atlasWidth,baseIndex),e=TriLoad(_TriRecords,atlasWidth,baseIndex+1u);
+    UNITY_BRANCH if(!shared)
+    {
+        phase=(uint)e.w;
+        if(rank<phase || rank-phase>=(uint)a.w)return false;
+    }
+    float4 f=TriLoad(_TriRecords,atlasWidth,baseIndex+2u);
+    if(!shared)profileSeed=(uint)f.w;
     uint seed=(uint)_FieldLattice.y|((uint)_FieldLattice.z<<16);
-    id=Hash(triId*0x9e3779b9u ^ rank*0x85ebca6bu ^ (uint)f.w ^ seed);
+    id=Hash(triId*0x9e3779b9u ^ rank*0x85ebca6bu ^ profileSeed ^ seed);
     float2 bary=float2(Rand(id^0x85ebca6bu),Rand(id^0xc2b2ae35u));
     if(bary.x+bary.y>1)bary=1-bary;
     root=a.xyz+e.xyz*bary.x+f.xyz*bary.y;
@@ -81,7 +98,7 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     float clump=TriClump(root.xz,seed);
     if(Rand(id^0x27d4eb2fu)>=lerp(1,clump,_TriControl.w))return false;
     #if defined(WG_GROUND_LIGHTMAP)
-    bakedLightIndex=triId;
+    bakedLightIndex=geometryId;
     #endif
     float4 attr=TriLoad(_TriRecords,(uint)_TriAtlas.x,baseIndex+3u);
     uint2 packed=(uint2)attr.xy;

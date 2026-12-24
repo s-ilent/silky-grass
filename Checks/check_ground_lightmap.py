@@ -37,7 +37,7 @@ class GroundLight(unittest.TestCase):
             for snippet in ('.uv2','lightmapScaleOffset','lightmapIndex','bakedLight=lm.Sample' if s==tri else 'lm.Sample'):
                 self.assertIn(snippet,s)
         self.assertIn('if(lightData==null)',baker);self.assertIn('if(bakedLight==null)bakedLight=new Color',field)
-        self.assertIn('for(int j=0;j<id;j++)bakedLight.Add(default)',tri)
+        self.assertIn('for(int j=0;j<geometryId;j++)bakedLight.Add(default)',tri)
         self.assertIn('if(!texture)return;',sampler);self.assertIn('TextureFormat.RGBAHalf',sampler)
         self.assertIn('WriteLightmap',analysis);self.assertIn('GetAssetDependencyHash',analysis)
         for name in ('WorldGrass','WorldGrassCustomPlant','WorldGrassField','WorldGrassTriangles'):
@@ -45,6 +45,6 @@ class GroundLight(unittest.TestCase):
             self.assertIn('#pragma shader_feature_local_vertex _ WG_GROUND_LIGHTMAP',s)
             self.assertIn('o.direct*=directScale',s);self.assertNotIn('GrassLoadGroundLightmap',shadow)
             self.assertNotIn('WG_GROUND_LIGHTMAP',forward_only(s))
-        self.assertIn('bakedLightIndex=triId',(sh/'GrassTriangles.cginc').read_text())
+        self.assertIn('bakedLightIndex=geometryId',(sh/'GrassTriangles.cginc').read_text())
         self.assertIn('bakedLightIndex=(uint)cell.y*(uint)_FieldSize.x+(uint)cell.x',(sh/'GrassField.cginc').read_text())
 if __name__=='__main__':unittest.main(verbosity=2)

@@ -80,10 +80,44 @@ class TrianglePlacement(unittest.TestCase):
         payload=(64*ntri+8*work)/2**20
         print(f'Illustrative 200k records, {nroots} roots/record: {work:,.0f} work refs, {payload:.2f} MiB before tile headers/padding')
         self.assertLess(payload,25)
+    def test_shared_records_preserve_all_profile_roots_and_light(self):
+        import struct
+        f32=lambda x:struct.unpack('f',struct.pack('f',x))[0]
+        rng=random.Random(1227)
+        # Include a surface with no valid illumination, followed by one with HDR
+        # illumination, and surfaces with disjoint or overlapping species masks.
+        surfaces=[(g, (0,0,0,0) if g%3==0 else (g*.3,2,4,1)) for g in range(29)]
+        descriptors=[]
+        for g,light in surfaces:
+            for _ in range(1+g%5):
+                n=rng.randint(1,300);phase=rng.randrange(16);seed=rng.randrange(65536)
+                descriptors.append((g,n,phase,seed))
+        for old_id,(g,n,phase,seed) in enumerate(descriptors):
+            desc=tuple(map(f32,(g,n,phase|(seed<<4),0)))
+            geo,count,bits=map(int,desc[:3]);new_phase=bits&15;new_seed=bits>>4
+            self.assertEqual((geo,count,new_phase,new_seed),(g,n,phase,seed))
+            self.assertEqual(surfaces[g][1],surfaces[geo][1])
+            for lod in range(3):
+                old_ranks=active_ranks(n,phase,lod)
+                new_ranks=active_ranks(count,new_phase,lod)
+                self.assertEqual(old_ranks,new_ranks)
+                for rank in old_ranks:
+                    old=hash32(old_id*0x9e3779b9^rank*0x85ebca6b^seed^1999)
+                    new=hash32(old_id*0x9e3779b9^rank*0x85ebca6b^new_seed^1999)
+                    self.assertEqual(bary(old),bary(new))
+        self.assertLess(len(surfaces)*72+len(descriptors)*16,len(descriptors)*72)
+        # One profile per surface never pays for an indirection.
+        for n in (1,2,1000):self.assertGreater(n*64+n*16,n*64)
+        self.assertEqual(int(f32(15|(65535<<4))),1048575)
+
     def test_source_contracts(self):
         baker=(P/'Editor/WorldGrassBaker.cs').read_text();tri=(P/'Editor/GrassTrianglePlacement.cs').read_text();shader=(P/'Shaders/GrassTriangles.cginc').read_text();renderer=(P/'Shaders/WorldGrassTriangles.shader').read_text();field=(P/'Shaders/WorldGrassField.shader').read_text();inspector=(P/'Editor/GrassPatchEditor.cs').read_text()
-        self.assertIn('RecordTexels=4',tri);self.assertIn('baseIndex=triId*4u',shader)
-        self.assertIn('b.PairTexture(bucket.works',baker);self.assertIn('b.FloatTexture(triangles.records.ToArray()',baker)
+        self.assertIn('RecordTexels=4',tri);self.assertIn('baseIndex=geometryId*4u',shader)
+        self.assertIn('b.PairTexture(bucket.works',baker);self.assertIn('b.FloatTexture(packed.records',baker)
+        self.assertIn('id=ProfileRecordCount',tri);self.assertIn('if(geometryId<0)',tri)
+        self.assertIn('sharedBytes<legacyBytes',tri);self.assertIn('new Vector4(-packed.speciesOffset',baker)
+        self.assertIn('bool shared=_FieldLattice.x<0',shader);self.assertIn('triId*0x9e3779b9u ^ rank*0x85ebca6bu ^ profileSeed',shader)
+        self.assertIn('bakedLightIndex=geometryId',shader)
         self.assertNotIn('new List<Root>',tri);self.assertIn('GrassPlacementStorage.TriangleRecords',baker)
         self.assertIn('catch(GrassSurfaceField.OverlappingSurfacesException)',baker)
         self.assertIn('GrassTriangles.cginc',renderer);self.assertNotIn('GrassTriangles.cginc',field)

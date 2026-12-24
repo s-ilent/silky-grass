@@ -5,7 +5,8 @@ using UnityEngine;
 
 namespace WorldGrass.Editor
 {
-    // Prototype: one record per planting triangle/profile, and one work reference per
+    // One shared surface record per planting triangle, a compact profile descriptor,
+    // and one work reference per
     // aligned 16/64/256 candidate ranks. A tile header addresses a contiguous list.
     // No world-sized arrays of roots, CPU updates or Udon are involved.
     internal sealed class GrassTrianglePlacement
@@ -41,11 +42,18 @@ namespace WorldGrass.Editor
         readonly GrassPlacementMask placement;
         readonly Action<string,float> progress;
         readonly Dictionary<(int,int,Vector2Int),Bucket> buckets=new Dictionary<(int,int,Vector2Int),Bucket>();
-        internal readonly List<Color> records=new List<Color>();
-        internal List<Color> bakedLight;
+        readonly List<Color> records=new List<Color>();
+        readonly List<Color> speciesRecords=new List<Color>();
+        List<Color> bakedLight;
+        internal sealed class PackedRecords
+        {
+            internal Color[] records,bakedLight;
+            internal int triangleCount,speciesOffset;
+        }
         internal double expectedRoots;
         internal long workCount;
         internal int TriangleCount=>records.Count/RecordTexels;
+        internal int ProfileRecordCount=>speciesRecords.Count;
         int visited;
         uint ordinal;
         internal GrassTrianglePlacement(GrassSettings settings,GrassSpecies[] profiles,GrassSurfaceSampler sampler,GrassPlacementMask placement,Action<string,float> progress)
@@ -90,6 +98,7 @@ namespace WorldGrass.Editor
                 var normal=GrassSurfaceSampler.EncodeNormal(sample.normal);
                 int height=Mathf.Clamp(Mathf.RoundToInt(placement.HeightScale(sample.mask)*255),0,255);
                 int orientation=s.clumpOrientation>0?WorldGrassBaker.Orientation(center,s.clumpSize,s.seed,1,0):0;
+                int geometryId=-1;
                 for(int pi=0;pi<shares.Length;pi++)
                 {
                     if(shares[pi]<=0)continue;
@@ -98,14 +107,22 @@ namespace WorldGrass.Editor
                     if(count>=MaxExactIndex-16)throw new InvalidOperationException("Planting density exceeds triangle rank precision. Reduce density.");
                     int n=(int)Math.Floor(count);if(Rand(seed)<count-n)n++;
                     if(n==0)continue;
-                    int phase=(int)(Hash(seed^0x2bba5c41u)&15u),end=n+phase,id=TriangleCount;
-                    if(records.Count>MaxExactIndex-RecordTexels)throw new InvalidOperationException("Triangle record atlas is too large; use the surface field benchmark backend for continuous terrain.");
-                    var e=q-p;var f=r-p;
-                    records.Add(new Color(p.x,p.y,p.z,n));records.Add(new Color(e.x,e.y,e.z,phase));
-                    records.Add(new Color(f.x,f.y,f.z,seed&65535u));
-                    records.Add(new Color(normal.r|(normal.g<<8),height|(orientation<<8),sample.color.r|(sample.color.g<<8),sample.color.b|(sample.color.a<<8)));
-                    if(sample.bakedLight.a>0 && bakedLight==null){bakedLight=new List<Color>(id+1);for(int j=0;j<id;j++)bakedLight.Add(default);}
-                    if(bakedLight!=null)bakedLight.Add(sample.bakedLight);
+                    int phase=(int)(Hash(seed^0x2bba5c41u)&15u),end=n+phase,id=ProfileRecordCount;
+                    if(id>=MaxExactIndex)throw new InvalidOperationException("Triangle profile index capacity exceeded.");
+                    if(geometryId<0)
+                    {
+                        geometryId=TriangleCount;
+                        if(records.Count>MaxExactIndex-RecordTexels)throw new InvalidOperationException("Triangle surface atlas exceeds its index capacity.");
+                        var e=q-p;var f=r-p;
+                        records.Add(new Color(p.x,p.y,p.z,0));records.Add(new Color(e.x,e.y,e.z,0));
+                        records.Add(new Color(f.x,f.y,f.z,0));
+                        records.Add(new Color(normal.r|(normal.g<<8),height|(orientation<<8),sample.color.r|(sample.color.g<<8),sample.color.b|(sample.color.a<<8)));
+                        if(sample.bakedLight.a>0 && bakedLight==null){bakedLight=new List<Color>(geometryId+1);for(int j=0;j<geometryId;j++)bakedLight.Add(default);}
+                        if(bakedLight!=null)bakedLight.Add(sample.bakedLight);
+                    }
+                    // Keep the original profile record ID, seed, count and phase for exact
+                    // root identity. The phase and 16-bit seed fit in one exact float.
+                    speciesRecords.Add(new Color(geometryId,n,phase|((int)(seed&65535u)<<4),0));
                     // All packed attributes are <= 65535 and exact in float32.
                     expectedRoots+=n*(1-s.clumpDensity*.5);
                     for(int first=0;first<end;)
@@ -176,6 +193,32 @@ namespace WorldGrass.Editor
                 }
             }
             if(TriangleCount==0)throw new InvalidOperationException("No procedural planting triangles. Check density, source masks and slope.");
+        }
+        internal PackedRecords PackRecords()
+        {
+            // A descriptor adds a dependent read. Use sharing only when it saves
+            // raw payload (including optional lighting); retain the old layout for
+            // single species and predominantly disjoint masks.
+            long legacyTexels=(long)ProfileRecordCount*RecordTexels;
+            long sharedTexels=(long)records.Count+ProfileRecordCount;
+            long legacyBytes=legacyTexels*16+(bakedLight!=null?8L*ProfileRecordCount:0);
+            long sharedBytes=sharedTexels*16+(bakedLight!=null?8L*TriangleCount:0);
+            bool shared=sharedTexels<=MaxExactIndex && (sharedBytes<legacyBytes || legacyTexels>MaxExactIndex);
+            if(shared)
+            {
+                var data=new Color[(int)sharedTexels];records.CopyTo(data,0);speciesRecords.CopyTo(data,records.Count);
+                return new PackedRecords{records=data,bakedLight=bakedLight?.ToArray(),triangleCount=TriangleCount,speciesOffset=records.Count};
+            }
+            if(legacyTexels>MaxExactIndex)throw new InvalidOperationException("Triangle atlas exceeds its index capacity.");
+            var packed=new PackedRecords{records=new Color[(int)legacyTexels],bakedLight=bakedLight!=null?new Color[ProfileRecordCount]:null,triangleCount=ProfileRecordCount};
+            for(int i=0;i<ProfileRecordCount;i++)
+            {
+                var d=speciesRecords[i];int geometry=(int)d.r,src=geometry*RecordTexels,dst=i*RecordTexels,bits=(int)d.b;
+                for(int k=0;k<RecordTexels;k++)packed.records[dst+k]=records[src+k];
+                packed.records[dst].a=d.g;packed.records[dst+1].a=bits&15;packed.records[dst+2].a=bits>>4;
+                if(packed.bakedLight!=null)packed.bakedLight[i]=bakedLight[geometry];
+            }
+            return packed;
         }
         internal IEnumerable<PackedBucket> Pack()
         {
