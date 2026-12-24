@@ -112,7 +112,7 @@ namespace WorldGrass.Editor
         readonly GrassPlacementMask placement;
         readonly GrassSurfaceSampler sampler;
         readonly ushort[] geometry;
-        Color[] bakedLight;byte[] reflectance;
+        Color[] bakedLight;
         internal long LightmapBytes=>bakedLight==null?0:plan.Samples*8;
         readonly Color32[] attributes,colors,mixtureIds;
         readonly GrassSpecies[] profiles;
@@ -175,7 +175,7 @@ namespace WorldGrass.Editor
             public Vector2 uv;
             public Color vertex;
             public Color32 color;
-            public Color bakedLight;public byte reflectance;
+            public Color bakedLight;
             public float layerDensity;
         }
         // The rasterizer evaluates source triangles at texel centres, keeping a local
@@ -219,7 +219,6 @@ namespace WorldGrass.Editor
                 var normal=GrassSurfaceSampler.EncodeNormal(q.normal);
                 attributes[i]=new Color32(normal.r,normal.g,Q8(placement.HeightScale(mask)),settings.clumpOrientation>0?WorldGrassBaker.Orientation(q.p,settings.clumpSize,settings.seed,1,0):(byte)0);
                 if(colors!=null)colors[i]=q.color;
-                if(q.reflectance!=0){if(reflectance==null)reflectance=new byte[checked(plan.width*plan.height)];reflectance[i]=q.reflectance;}
                 if(q.bakedLight.a>0){if(bakedLight==null)bakedLight=new Color[checked(plan.width*plan.height)];bakedLight[i]=q.bakedLight;}
                 if(mixtureIds!=null)mixtureIds[i]=new Color32((byte)mixture,(byte)(mixture>>8),0,255);
                 UseMixture(mixture);
@@ -268,7 +267,7 @@ namespace WorldGrass.Editor
                             var vertex=hasVC?vc[i0]*w+vc[i1]*u+vc[i2]*v:Color.white;
                             var n=settings.inheritSurfaceNormal&&hasN?(normals[i0]*w+normals[i1]*u+normals[i2]*v).normalized:face;
                             if(n.sqrMagnitude<.5f)n=face;else if(Vector3.Dot(n,face)<0)n=-n;
-                            return new Sample{p=p,uv=tex,vertex=vertex,normal=n,layerDensity=1,color=colors!=null?sampler.Sample(source,tex,vertex):default,reflectance=source.reflectance.Sample(tex),bakedLight=lm.Valid?lm.Sample(lmUV[i0]*w+lmUV[i1]*u+lmUV[i2]*v,n):default};
+                            return new Sample{p=p,uv=tex,vertex=vertex,normal=n,layerDensity=1,color=colors!=null?sampler.Sample(source,tex,vertex):default,bakedLight=lm.Valid?lm.Sample(lmUV[i0]*w+lmUV[i1]*u+lmUV[i2]*v,n):default};
                         });
                     }
                 }
@@ -286,7 +285,7 @@ namespace WorldGrass.Editor
                     var face=cross/mag;
                     Raster(tri.a,tri.b,tri.c,face,mixture,(p,u,v)=>{
                         var uv=terrain.UV(p);p.y=terrain.Height(uv);
-                        return new Sample{p=p,uv=uv,normal=settings.inheritSurfaceNormal?terrain.Normal(uv):face,vertex=Color.white,layerDensity=terrain.Density(uv),color=colors!=null?terrain.ColorAt(uv):default,reflectance=terrain.ReflectanceAt(uv),bakedLight=lm.Sample(uv,terrain.Normal(uv))};
+                        return new Sample{p=p,uv=uv,normal=settings.inheritSurfaceNormal?terrain.Normal(uv):face,vertex=Color.white,layerDensity=terrain.Density(uv),color=colors!=null?terrain.ColorAt(uv):default,bakedLight=lm.Sample(uv,terrain.Normal(uv))};
                     });
                 }
             }
@@ -320,8 +319,7 @@ namespace WorldGrass.Editor
                 weights.SetPixels(values);weights.Apply(false,false);
             }
             Texture2D lm=null;if(bakedLight!=null){lm=GrassGroundLightmap.Texture(plan.width,plan.height,bakedLight,"fieldBakedLight");pending.Add(lm);}
-            Texture2D refl=reflectance==null?null:GrassGroundReflectance.Texture(plan.width,plan.height,reflectance,"fieldReflectance");if(refl)pending.Add(refl);
-            return new[]{geom,Attr(attributes,"fieldAttributes"),colors==null?null:Attr(colors,"fieldSurface"),Mixed?Attr(mixtureIds,"fieldMixtureIds"):null,weights,lm,refl};
+            return new[]{geom,Attr(attributes,"fieldAttributes"),colors==null?null:Attr(colors,"fieldSurface"),Mixed?Attr(mixtureIds,"fieldMixtureIds"):null,weights,lm};
         }
     }
 }

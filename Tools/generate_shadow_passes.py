@@ -22,7 +22,7 @@ def outputs(name, shader):
     preamble, rest = program.split('            struct v2f {', 1)
     # Geometry-only variants: normals and aggregate tint are lighting-only. Surface
     # stays for explicit roots because packed wind/surface records share a decode.
-    excluded = ('WG_NORMALS', 'WG_AGGREGATE_SPECIES', 'WG_GROUND_LIGHTMAP', 'WG_GROUND_REFLECTANCE')
+    excluded = ('WG_NORMALS', 'WG_AGGREGATE_SPECIES', 'WG_GROUND_LIGHTMAP')
     pragmas = [l for l in preamble.splitlines() if '#pragma' in l and
                ('shader_feature_local_vertex' in l or 'multi_compile_instancing' in l or 'instancing_options' in l)
                and not any(k in l for k in excluded)]

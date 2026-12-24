@@ -81,7 +81,6 @@ namespace WorldGrass.Editor
             w.Write(material!=null);if(!material)return;
             w.Write(material.name);
             if(!s.inheritGroundColor)return;
-            GrassGroundReflectance.WriteFingerprint(w,material,hasUV,WriteTexture);
             string tint=material.HasProperty("_BaseColor")?"_BaseColor":material.HasProperty("_Color")?"_Color":null;
             w.Write(tint??"");if(tint!=null)Write(w,material.GetColor(tint));
             string property=string.IsNullOrWhiteSpace(s.albedoTextureProperty)?(material.HasProperty("_BaseMap")?"_BaseMap":material.HasProperty("_MainTex")?"_MainTex":null):s.albedoTextureProperty.Trim();

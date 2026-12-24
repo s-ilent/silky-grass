@@ -41,7 +41,6 @@ namespace WorldGrass.Editor
         internal struct Source
         {
             public Color tint;
-            public GrassGroundReflectance.Source reflectance;
             public Image image;
             public Vector2 scale, offset;
         }
@@ -63,11 +62,10 @@ namespace WorldGrass.Editor
             }
             finally { RenderTexture.active=old; GL.sRGBWrite=oldSRGB; if(read)Object.DestroyImmediate(read);if(rt)RenderTexture.ReleaseTemporary(rt); }
         }
-        internal Source GetSource(Material material, bool hasUV,bool readReflectance=true)
+        internal Source GetSource(Material material, bool hasUV)
         {
             var result=new Source{tint=WorkingColor(settings.rootColor),scale=Vector2.one};
             if(!settings.inheritGroundColor || !material)return result;
-            if(readReflectance)result.reflectance=GrassGroundReflectance.Read(material,hasUV,this);
             string colorName=material.HasProperty("_BaseColor")?"_BaseColor":material.HasProperty("_Color")?"_Color":null;
             string property=string.IsNullOrWhiteSpace(settings.albedoTextureProperty)?(material.HasProperty("_BaseMap")?"_BaseMap":material.HasProperty("_MainTex")?"_MainTex":null):settings.albedoTextureProperty.Trim();
             bool hasTint=colorName!=null;
