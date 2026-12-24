@@ -58,6 +58,8 @@ These are artistic starting values, not botanically accurate models or visually 
 
 Add additional species to a patch and select one to edit its dimensions, natural lean, wind response, base/tip colours and eligible materials. Weights divide the candidate density rather than adding blades. The default species is always eligible, unless its weight is zero. Material filters are comma-separated name fragments. Use **Assets > Create > World Grass > Species** to create a reusable preset, then choose **Add copy of preset** in a patch. Copies are editable independently; subsequent preset edits do not modify existing patches.
 
+Choose **Species > Replace with planting mixture…** for six curated mixed plantings. The menu shows candidate density and asks for confirmation before replacing the editable species list, default grass weight and density. Undo restores the previous recipe. Placement masks, source references, wind, lighting and renderer settings are unchanged. The existing bake is not rebuilt automatically. See [Planting mixtures](Documentation~/PlantingMixtures.md) for the individual species budgets.
+
 ### Wind and lighting
 
 The Wind tab contains its own persistent list of static shelter objects. Select only solid barriers such as buildings and walls; no physics colliders are needed. Sheltering is directional, and the live wind direction can change without rebuilding. Rebuild if obstacles move. The interaction field is optional; follow the Interactive Grass sample instructions to set up its shared controller and textures.

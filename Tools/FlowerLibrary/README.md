@@ -15,6 +15,7 @@ Extract the former, unpack the latter inside its `node_modules/three` with `tar 
 node Tools/FlowerLibrary/generate.mjs /path/to/ProcThreeTree-main 'Packages/com.silent.world-grass/Editor/Flower Library'
 node Tools/FlowerLibrary/generate2.mjs /path/to/ProcThreeTree-main 'Packages/com.silent.world-grass/Editor/Flower Library'
 node Tools/FlowerLibrary/generate3.mjs /path/to/ProcThreeTree-main 'Packages/com.silent.world-grass/Editor/Flower Library'
+python Tools/FlowerLibrary/compact.py 'Packages/com.silent.world-grass/Editor/Flower Library'
 python Tools/FlowerLibrary/render.py 'Packages/com.silent.world-grass/Editor/Flower Library' flower-library.png
 python Tools/FlowerLibrary/render.py 'Packages/com.silent.world-grass/Editor/Flower Library' flower-library-02.png --second
 python Tools/FlowerLibrary/render.py 'Packages/com.silent.world-grass/Editor/Flower Library' groundcover-library.png --third
@@ -23,3 +24,5 @@ python Tools/FlowerLibrary/render.py 'Packages/com.silent.world-grass/Editor/Flo
 `render.py` uses NumPy and Pillow, a simple orthographic CPU depth-buffer renderer with interpolated normals and vertex colours. It is not a Unity capture. The source can be regenerated without changing asset GUIDs; leave the existing `.meta` files intact. The procedural dependency is used offline only; the package contains complete generated geometry. See the upstream license in this folder.
 
 All plants are stylized low-poly interpretations, not measured botanical replicas. LODs resample the native parametric surfaces, preserving root, main silhouette, organ positions and colour wherever feasible. Daisy reduces the ray petal count only at LOD 2. At distant bands some leaves are removed. Fine organ motion, independent flower-head shading and measured VR performance are not implemented here.
+
+The compaction step is required for the shipped preview 13 lavender and spider lily vertex counts. It merges only identical complete vertex attributes and remaps indices in place; it is idempotent and preserves triangle order.

@@ -825,6 +825,34 @@ namespace WorldGrass.Editor.Tests
         }
 
         [Test]
+        public void CuratedMixturesAreIndependentAndPreserveOtherSettings()
+        {
+            var presets=GrassMixtureLibrary.Presets();
+            Assert.AreEqual(6,presets.Length);
+            foreach(var mixture in presets)
+            {
+                var profiles=GrassMixtureLibrary.Resolve(mixture);
+                Assert.AreEqual(mixture.Density,profiles.Sum(p=>p.weight),1e-5f);
+                Assert.AreEqual(profiles.Length,profiles.Select(p=>p.name).Distinct().Count());
+                Assert.IsTrue(profiles.All(p=>p.weight>0 && (p.geometry!=GrassGeometryFamily.Custom || p.plantTemplate)));
+                profiles[0].weight=0;
+                Assert.Greater(GrassMixtureLibrary.Resolve(mixture)[0].weight,0);
+            }
+            var s=authoring.settings;
+            s.seed=42;s.maxSlope=37;s.heightMin=.11f;
+            var original=JsonUtility.ToJson(s);
+            Assert.Throws<InvalidOperationException>(()=>GrassMixtureLibrary.Apply(s,new GrassMixtureLibrary.Mixture("Invalid",("Fine lawn",5),("Missing",1))));
+            Assert.AreEqual(original,JsonUtility.ToJson(s));
+            GrassMixtureLibrary.Apply(s,presets[0]);
+            Assert.AreEqual(0,s.defaultSpeciesWeight);
+            Assert.AreEqual(presets[0].Density,s.density);
+            Assert.AreEqual(42,s.seed);Assert.AreEqual(37,s.maxSlope);Assert.AreEqual(.11f,s.heightMin);
+            var patch=Bake();Save();Reload();
+            Assert.AreEqual(presets[0].Density,authoring.settings.density);
+            Assert.IsTrue(authoring.settings.species.Where(p=>p.geometry==GrassGeometryFamily.Custom).All(p=>p.plantTemplate));
+        }
+
+        [Test]
         public void UnusedSceneAssetIsEligibleForTrashOnlyWhenUnreferenced()
         {
             var patch = Bake(); Save();

@@ -432,6 +432,22 @@ namespace WorldGrass.Editor
                 }
                 menu.DropDown(presetRect);
             }
+            Rect mixtureRect=EditorGUILayout.GetControlRect();
+            if(GUI.Button(mixtureRect,Label("Replace with planting mixture…","Choose a curated mixture. Replaces species, default weight and density after confirmation; keeps placement, appearance and rendering settings."),EditorStyles.miniButton))
+            {
+                var menu=new GenericMenu();
+                foreach(var mixture in GrassMixtureLibrary.Presets())
+                {
+                    var selected=mixture;
+                    menu.AddItem(new GUIContent($"{selected.name} ({selected.Density}/m²)"),false,()=>
+                    {
+                        if(!this || !target)return;
+                        if(!EditorUtility.DisplayDialog("Replace planting mixture?",$"Apply {selected.name} at {selected.Density} candidates/m²? This replaces the species list, default grass weight and density. Other settings and the existing bake are preserved until you rebuild.","Replace mixture","Cancel"))return;
+                        serializedObject.Update();Run(()=>ApplyMixture(selected));Repaint();
+                    });
+                }
+                menu.DropDown(mixtureRect);
+            }
             preset=(GrassSpeciesPreset)EditorGUILayout.ObjectField("Species preset",preset,typeof(GrassSpeciesPreset),false);
             using(new EditorGUI.DisabledScope(!preset))if(GUILayout.Button("Add copy of preset",EditorStyles.miniButton)){Run(()=>AddSpecies(preset.profile));GUIUtility.ExitGUI();}
             Heading(speciesIndex==0?"Default grass":"Species properties");
@@ -445,6 +461,13 @@ namespace WorldGrass.Editor
             else if(speciesIndex<=list.arraySize)
                 GrassSpeciesPresetEditor.DrawProfile(list.GetArrayElementAtIndex(speciesIndex-1));
             EditorGUILayout.LabelField("Weights divide the planting density between blades and whole plants. Set the default grass weight to zero to plant only the additional species. Whole plants have multiple leaves or petals per root; start with a lower density for pure flower or groundcover beds.",EditorStyles.wordWrappedMiniLabel);
+        }
+        void ApplyMixture(GrassMixtureLibrary.Mixture mixture)
+        {
+            Undo.RecordObject(target,"Replace planting mixture");
+            GrassMixtureLibrary.Apply(RecipeSettings,mixture);
+            speciesIndex=1;
+            EditorUtility.SetDirty(target);if(Authoring)GrassSceneAuthoring.Dirty(Authoring);
         }
         void AddSpecies(GrassSpecies profile)
         {
