@@ -1,4 +1,4 @@
-# Flower and groundcover library (preview 17)
+# Flower and groundcover library (preview 18)
 
 Thirteen custom templates are available under **Species → Add built-in preset…** in the existing Grass System inspector. They use ordinary `.wgplant` importer assets in `Editor/Flower Library`, the same public format available to any modeller, not hardcoded shader geometry. They are data-only; do not need to import a sample. Adding a preset creates an independent species recipe, sharing its template asset, and does not change existing density or weights. Set default grass weight to zero for a pure bed. Adjust height and spread as required.
 
@@ -33,3 +33,5 @@ Preview 14 collapses submillimetre floret and leaf end rings, tapered tepal root
 Preview 15 corrects lavender leaf phyllotaxis: opposite pairs alternate by 90 degrees, with modest variation between shoots and nodes. Roots follow the actual stem centerline at each LOD. Vertex and triangle counts, flower spikes and shader code remain unchanged.
 
 Preview 16 corrects curved-parent leaf attachments across six species and makes cosmos leaves opposite in alternating node pairs. Five species keep their exact vertex and triangle counts; cosmos has two complete nodes at near/mid LOD and one at far LOD. Lower-LOD bounds remain contained by the near mesh. See the repository validation report for the remaining visual morphology issues.
+
+Preview 18 replaces the five remaining broadleaf silhouettes with species-specific leaf laminae, including opposite pinnately lobed baby blue eyes, spoon-shaped daisy rosettes, broad ribbed plantain leaves, palmately incised buttercup blades and dissected poppy leaves. Flower geometry is retained and all 15 LOD meshes remain within the previous vertex and triangle budgets.

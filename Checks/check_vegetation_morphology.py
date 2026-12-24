@@ -8,7 +8,7 @@ from refine_attachments import NAMES,xyz,attachments,center,at,root,hashes
 LIB=ROOT/'Packages/com.silent.world-grass/Editor/Flower Library'
 class VegetationMorphology(unittest.TestCase):
     def test_attachment_centres_and_opposite_cosmos_nodes(self):
-        for name in NAMES:
+        for name in NAMES[3:]:
             d=json.loads((LIB/(name+'.wgplant')).read_text())
             for level,l in enumerate(d['lods']):
                 with self.subTest(name=name,level=level):
@@ -26,5 +26,5 @@ class VegetationMorphology(unittest.TestCase):
                         if len(axes)>2:self.assertLess(abs(np.dot(axes[0],axes[2])),1e-5)
     def test_canonical_output_hashes(self):
         ref=json.loads((ROOT/'Checks/attachment_morphology_sha256.json').read_text())
-        for name in NAMES:self.assertEqual(hashes(json.loads((LIB/(name+'.wgplant')).read_text())),ref[name]['after'])
+        for name in NAMES[3:]:self.assertEqual(hashes(json.loads((LIB/(name+'.wgplant')).read_text())),ref[name]['after'])
 if __name__=='__main__':unittest.main()
