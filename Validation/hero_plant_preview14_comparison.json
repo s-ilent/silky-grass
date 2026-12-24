@@ -1,0 +1,32 @@
+{
+  "English Lavender LOD 0": {
+    "min_iou": 0.9961903843371751,
+    "max_rgb_mae": 5.190492095301715,
+    "components": 81
+  },
+  "English Lavender LOD 1": {
+    "min_iou": 0.9938158114658199,
+    "max_rgb_mae": 4.027710042119264,
+    "components": 57
+  },
+  "English Lavender LOD 2": {
+    "min_iou": 0.9940484937545923,
+    "max_rgb_mae": 3.4479702687249856,
+    "components": 33
+  },
+  "Red Spider Lily LOD 0": {
+    "min_iou": 0.9944770255651084,
+    "max_rgb_mae": 0.8026722845375696,
+    "components": 96
+  },
+  "Red Spider Lily LOD 1": {
+    "min_iou": 0.9937991433868184,
+    "max_rgb_mae": 0.9739393551961474,
+    "components": 56
+  },
+  "Red Spider Lily LOD 2": {
+    "min_iou": 0.9902508960573476,
+    "max_rgb_mae": 1.7602867383512544,
+    "components": 46
+  }
+}

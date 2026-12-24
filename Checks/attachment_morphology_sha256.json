@@ -1,0 +1,74 @@
+{
+  "Field Poppy": {
+    "before": [
+      "cddf41e0fd7feb9e99b497f00a802bf037af7909b56dd0d0112c2274f4ba18ea",
+      "8e06f7afc9bf0a2918f9c3385b6666d9df409937ad74ca5c473cfe09cfa90eb8",
+      "9ff30ca721a8c21d85a28ec1c4ed89b37d4cd9ee9a5ebe70a5f5cf39982dfb3b"
+    ],
+    "after": [
+      "ba6c9bb2c010cacfdef70d3fc0ddb8a3acf954f7b1d29ea73fbc44bb9242711d",
+      "21b98bb39aa5e06027439db58312cdd371193ceac2110bbadfe13625a65cb960",
+      "fb775af8b28e102eb05a4424561b3e66b80ab4bfb92ac4b27a91ff98d8ba662d"
+    ]
+  },
+  "Baby Blue Eyes": {
+    "before": [
+      "a58931f1f05baac31ea284abb354a273dc3bd015842022eaeb976d5799f44285",
+      "ce8dc309458ebdd115f769e9b214b9bab4e1f81aa9c281e5a64de8e6d4ee9954",
+      "2ed844761cf6e0c492ba8de36428d9b4ed3f8592d1937ff97d2f6fe568820494"
+    ],
+    "after": [
+      "7310a58f87fb0ce6dd83f8042572f24e68d83c32dad13d57730b8135df9972bb",
+      "e7b9981f2a7ace1a799f2c4b8d2bd2f14e245f2aa3bcc8d98a830b0a77ee1065",
+      "5da6ed1e33adacd773f7463f5d453ead48ab7db4c24cc212101646cf9e770a76"
+    ]
+  },
+  "Meadow Buttercup": {
+    "before": [
+      "7f23fadc067794bb54fdd06937d573f29839ad986cd3131e33b14fc55fd3ed74",
+      "fd4125f9e6adaf3232b378ad750a2147b749fcb11972c228514c229fa9c4e3b8",
+      "63c8aefb933e3d3dcb400b3ea33dceab629154347113e08cc12047f2047ba4e0"
+    ],
+    "after": [
+      "255a52f2fab69f37fbaf7427550fa05338de5d1bf8fe8902140f4e59a876df28",
+      "47733930bace930e7a023e30534f14d6cb825accf1be7819482b5037f75117a8",
+      "0d1c60a91a2d0b42ae16a2903e43b7207168c265bedc945961287248f28b1700"
+    ]
+  },
+  "Garden Cosmos": {
+    "before": [
+      "a22a00284e70c71736060d166155db7ddd092f4126e79593a61708cd41a22c8a",
+      "10935521052755e37577000c5b474280309a7013ae6cce909e5019274cdd1c4f",
+      "bbb25e22b0529cee6f59f70ca3faadf63f709c02054846030bbc6fa0395be4b8"
+    ],
+    "after": [
+      "99431d5afeaa6819bbf78e89bc482a6911466b2a6e71201357fc96f668187bfb",
+      "9cfc47687bec97bb9e45ea6a34accc8d4ffb69564b5a0d533cf294d76a915624",
+      "938e8ffca4f654cddf4cead569b8b51f997dd54452dc8e4f9f20a6fbc9c4d0ff"
+    ]
+  },
+  "Woodland Fern": {
+    "before": [
+      "55b1fc594e355f049fd182fe0b4b18e88b361fd0ae36b34258584340cfa5e0b7",
+      "695a9dca03fecda19a3828f918b6570aa84b8aefb2b4c5881cede48f2bdef6a3",
+      "44b35e23949fba83ef224782919ed2139b03d062e0cf35f79c27ed8c8837433e"
+    ],
+    "after": [
+      "8824a2cba3ba47c9a63deb07f703ce8afa21dd1f210f079c06b9b50cf30de9ff",
+      "3f918a7386cfb500e266d8557b71cc5b8a192750e13ea13bf58aa50f01fbac80",
+      "4d46210ffd50ec55f5a48bd2925798bccf0cc3b3b3fb6fc68b91764995630620"
+    ]
+  },
+  "Meadow Foxtail": {
+    "before": [
+      "1f95e442b54ab8c1f129de76f20d4dbe51e2c0dd5266288347a07f0aae40b97f",
+      "0ac96fd76a0084ca14bfa6da96a275dc36973d1db0570545931cc338ccd85946",
+      "b89ab99b4c345c6b0c8fd788d2e0ff28a8937d39e7707bcf5da1aa142ed09071"
+    ],
+    "after": [
+      "e84df3753c755bc4fdda1a3d92e505e6dd7507872070cd4657c5c0f80135de75",
+      "0c0647c0f6b0cb958147bc86545bd133439ff70e0e304bdc6b098f926d3f816b",
+      "80a9c7f6d57b2c869bc920c86dd80c53646a85d91217e5dd42da86c9583a6b18"
+    ]
+  }
+}
