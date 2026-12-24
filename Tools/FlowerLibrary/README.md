@@ -43,3 +43,5 @@ Preview 16 adds the deterministic attachment and cosmos node correction after th
 Preview 17 replaces the cotton heads, violet leaf blades and clover leaflets/florets with dependency-free parametric meshes. Run `python Tools/FlowerLibrary/refine_groundcover.py 'Packages/com.silent.world-grass/Editor/Flower Library'` after the preview 16 step and before rendering. The new step is hash-guarded and idempotent. `python Tools/FlowerLibrary/compare_groundcover.py comparison.png` renders matched views from baseline 84eb9b5.
 
 Preview 18 is a hash-guarded, idempotent postprocess of preview 17 assets using NumPy. Run `python Tools/FlowerLibrary/refine_broadleaf.py` with the library path after earlier stages. `python Tools/FlowerLibrary/compare_broadleaf.py comparison.png` renders matched full plants and foliage detail against Git baseline baae0de.
+
+Preview 19 evaluates the six actual planting presets using flat-plot CPU proxies and a counterfactual species clustering study. Run `python Tools/FlowerLibrary/evaluate_mixtures.py /path/to/output` (NumPy, Pillow and Numba recommended). See `Validation/PREVIEW_19.md` for assumptions and results.
