@@ -60,6 +60,47 @@ float GrassSpecular(float3 v, float3 l, float3 n, float screenDetail, float dist
     // diffuse is unchanged, so this is not a fully energy-conserving material BRDF.
     return D*V*F*NoL*saturate(_SpecularStrength)*saturate(distanceFade);
 }
+// WG_SPECULAR_FILTERED_BEGIN
+// A/B/C benchmark selector, uniform per material. No additional keyword variants.
+float _SpecularModel;
+float GrassVegetationSpecular(float3 v, float3 l, float3 n, float3 ground,
+                             float projectedWidth, float legacyScreenDetail,
+                             float distanceToRoot, float fade, float ao, float bladeT)
+{
+    // The original lobe is deliberately retained as an exact comparison path.
+    UNITY_BRANCH if (_SpecularModel < .5)
+        return GrassSpecular(v,l,n,legacyScreenDetail,fade);
+
+    // Independent of the density LOD toggle. Use the existing stereo-stable
+    // nominal projected width; no derivatives or extra texture fetches.
+    float unresolved=1-smoothstep(1,4,projectedWidth);
+    float distant=smoothstep(_Distances.x*.35,max(_Distances.x*.35+.01,_Distances.y),distanceToRoot);
+    float variance=max(unresolved,distant);
+    float filter=saturate(_SpecularFiltering);
+    // Orient both normal axes consistently before mixing. Suppress the blade
+    // component continuously at its silhouette, where the sign flips.
+    float nv=dot(n,v), gv=dot(ground,v);
+    n=(nv<0 || (nv==0 && dot(n,l)<0)) ? -n : n;
+    ground=(gv<0 || (gv==0 && dot(ground,l)<0)) ? -ground : ground;
+    float retain=lerp(1,(1-variance)*smoothstep(0,.2,abs(nv)),filter);
+    // C: purely terrain-aligned broad sheen, to isolate aggregate response.
+    // B: detailed near normals converge to a common local ground normal.
+    bool aggregate=_SpecularModel>1.5;
+    retain=aggregate?0:retain;
+    float3 blended=lerp(ground,n,retain);
+    blended*=rsqrt(max(dot(blended,blended),1e-8));
+    // Perceptual roughness is broadened by unresolved variation, with a small
+    // baseline broadening for vertex-sampled highlights. The original control
+    // still scales the amount of filtering inside GrassSpecular.
+    float roughnessVariance=max(variance,aggregate?.65:.22);
+    // Specular occlusion follows the root darkening and inherited AO rather
+    // than tinting dielectric reflection by diffuse albedo.
+    float root=1-saturate(bladeT);
+    float occlusion=lerp(1,saturate(ao),saturate(_BakedAOInfluence))
+                   *(1-saturate(_RootAO)*root*root);
+    return GrassSpecular(v,l,blended,1-roughnessVariance,fade)*occlusion;
+}
+// WG_SPECULAR_FILTERED_END
 #endif
 
 // Legacy SH is deliberately unchanged for disabled / unavailable Light Volumes.

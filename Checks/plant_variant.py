@@ -2,7 +2,20 @@
 from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'Tools'))
-from generate_shadow_passes import forward_only
+from generate_shadow_passes import forward_only as raw_forward_only
+import re
+
+def forward_only(text):
+    text=raw_forward_only(text)
+    text=re.sub(r'^.*_SpecularModel\("[^\n]*\n','',text,flags=re.M)
+    old='''                // Actual rendering eye for near reflections; fade through the middle/far
+                // LODs. No glossy aggregate surface and no change to blade coverage.
+                float specularFade=1-smoothstep(_Distances.x,_Distances.z,d);
+                o.specular=GrassSpecular(GrassSpecularView(world),lightDir,n,screenDetail,specularFade);
+'''
+    text=re.sub(r'^                // WG_SPECULAR_FILTERED_BEGIN\n.*?^                // WG_SPECULAR_FILTERED_END\n',old,text,flags=re.M|re.S)
+    text=re.sub(r'^// WG_SPECULAR_FILTERED_BEGIN\n.*?^// WG_SPECULAR_FILTERED_END\n','',text,flags=re.M|re.S)
+    return text
 
 def without_plants(text):
     # Historical baselines cover the forward pass; the new independent shadow

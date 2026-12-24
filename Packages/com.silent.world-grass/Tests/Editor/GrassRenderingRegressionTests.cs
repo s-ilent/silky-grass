@@ -203,6 +203,36 @@ namespace WorldGrass.Editor.Tests
             Assert.Less(CountMagentaPixels(),magenta*.2);
         }
 
+        [TestCase(GrassPlacementStorage.ExplicitRoots)]
+        [TestCase(GrassPlacementStorage.SurfaceField)]
+        [TestCase(GrassPlacementStorage.TriangleRecords)]
+        public void SpecularComparisonModesRender(GrassPlacementStorage storage)
+        {
+            authoring.settings.placementStorage=storage;
+            Object.FindObjectOfType<Light>().transform.rotation=Quaternion.Euler(8f,-35f,0f);
+            Assert.IsTrue(EditorSceneManager.SaveScene(SceneManager.GetActiveScene()));
+            GrassSceneAuthoring.Build(authoring,null,assetPath);
+            patch=GrassSceneAuthoring.OwnedPatch(authoring);
+            var materials=patch.Materials(false);
+            Assert.IsNotEmpty(materials);
+            foreach(var m in materials)
+            {
+                Assert.IsTrue(m.HasProperty("_SpecularModel"));
+                Assert.AreEqual(1f,m.GetFloat("_SpecularModel"));
+                m.SetFloat("_Specular",1f);m.EnableKeyword("WG_SPECULAR");
+                m.SetFloat("_SpecularFiltering",1f);
+            }
+            foreach(float mode in new[]{0f,1f,2f})
+            {
+                foreach(var m in materials)m.SetFloat("_SpecularModel",mode);
+                double r,g,b;
+                var luma=RenderCropLuma(out r,out g,out b);
+                Assert.Greater(luma,.01,"Unexpected dark output for mode "+mode);
+                Assert.AreEqual(0,CountMagentaPixels(),"Possible shader compilation failure for mode "+mode);
+                Assert.IsTrue(materials.All(m=>!ShaderUtil.ShaderHasError(m.shader)));
+            }
+        }
+
         [Test]
         public void MixedPrecisionTintMatchesFp32Brightness()
         {

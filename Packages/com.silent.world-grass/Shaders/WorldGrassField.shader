@@ -8,6 +8,7 @@ Shader "World Grass/Opaque Surface Field"
         _SpecularStrength("Specular strength",Range(0,1))=.8
         _SpecularRoughness("Specular roughness",Range(.4,1))=.48
         _SpecularFiltering("Distant highlight filtering",Range(0,1))=1
+        [HideInInspector] _SpecularModel("Specular comparison model",Float)=1
         [Toggle(WG_TRANSMISSION)] _Transmission("Transmission",Float)=0
         _TransmissionStrength("Transmission strength",Range(0,1))=.5
         _TransmissionColor("Transmission colour",Color)=(1,.85,.45,1)
@@ -431,10 +432,13 @@ Shader "World Grass/Opaque Surface Field"
                 o.transmission=GrassTransmission(transmissionView,lightDir,n,transmissionDetail);
                 #endif
                 #if defined(WG_SPECULAR)
-                // Actual rendering eye for near reflections; fade through the middle/far
-                // LODs. No glossy aggregate surface and no change to blade coverage.
+                // WG_SPECULAR_FILTERED_BEGIN
+                // Use the actual rendering eye for reflections, but stable root-based
+                // width/distance for filtering. No change to geometry or coverage.
                 float specularFade=1-smoothstep(_Distances.x,_Distances.z,d);
-                o.specular=GrassSpecular(GrassSpecularView(world),lightDir,n,screenDetail,specularFade);
+                o.specular=GrassVegetationSpecular(GrassSpecularView(world),lightDir,n,groundNormal,
+                    projected,screenDetail,d,specularFade,surface.a,t);
+                // WG_SPECULAR_FILTERED_END
                 #endif
                 o.ambient=GrassAmbient(root,h,groundNormal,n,detail,surface.a);
                 float3 baseTint=lerp(_RootColor.rgb,_TipColor.rgb,t);
