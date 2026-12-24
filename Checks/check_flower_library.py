@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
 ROOT=P/'Editor/Flower Library'
-EXPECTED={'Field Poppy':[(269,352),(99,96),(77,70)],'Baby Blue Eyes':[(343,400),(185,168),(120,106)],'Common Daisy':[(352,388),(225,208),(107,86)],'Meadow Buttercup':[(323,374),(186,170),(138,122)],'White Clover':[(588,656),(272,244),(160,134)],'Garden Cosmos':[(547,634),(275,254),(208,188)],'English Lavender':[(1011,1296),(522,624),(288,330)],'Sweet Violet':[(408,510),(173,168),(122,108)],'Red Spider Lily':[(1036,1170),(526,534),(369,342)],'Woodland Fern':[(805,670),(485,370),(345,260)],'Meadow Foxtail':[(579,688),(264,318),(168,172)],'Cotton Grass':[(753,818),(456,456),(261,274)],'Broadleaf Plantain':[(266,322),(161,154),(140,126)]}
+EXPECTED={'Field Poppy':[(269,352),(99,96),(77,70)],'Baby Blue Eyes':[(343,400),(185,168),(120,106)],'Common Daisy':[(352,388),(225,208),(107,86)],'Meadow Buttercup':[(323,374),(186,170),(138,122)],'White Clover':[(588,656),(272,244),(160,134)],'Garden Cosmos':[(547,634),(275,254),(208,188)],'English Lavender':[(579,744),(306,336),(168,174)],'Sweet Violet':[(408,510),(173,168),(122,108)],'Red Spider Lily':[(866,950),(466,474),(309,282)],'Woodland Fern':[(805,670),(485,370),(345,260)],'Meadow Foxtail':[(579,688),(264,318),(168,172)],'Cotton Grass':[(753,818),(456,456),(261,274)],'Broadleaf Plantain':[(266,322),(161,154),(140,126)]}
 class FlowerLibrary(unittest.TestCase):
     def test_public_mesh_contract(self):
         self.assertEqual({p.stem for p in ROOT.glob('*.wgplant')},set(EXPECTED))
@@ -63,12 +63,27 @@ class FlowerLibrary(unittest.TestCase):
         self.assertEqual(len(guids),len(set(guids)))
         importer=re.search(r'^guid: ([a-f0-9]{32})$',(P/'Editor/GrassPlantFileImporter.cs.meta').read_text(),re.M).group(1)
         for name in EXPECTED:self.assertIn('guid: '+importer,(ROOT/(name+'.wgplant.meta')).read_text())
-    def test_hero_plant_triangle_attributes_unchanged(self):
-        reference=json.loads((Path(__file__).parent/'hero_plant_triangle_sha256.json').read_text())
+    def test_hero_plant_simplified_triangle_attributes(self):
+        reference=json.loads((Path(__file__).parent/'hero_plant_simplified_sha256.json').read_text())
         for name,hashes in reference.items():
             for lod,digest in zip(json.loads((ROOT/(name+'.wgplant')).read_text())['lods'],hashes):
                 stream=[[lod[k][i] for k in ('positions','normals','colors')] for i in lod['indices']]
                 self.assertEqual(hashlib.sha256(json.dumps(stream,separators=(',',':'),sort_keys=True).encode()).hexdigest(),digest)
+    def test_hero_plant_organ_counts_and_carriers(self):
+        # Organ counts are independent of the exact indexed attribute hashes.
+        for name,expected in {'English Lavender':[81,57,33],'Red Spider Lily':[96,56,46]}.items():
+            for i,lod in enumerate(json.loads((ROOT/(name+'.wgplant')).read_text())['lods']):
+                parent=list(range(len(lod['positions'])))
+                def find(x):
+                    while parent[x]!=x:
+                        parent[x]=parent[parent[x]];x=parent[x]
+                    return x
+                for a,b,c in zip(*[iter(lod['indices'])]*3):
+                    parent[find(b)]=find(a);parent[find(c)]=find(a)
+                self.assertEqual(len({find(v) for v in range(len(parent))}),expected[i])
+                if i==0:
+                    self.assertLessEqual(64*len(parent),65535)
+                    self.assertGreater(128*len(parent),65535)
     def test_baseline_shader_hashes(self):
         for name,digest in json.loads((Path(__file__).parent/'grass_preview8_shader_sha256.json').read_text()).items():self.assertEqual(hashlib.sha256((P/'Shaders'/name).read_bytes()).hexdigest(),digest,name)
 if __name__=='__main__':unittest.main()

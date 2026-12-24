@@ -16,6 +16,7 @@ node Tools/FlowerLibrary/generate.mjs /path/to/ProcThreeTree-main 'Packages/com.
 node Tools/FlowerLibrary/generate2.mjs /path/to/ProcThreeTree-main 'Packages/com.silent.world-grass/Editor/Flower Library'
 node Tools/FlowerLibrary/generate3.mjs /path/to/ProcThreeTree-main 'Packages/com.silent.world-grass/Editor/Flower Library'
 python Tools/FlowerLibrary/compact.py 'Packages/com.silent.world-grass/Editor/Flower Library'
+python Tools/FlowerLibrary/simplify_hero.py 'Packages/com.silent.world-grass/Editor/Flower Library'
 python Tools/FlowerLibrary/render.py 'Packages/com.silent.world-grass/Editor/Flower Library' flower-library.png
 python Tools/FlowerLibrary/render.py 'Packages/com.silent.world-grass/Editor/Flower Library' flower-library-02.png --second
 python Tools/FlowerLibrary/render.py 'Packages/com.silent.world-grass/Editor/Flower Library' groundcover-library.png --third
@@ -26,3 +27,7 @@ python Tools/FlowerLibrary/render.py 'Packages/com.silent.world-grass/Editor/Flo
 All plants are stylized low-poly interpretations, not measured botanical replicas. LODs resample the native parametric surfaces, preserving root, main silhouette, organ positions and colour wherever feasible. Daisy reduces the ray petal count only at LOD 2. At distant bands some leaves are removed. Fine organ motion, independent flower-head shading and measured VR performance are not implemented here.
 
 The compaction step is required for the shipped preview 13 lavender and spider lily vertex counts. It merges only identical complete vertex attributes and remaps indices in place; it is idempotent and preserves triangle order.
+
+Preview 14 applies organ-aware topology reduction after compaction. It checks the preview 13 indexed attribute hashes and accepts already simplified outputs unchanged. No procedural dependencies are needed for the reduction itself. `Checks/hero_plant_triangle_sha256.json` retains the original input hashes; `Checks/hero_plant_simplified_sha256.json` records the new output.
+
+From the repository root, `python Tools/FlowerLibrary/compare_hero.py comparison.png --metrics comparison.json` compares preview 14 against preview 13 using six CPU-rendered views for each of the six LOD meshes. This measures static silhouette overlap and RGB error, not GPU time or wind.
