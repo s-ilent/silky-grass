@@ -38,8 +38,8 @@ def font(sz,bold=False):
     return ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans'+('-Bold' if bold else '')+'.ttf',sz)
 
 def main():
-    root=Path(sys.argv[1]); names=['Field Poppy','Baby Blue Eyes','Common Daisy','Meadow Buttercup']; W=1440; H=1145
-    im=Image.new('RGB',(W,H),'#e3e5e0'); d=ImageDraw.Draw(im);d.text((24,18),'WORLD GRASS   /   FLOWER LIBRARY 01',font=font(27,True),fill='#283c2a');d.text((24,55),'Actual indexed meshes  •  Opaque vertex colours  •  Native Plant Lab geometry',font=font(18),fill='#4d594e')
+    root=Path(sys.argv[1]); second='--second' in sys.argv; names=['White Clover','Garden Cosmos','English Lavender','Sweet Violet','Red Spider Lily'] if second else ['Field Poppy','Baby Blue Eyes','Common Daisy','Meadow Buttercup']; W=360*len(names); H=1145
+    im=Image.new('RGB',(W,H),'#e3e5e0'); d=ImageDraw.Draw(im);d.text((24,18),'WORLD GRASS   /   FLOWER LIBRARY '+('02' if second else '01'),font=font(27,True),fill='#283c2a');d.text((24,55),'Actual indexed meshes  •  Opaque vertex colours  •  Native Plant Lab geometry',font=font(18),fill='#4d594e')
     for i,name in enumerate(names):
         l=json.loads((root/(name+'.wgplant')).read_text())['lods']; extent=arrays(l[0])[0]; x=i*360
         d.text((x+18,93),name,font=font(21,True),fill='#243727'); d.text((x+18,122),f'{extent[:,1].max()*100:.0f} cm high',font=font(15),fill='#46594b')
@@ -65,4 +65,4 @@ def field(root,path):
     im=render(l,p,az=35,elev=38,size=(1250,850),top=True); final=Image.new('RGB',(1250,925),'#e3e5e0');final.paste(im,(0,0));d=ImageDraw.Draw(final);d.text((22,856),'Mixed flower bed  /  64 actual meshes  /  0.94 × 0.94 m',font=font(23,True),fill='#283c2a');d.text((22,889),'Offline static geometry study • LOD 0 • no grass, wind, Unity lighting or runtime benchmark',font=font(16),fill='#46594b');final.save(path)
 if __name__=='__main__':
     main()
-    if len(sys.argv)>3:field(Path(sys.argv[1]),sys.argv[3])
+    if len(sys.argv)>3 and sys.argv[3]!='--second':field(Path(sys.argv[1]),sys.argv[3])

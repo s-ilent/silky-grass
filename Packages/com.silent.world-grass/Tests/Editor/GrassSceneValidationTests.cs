@@ -53,7 +53,7 @@ namespace WorldGrass.Editor.Tests
             // Support both the explicit validation fixture directory and the Package Manager import path.
             const string fixture = "Assets/WorldGrassSamples";
             var package = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(GrassPatch).Assembly);
-            string imported = "Assets/Samples/World Grass/" + (package != null ? package.version : "0.31.0-preview.10");
+            string imported = "Assets/Samples/World Grass/" + (package != null ? package.version : "0.31.0-preview.11");
             TestRangeFolder = AssetDatabase.IsValidFolder(fixture + "/TestRange") ? fixture + "/TestRange" : imported + "/Visual Test Range";
             BenchmarkFolder = AssetDatabase.IsValidFolder(fixture + "/RendererBenchmark") ? fixture + "/RendererBenchmark" : imported + "/Standalone Renderer Benchmark (not for VRChat)";
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);

@@ -1,6 +1,6 @@
-# Flower library 01 — source recipe
+# Flower library 01–02 — source recipes
 
-Four hand-authored procedural botanical recipes for the public `wgplant` v1 asset format. Uses Plant Lab's native upstream TreeGen `makeBrush` surface, blade, bead and stem primitives. No stock plant geometry, texture cards or generated image data are copied. All generated meshes are editable/importable via the same public format as third-party plants.
+Nine hand-authored procedural botanical recipes for the public `wgplant` v1 asset format. Uses Plant Lab's native upstream TreeGen `makeBrush` surface, blade, bead and stem primitives. No stock plant geometry, texture cards or generated image data are copied. All generated meshes are editable/importable via the same public format as third-party plants.
 
 ## Reproduce
 
@@ -13,7 +13,9 @@ Extract the former, unpack the latter inside its `node_modules/three` with `tar 
 
 ```
 node Tools/FlowerLibrary/generate.mjs /path/to/ProcThreeTree-main 'Packages/com.silent.world-grass/Editor/Flower Library'
+node Tools/FlowerLibrary/generate2.mjs /path/to/ProcThreeTree-main 'Packages/com.silent.world-grass/Editor/Flower Library'
 python Tools/FlowerLibrary/render.py 'Packages/com.silent.world-grass/Editor/Flower Library' flower-library.png
+python Tools/FlowerLibrary/render.py 'Packages/com.silent.world-grass/Editor/Flower Library' flower-library-02.png --second
 ```
 
 `render.py` uses NumPy and Pillow, a simple orthographic CPU depth-buffer renderer with interpolated normals and vertex colours. It is not a Unity capture. The source can be regenerated without changing asset GUIDs; leave the existing `.meta` files intact. The procedural dependency is used offline only; the package contains complete generated geometry. See the upstream license in this folder.

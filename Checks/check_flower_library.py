@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
 ROOT=P/'Editor/Flower Library'
-EXPECTED={'Field Poppy':[(269,352),(99,96),(77,70)],'Baby Blue Eyes':[(343,400),(185,168),(120,106)],'Common Daisy':[(352,388),(225,208),(107,86)],'Meadow Buttercup':[(323,374),(186,170),(138,122)]}
+EXPECTED={'Field Poppy':[(269,352),(99,96),(77,70)],'Baby Blue Eyes':[(343,400),(185,168),(120,106)],'Common Daisy':[(352,388),(225,208),(107,86)],'Meadow Buttercup':[(323,374),(186,170),(138,122)],'White Clover':[(588,656),(272,244),(160,134)],'Garden Cosmos':[(547,634),(275,254),(208,188)],'English Lavender':[(1206,1296),(639,624),(348,330)],'Sweet Violet':[(408,510),(173,168),(122,108)],'Red Spider Lily':[(1152,1170),(580,534),(402,342)]}
 class FlowerLibrary(unittest.TestCase):
     def test_public_mesh_contract(self):
         self.assertEqual({p.stem for p in ROOT.glob('*.wgplant')},set(EXPECTED))
@@ -26,6 +26,16 @@ class FlowerLibrary(unittest.TestCase):
         for name in EXPECTED:
             l=json.loads((ROOT/(name+'.wgplant')).read_text())['lods'][0];v=np.array([[p[k] for k in 'xyz'] for p in l['positions']]);c=np.array([[p[k] for k in 'rgba'] for p in l['colors']]);h=v[:,1].max();pigment=c[(v[:,1]>h*.82)&(c[:,3]==0),:3];hues[name]=np.mean(pigment,axis=0)
         self.assertGreater(hues['Field Poppy'][0],hues['Field Poppy'][1]*2);self.assertGreater(hues['Baby Blue Eyes'][2],hues['Baby Blue Eyes'][0]);self.assertGreater(hues['Common Daisy'].min(),.3);self.assertLess(hues['Meadow Buttercup'][2],hues['Meadow Buttercup'][0]*.15)
+    def test_second_collection_pigmentation(self):
+        for name in ['White Clover','Garden Cosmos','English Lavender','Sweet Violet','Red Spider Lily']:
+            for lod in json.loads((ROOT/(name+'.wgplant')).read_text())['lods']:
+                c=np.array([[p[k] for k in 'rgba'] for p in lod['colors']]);v=np.array([[p[k] for k in 'xyz'] for p in lod['positions']]);pig=c[(v[:,1]>.82*v[:,1].max())&(c[:,3]==0),:3]
+                if name=='White Clover':self.assertGreater(pig.mean(),.25)
+                elif name=='Red Spider Lily':self.assertGreater(pig[:,0].mean(),pig[:,1].mean()*2)
+                elif name=='English Lavender':self.assertGreater(pig[:,2].mean(),pig[:,1].mean()*1.5)
+                elif name=='Sweet Violet':
+                    ix=np.array(lod['indices']).reshape(-1,3);area=np.linalg.norm(np.cross(v[ix[:,1]]-v[ix[:,0]],v[ix[:,2]]-v[ix[:,0]]),axis=1);top=(v[ix,1].mean(1)>.82*v[:,1].max())&(c[ix,3].max(1)==0);visible=np.average(c[ix,:3].mean(1)[top],axis=0,weights=area[top]);self.assertGreater(visible[2],visible[1]*1.5)
+                else:self.assertGreater(pig[:,0].mean(),pig[:,1].mean()*1.3)
     def test_existing_inspector_only_adds_on_demand(self):
         lib=(P/'Editor/GrassFlowerLibrary.cs').read_text();inspector=(P/'Editor/GrassPatchEditor.cs').read_text();self.assertIn('AssetDatabase.LoadAssetAtPath<GrassPlantTemplate>',lib);self.assertEqual(inspector.count('GrassFlowerLibrary.Profiles()'),1);self.assertIn('GrassSpeciesLibrary.Profiles().Concat(GrassFlowerLibrary.Profiles())',inspector);self.assertNotIn('MenuItem',lib);self.assertNotIn('CreateAsset',lib)
         for name in EXPECTED:self.assertIn('Profile("'+name+'"',lib)

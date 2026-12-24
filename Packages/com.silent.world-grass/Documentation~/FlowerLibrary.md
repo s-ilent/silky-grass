@@ -1,6 +1,6 @@
-# Flower library 01 (preview 10)
+# Flower library 01–02 (preview 11)
 
-Four new custom templates are available under **Species → Add built-in preset…** in the existing Grass System inspector. They use ordinary `.wgplant` importer assets in `Editor/Flower Library`, the same public format available to any modeller, not hardcoded shader geometry. They are data-only; do not need to import a sample. Adding a preset creates an independent species recipe, sharing its template asset, and does not change existing density or weights. Set default grass weight to zero for a pure bed. Adjust height and spread as required.
+Nine custom templates are available under **Species → Add built-in preset…** in the existing Grass System inspector. They use ordinary `.wgplant` importer assets in `Editor/Flower Library`, the same public format available to any modeller, not hardcoded shader geometry. They are data-only; do not need to import a sample. Adding a preset creates an independent species recipe, sharing its template asset, and does not change existing density or weights. Set default grass weight to zero for a pure bed. Adjust height and spread as required.
 
 | Species | Height / spread (metres) | Vertices LOD 0/1/2 | Triangles LOD 0/1/2 | Starting pure-bed density (roots/m²) |
 |---|---|---|---|---|
@@ -8,7 +8,14 @@ Four new custom templates are available under **Species → Add built-in preset�
 | Baby Blue Eyes | .130 / .084 | 343/185/120 | 400/168/106 | 90 |
 | Common Daisy | .111 / .082 | 352/225/107 | 388/208/86 | 115 |
 | Meadow Buttercup | .242 / .098 | 323/186/138 | 374/170/122 | 64 |
+| White Clover | .118 / .120 | 588/272/160 | 656/244/134 | 55 |
+| Garden Cosmos | .488 / .211 | 547/275/208 | 634/254/188 | 16 |
+| English Lavender | .360 / .114 | 1206/639/348 | 1296/624/330 | 12 |
+| Sweet Violet | .128 / .134 | 408/173/122 | 510/168/108 | 50 |
+| Red Spider Lily | .480 / .270 | 1152/580/402 | 1170/534/342 | 10 |
 
 These densities are authoring starting points, not benchmark results. The relatively detailed near meshes prioritize recognisable shape; they are not the final performance-selected variants. Default mixture weights remain low for scattered flowers in ordinary grass. Pigment is linear vertex RGB; foliage has a little ground-colour influence while blooms have none. The actual flower shapes and all three LODs are generated offline from Plant Lab's native surface primitives. Generation and inspection source live in `Tools/FlowerLibrary` at repository root. No runtime dependency on Plant Lab, Three.js or the modelling recipe.
 
-Inspect by adding the four presets to a Grass System, enabling planting preview and building. Use the existing saved test range plots if desired. The new Unity integration test loads the actual package templates, checks the decreasing LOD counts and bakes a mixed custom field. It must still be executed in Unity. Offline inspection is static mesh geometry, not a simulation of the material or wind. No shader, runtime, baker, root-placement or carrier change is made in this release.
+Inspect by adding the presets to a Grass System, enabling planting preview and building. Use the existing saved test range plots if desired. The new Unity integration test loads the actual package templates, checks the decreasing LOD counts and bakes a mixed custom field. It must still be executed in Unity. Offline inspection is static mesh geometry, not a simulation of the material or wind. No shader, runtime, baker, root-placement or carrier change is made in this release.
+
+Collection 02 introduces three-part clover leaves and clustered florets, divided cosmos foliage, clustered lavender spikes, a tilted asymmetric violet corolla, and a leafless spider-lily scape with a multi-flower umbel and filament geometry. LOD simplification reduces organ tessellation first and then some leaflet/floret/stamen counts. Lavender and spider lily are relatively expensive hero groundcover; their recommended density is deliberately low. The flower library remains a data-only extension, not a new renderer.

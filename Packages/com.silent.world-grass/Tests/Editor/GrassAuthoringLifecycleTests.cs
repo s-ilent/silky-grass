@@ -800,7 +800,7 @@ namespace WorldGrass.Editor.Tests
         public void BundledFlowersUsePublicTemplatesAndCanBakeTogether()
         {
             var profiles=GrassFlowerLibrary.Profiles().ToArray();
-            Assert.AreEqual(4,profiles.Length,"All four package templates must import successfully");
+            Assert.AreEqual(9,profiles.Length,"All nine package templates must import successfully");
             foreach(var profile in profiles)
             {
                 Assert.AreEqual(GrassGeometryFamily.Custom,profile.geometry);
@@ -820,7 +820,7 @@ namespace WorldGrass.Editor.Tests
             Assert.AreEqual(128,patch.rootCount);
             Assert.IsTrue(patch.Materials(false).All(m=>m.shader.name.Contains("Custom Plant")));
             Reload();
-            Assert.AreEqual(4,authoring.settings.species.Length);
+            Assert.AreEqual(9,authoring.settings.species.Length);
             Assert.IsTrue(authoring.settings.species.All(s=>s.plantTemplate));
         }
 

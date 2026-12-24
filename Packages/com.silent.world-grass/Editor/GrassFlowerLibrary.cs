@@ -23,7 +23,12 @@ namespace WorldGrass.Editor
                 Profile("Field Poppy",.018f,.312f,.141f,.10f,.48f),
                 Profile("Baby Blue Eyes",.025f,.130f,.084f,.08f,.40f),
                 Profile("Common Daisy",.018f,.111f,.082f,.05f,.32f),
-                Profile("Meadow Buttercup",.018f,.242f,.098f,.10f,.50f)
+                Profile("Meadow Buttercup",.018f,.242f,.098f,.10f,.50f),
+                Profile("White Clover",.022f,.118f,.120f,.06f,.36f),
+                Profile("Garden Cosmos",.010f,.488f,.211f,.13f,.65f),
+                Profile("English Lavender",.008f,.360f,.114f,.08f,.38f),
+                Profile("Sweet Violet",.018f,.128f,.134f,.06f,.35f),
+                Profile("Red Spider Lily",.006f,.480f,.270f,.10f,.45f)
             };
             foreach(var profile in profiles)if(profile!=null)yield return profile;
         }
