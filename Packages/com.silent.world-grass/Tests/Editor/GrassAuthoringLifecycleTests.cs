@@ -196,6 +196,44 @@ namespace WorldGrass.Editor.Tests
             var ex=Assert.Throws<GrassSurfaceField.OverlappingSurfacesException>(()=>Bake());StringAssert.Contains("overlapping planting surfaces",ex.Message);
         }
         [Test]
+        public void TriangleOccupancyPlannerIsLosslessAndDoesNotIncreaseGrassDraws()
+        {
+            var bucket=new GrassTrianglePlacement.Bucket{profile=0,capacity=64};
+            int id=0;
+            for(int x=0;x<40;x++)for(int z=0;z<40;z++)
+            {
+                var list=new List<GrassTrianglePlacement.Work>();
+                int n=x==0&&z==0?128:1;
+                for(int j=0;j<n;j++)list.Add(new GrassTrianglePlacement.Work{triangle=id++,first=64*j});
+                bucket.tiles.Add(new Vector2Int(x,z),list);
+            }
+            var rings=GrassTrianglePlacement.Windows(new Vector3(12,24,48));var verts=new[]{7,5,3};
+            var old=GrassTrianglePlacement.Cost(bucket,rings,verts,65535);
+            var plan=GrassTrianglePlacement.PlanBuckets(bucket,rings,verts,65535,false);
+            Assert.AreEqual(2,plan.Length);
+            var costs=plan.Select(p=>GrassTrianglePlacement.Cost(p,rings,verts,65535)).ToArray();
+            Assert.That(costs.Sum(c=>c.vertices),Is.LessThan(old.vertices/10));
+            Assert.That(costs.Sum(c=>c.draws),Is.LessThanOrEqualTo(old.draws));
+            CollectionAssert.AreEquivalent(bucket.tiles.Keys,plan.SelectMany(p=>p.tiles.Keys));
+            foreach(var p in plan)foreach(var e in p.tiles)Assert.AreSame(bucket.tiles[e.Key],e.Value);
+            // A uniformly populated region has no useful occupancy split.
+            foreach(var e in bucket.tiles)e.Value.RemoveRange(1,e.Value.Count-1);
+            Assert.AreSame(bucket,GrassTrianglePlacement.PlanBuckets(bucket,rings,verts,65535,false).Single());
+        }
+        [Test]
+        public void TriangleOccupancyPlannerSeparatesDistantIslands()
+        {
+            var bucket=new GrassTrianglePlacement.Bucket{profile=0,capacity=64};
+            foreach(int origin in new[]{0,80})for(int x=origin;x<origin+3;x++)for(int z=0;z<3;z++)
+                bucket.tiles.Add(new Vector2Int(x,z),Enumerable.Range(0,4).Select(i=>new GrassTrianglePlacement.Work{triangle=i,first=64*i}).ToList());
+            var rings=GrassTrianglePlacement.Windows(new Vector3(12,24,48));var verts=new[]{7,5,3};
+            var old=GrassTrianglePlacement.Cost(bucket,rings,verts,65535);
+            var plan=GrassTrianglePlacement.PlanBuckets(bucket,rings,verts,65535,false);
+            Assert.AreEqual(2,plan.Length);
+            Assert.That(plan.Sum(p=>GrassTrianglePlacement.Cost(p,rings,verts,65535).vertices),Is.LessThan(old.vertices));
+            Assert.That(plan.Sum(p=>GrassTrianglePlacement.Cost(p,rings,verts,65535).draws),Is.LessThanOrEqualTo(old.draws));
+        }
+        [Test]
         public void TrianglePlacementExceedsLegacyRootBudgetAndKeepsStableOutput()
         {
             var s=authoring.settings;s.placementStorage=GrassPlacementStorage.TriangleRecords;

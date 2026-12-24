@@ -110,8 +110,39 @@ class TrianglePlacement(unittest.TestCase):
         for n in (1,2,1000):self.assertGreater(n*64+n*16,n*64)
         self.assertEqual(int(f32(15|(65535<<4))),1048575)
 
+    def test_occupancy_partition_reference(self):
+        def cost(tiles,distances=(12,24,48),vertices=(7,5,3),capacity=64):
+            width=max(x for x,z in tiles)-min(x for x,z in tiles)+1
+            height=max(z for x,z in tiles)-min(z for x,z in tiles)+1
+            peak=max(tiles.values());v=d=0
+            for lod,vpb in enumerate(vertices):
+                areas=[w*h for x,z,w,h in windows(distances,lod)]
+                if width*height<sum(areas):areas=[width*height]
+                for a in areas:
+                    slots=a*peak*(capacity//4**lod)
+                    v+=slots*vpb;d+=math.ceil(slots/(65535//vpb))
+            return v,d
+        def split(tiles,condition):
+            a={k:n for k,n in tiles.items() if condition(k,n)}
+            b={k:n for k,n in tiles.items() if not condition(k,n)}
+            self.assertFalse(a.keys()&b.keys());self.assertEqual(a|b,tiles)
+            return tuple(x+y for x,y in zip(cost(a),cost(b)))
+        hotspot={(x,z):128 if (x,z)==(0,0) else 1 for x in range(40) for z in range(40)}
+        self.assertEqual(cost(hotspot),(11175936,172))
+        self.assertEqual(split(hotspot,lambda k,n:n<=1),(156432,9))
+        islands={(x,z):4 for start in (0,80) for x in range(start,start+3) for z in range(3)}
+        self.assertEqual(cost(islands),(308464,7))
+        self.assertEqual(split(islands,lambda k,n:k[0]<=41),(38880,6))
+        uniform={(x,z):1 for x in range(40) for z in range(40)}
+        self.assertGreater(split(uniform,lambda k,n:k[0]<=19)[0],cost(uniform)[0])
+        rng=random.Random(119)
+        for _ in range(2000):
+            cam=rng.uniform(-1000,1000);origin=rng.randint(-256,256)
+            self.assertEqual(math.floor((cam-origin*4)/4)+origin,math.floor(cam/4))
+
     def test_source_contracts(self):
         baker=(P/'Editor/WorldGrassBaker.cs').read_text();tri=(P/'Editor/GrassTrianglePlacement.cs').read_text();shader=(P/'Shaders/GrassTriangles.cginc').read_text();renderer=(P/'Shaders/WorldGrassTriangles.shader').read_text();field=(P/'Shaders/WorldGrassField.shader').read_text();inspector=(P/'Editor/GrassPatchEditor.cs').read_text()
+        self.assertIn('PlanBuckets(original,rings,vertices,vertexLimit',tri);self.assertIn('GrassTrianglePlacement.BucketWindows(bucket.width,bucket.height,windows)',baker)
         self.assertIn('RecordTexels=4',tri);self.assertIn('baseIndex=geometryId*4u',shader)
         self.assertIn('b.PairTexture(bucket.works',baker);self.assertIn('b.FloatTexture(packed.records',baker)
         self.assertIn('id=ProfileRecordCount',tri);self.assertIn('if(geometryId<0)',tri)

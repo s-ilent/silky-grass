@@ -220,20 +220,106 @@ namespace WorldGrass.Editor
             }
             return packed;
         }
-        internal IEnumerable<PackedBucket> Pack()
+        // Keep the window selection and the allocator's cost model identical.
+        internal static GrassSurfaceField.Window[] BucketWindows(int width,int height,GrassSurfaceField.Window[] rings)
         {
-            foreach(var bucket in buckets.Values.OrderBy(b=>b.profile).ThenBy(b=>b.capacity).ThenBy(b=>b.region.x).ThenBy(b=>b.region.y))
+            var result=new List<GrassSurfaceField.Window>();
+            for(int lod=0;lod<3;lod++)
             {
-                int minX=bucket.tiles.Keys.Min(k=>k.x),minZ=bucket.tiles.Keys.Min(k=>k.y);
-                int width=bucket.tiles.Keys.Max(k=>k.x)-minX+1,height=bucket.tiles.Keys.Max(k=>k.y)-minZ+1;
-                var headers=new Color[width*height];var work=new List<Color>();int peak=0;
-                foreach(var entry in bucket.tiles.OrderBy(x=>x.Key.y).ThenBy(x=>x.Key.x))
+                var ring=rings.Where(w=>w.lod==lod).ToArray();
+                if(DirectWindow(width,height,ring))result.Add(new GrassSurfaceField.Window{x=0,z=0,width=width,height=height,lod=lod});
+                else result.AddRange(ring);
+            }
+            return result.ToArray();
+        }
+        internal static bool DirectWindow(int width,int height,IEnumerable<GrassSurfaceField.Window> ring)=>(long)width*height<ring.Sum(w=>w.Slots);
+        internal struct CarrierCost
+        {
+            internal long vertices,draws,atlasTexels;
+            internal bool valid;
+        }
+        static int AtlasTexels(int count)
+        {
+            int w=Mathf.Min(1024,Mathf.NextPowerOfTwo(Mathf.Max(1,count)));
+            return w*Mathf.Max(1,(count+w-1)/w);
+        }
+        internal static CarrierCost Cost(Bucket bucket,GrassSurfaceField.Window[] rings,int[] verticesPerRoot,int vertexLimit)
+        {
+            int width=bucket.tiles.Keys.Max(k=>k.x)-bucket.tiles.Keys.Min(k=>k.x)+1;
+            int height=bucket.tiles.Keys.Max(k=>k.y)-bucket.tiles.Keys.Min(k=>k.y)+1;
+            int peak=bucket.tiles.Values.Max(x=>x.Count);
+            long work=bucket.tiles.Values.Sum(x=>(long)x.Count);
+            var cost=new CarrierCost{valid=work<MaxExactIndex};
+            if(!cost.valid)return cost;
+            cost.atlasTexels=AtlasTexels(width*height)+AtlasTexels((int)work);
+            foreach(var w in BucketWindows(width,height,rings))
+            {
+                int v=verticesPerRoot[w.lod],maxSlots=vertexLimit/v;
+                long slots=w.Slots*peak*(bucket.capacity>>(2*w.lod));
+                if(slots>=MaxExactIndex || maxSlots<=0){cost.valid=false;return cost;}
+                cost.vertices+=slots*v;cost.draws+=(slots+maxSlots-1)/maxSlots;
+            }
+            return cost;
+        }
+        // At most one disjoint split per original region/capacity/profile. Try
+        // spatial and occupancy splits, but retain the original if the actual
+        // carrier allocation is not improved. No work references are copied or
+        // dropped; the same tile remains the owner of each reference.
+        internal static Bucket[] PlanBuckets(Bucket bucket,GrassSurfaceField.Window[] rings,int[] verticesPerRoot,int vertexLimit,bool complexPlant)
+        {
+            var baseline=Cost(bucket,rings,verticesPerRoot,vertexLimit);
+            var best=new[]{bucket};var bestCost=baseline;
+            if(bucket.tiles.Count<2)return best;
+            void TrySplit(Func<KeyValuePair<Vector2Int,List<Work>>,bool> left)
+            {
+                var a=new Bucket{profile=bucket.profile,capacity=bucket.capacity,region=bucket.region};
+                var b=new Bucket{profile=bucket.profile,capacity=bucket.capacity,region=bucket.region};
+                foreach(var entry in bucket.tiles)(left(entry)?a:b).tiles.Add(entry.Key,entry.Value);
+                if(a.tiles.Count==0||b.tiles.Count==0)return;
+                var ca=Cost(a,rings,verticesPerRoot,vertexLimit);var cb=Cost(b,rings,verticesPerRoot,vertexLimit);
+                if(!ca.valid||!cb.valid)return;
+                var cost=new CarrierCost{valid=true,vertices=ca.vertices+cb.vertices,draws=ca.draws+cb.draws,atlasTexels=ca.atlasTexels+cb.atlasTexels};
+                if(baseline.valid)
                 {
-                    int count=entry.Value.Count;if(work.Count+ (long)count>=MaxExactIndex)throw new InvalidOperationException("Triangle work atlas exceeds exact index capacity.");
-                    headers[(entry.Key.y-minZ)*width+entry.Key.x-minX]=new Color(work.Count,count,0,0);peak=Math.Max(peak,count);
-                    foreach(var item in entry.Value)work.Add(new Color(item.triangle,item.first,0,0));
+                    // No extra grass draws. Expensive plants may trade at most two
+                    // additional draws for a >=50% reduction in submitted vertices.
+                    long extra=complexPlant && cost.vertices*2<=baseline.vertices?2:0;
+                    if(cost.draws>baseline.draws+extra || cost.atlasTexels>baseline.atlasTexels*2)return;
+                    if(cost.vertices*100>baseline.vertices*85)return;
                 }
-                yield return new PackedBucket{profile=bucket.profile,capacity=bucket.capacity,peak=peak,width=width,height=height,origin=new Vector2Int(minX,minZ),headers=headers,works=work.ToArray()};
+                if(!bestCost.valid || cost.vertices<bestCost.vertices || (cost.vertices==bestCost.vertices && cost.draws<bestCost.draws))
+                {best=new[]{a,b};bestCost=cost;}
+            }
+            int minX=bucket.tiles.Keys.Min(k=>k.x),maxX=bucket.tiles.Keys.Max(k=>k.x);
+            int minZ=bucket.tiles.Keys.Min(k=>k.y),maxZ=bucket.tiles.Keys.Max(k=>k.y);
+            if(minX<maxX){int mid=minX+(maxX-minX)/2;TrySplit(e=>e.Key.x<=mid);}
+            if(minZ<maxZ){int mid=minZ+(maxZ-minZ)/2;TrySplit(e=>e.Key.y<=mid);}
+            var counts=bucket.tiles.Values.Select(v=>v.Count).OrderBy(n=>n).ToArray();
+            // Quantiles and half the peak catch both isolated hotspots and broader
+            // density bands without an unbounded search over every tile count.
+            foreach(int limit in new[]{counts[0],counts[counts.Length/2],counts[(int)((counts.Length-1)*.9)],counts[counts.Length-1]/2}.Distinct())
+                if(limit<counts[counts.Length-1])TrySplit(e=>e.Value.Count<=limit);
+            return best;
+        }
+        internal IEnumerable<PackedBucket> Pack(Func<int,Vector3> distances,Func<int,int,int> verticesPerRoot,int vertexLimit,Func<int,bool> complexPlant)
+        {
+            foreach(var original in buckets.Values.OrderBy(b=>b.profile).ThenBy(b=>b.capacity).ThenBy(b=>b.region.x).ThenBy(b=>b.region.y))
+            {
+                var rings=Windows(distances(original.profile));
+                var vertices=Enumerable.Range(0,3).Select(lod=>verticesPerRoot(original.profile,lod)).ToArray();
+                foreach(var bucket in PlanBuckets(original,rings,vertices,vertexLimit,complexPlant(original.profile)))
+                {
+                    int minX=bucket.tiles.Keys.Min(k=>k.x),minZ=bucket.tiles.Keys.Min(k=>k.y);
+                    int width=bucket.tiles.Keys.Max(k=>k.x)-minX+1,height=bucket.tiles.Keys.Max(k=>k.y)-minZ+1;
+                    var headers=new Color[width*height];var work=new List<Color>();int peak=0;
+                    foreach(var entry in bucket.tiles.OrderBy(x=>x.Key.y).ThenBy(x=>x.Key.x))
+                    {
+                        int count=entry.Value.Count;if(work.Count+ (long)count>=MaxExactIndex)throw new InvalidOperationException("Triangle work atlas exceeds exact index capacity.");
+                        headers[(entry.Key.y-minZ)*width+entry.Key.x-minX]=new Color(work.Count,count,0,0);peak=Math.Max(peak,count);
+                        foreach(var item in entry.Value)work.Add(new Color(item.triangle,item.first,0,0));
+                    }
+                    yield return new PackedBucket{profile=bucket.profile,capacity=bucket.capacity,peak=peak,width=width,height=height,origin=new Vector2Int(minX,minZ),headers=headers,works=work.ToArray()};
+                }
             }
         }
         internal static GrassSurfaceField.Window[] Windows(GrassSettings s)=>Windows(GrassSpeciesVisibility.Full(s));

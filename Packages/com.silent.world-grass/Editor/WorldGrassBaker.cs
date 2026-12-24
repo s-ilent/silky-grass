@@ -941,7 +941,9 @@ namespace WorldGrass.Editor
                 long bytes=(long)records.width*records.height*16,totalSlots=0;int index=0;
                 Texture2D bakedLight=null;if(packed.bakedLight!=null){int w=Mathf.Min(AtlasWidth,Mathf.NextPowerOfTwo(Mathf.Max(1,packed.triangleCount))),h=(packed.triangleCount+w-1)/w;var data=packed.bakedLight;Array.Resize(ref data,w*h);bakedLight=b.Save(GrassGroundLightmap.Texture(w,h,data,"triangleBakedLight"),"triangleBakedLight");bytes+=(long)w*h*8;}
                 uint seed=unchecked((uint)s.seed);
-                foreach(var bucket in triangles.Pack())
+                foreach(var bucket in triangles.Pack(pi=>GrassSpeciesVisibility.Distances(s,b.profiles[pi]),
+                    (pi,lod)=>b.profiles[pi].geometry==GrassGeometryFamily.Custom?b.Custom(b.profiles[pi])[lod].vertices.Count:GrassPlantGeometry.VertexCount(b.profiles[pi].geometry,lod),
+                    MaxCarrierVertices,pi=>b.profiles[pi].geometry!=GrassGeometryFamily.Ribbon && b.profiles[pi].geometry!=GrassGeometryFamily.FoldedBlade && b.profiles[pi].geometry!=GrassGeometryFamily.Tuft))
                 {
                     progress?.Invoke("Packing triangle work blocks",.65f);
                     var headers=b.PairTexture(bucket.headers,"triangleTileHeaders_"+index);
@@ -978,17 +980,9 @@ namespace WorldGrass.Editor
                     prototype.SetFloat("_GroundColorInfluence",s.inheritGroundColor ? .65f : 0);
                     // Tiny regions are cheaper to enumerate directly than to scan a
                     // large camera window. Each LOD still uses exactly the same rank IDs.
-                    var bucketWindows=new List<GrassSurfaceField.Window>();
-                    for(int lod=0;lod<3;lod++)
+                    foreach(var window in GrassTrianglePlacement.BucketWindows(bucket.width,bucket.height,windows))
                     {
-                        var ring=windows.Where(w=>w.lod==lod).ToArray();
-                        if((long)bucket.width*bucket.height<ring.Sum(w=>w.Slots))
-                            bucketWindows.Add(new GrassSurfaceField.Window{x=0,z=0,width=bucket.width,height=bucket.height,lod=lod});
-                        else bucketWindows.AddRange(ring);
-                    }
-                    foreach(var window in bucketWindows)
-                    {
-                        bool direct=(long)bucket.width*bucket.height<windows.Where(w=>w.lod==window.lod).Sum(w=>w.Slots);
+                        bool direct=GrassTrianglePlacement.DirectWindow(bucket.width,bucket.height,windows.Where(w=>w.lod==window.lod));
                         long slots=window.Slots*bucket.peak*(bucket.capacity>>(2*window.lod));
                         if(slots>=GrassTrianglePlacement.MaxExactIndex)throw new InvalidOperationException("Triangle camera window exceeds its candidate precision budget. Reduce density or visibility distances.");
                         totalSlots+=slots;
