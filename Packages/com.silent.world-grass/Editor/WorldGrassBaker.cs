@@ -36,6 +36,7 @@ namespace WorldGrass.Editor
             public int CustomId(GrassSpecies p)=>p.geometry==GrassGeometryFamily.Custom?Array.FindIndex(profiles,q=>q.geometry==GrassGeometryFamily.Custom && q.plantTemplate==p.plantTemplate):0;
             public int GroupCapacity(GrassGeometryFamily f,int id)=>f==GrassGeometryFamily.Custom?GrassCustomPlants.Capacity(s.capacity,Custom(profiles[id])):s.capacity;
             public int Capacity=>GroupCapacity(family,customId);
+            public Vector3 Distances=>GrassSpeciesVisibility.Distances(s,family,family==GrassGeometryFamily.Custom?profiles[customId].plantTemplate:null);
             public GrassPlantGeometry.Template Plant(int lod)=>family==GrassGeometryFamily.Custom?Custom(profiles[customId])[lod]:GrassPlantGeometry.Get(family,lod);
             public int VerticesPerRoot(int lod)=>family==GrassGeometryFamily.Ribbon?7-2*lod:Plant(lod).vertices.Count;
             public int PreviewVertexCount(GrassSpecies p)=>p.geometry==GrassGeometryFamily.Custom?Custom(p)[0].vertices.Count:GrassPlantGeometry.VertexCount(p.geometry,0);
@@ -69,7 +70,7 @@ namespace WorldGrass.Editor
                 m.SetFloat("_GroundColorInfluence",s.inheritGroundColor ? .65f : 0f);
                 if(keyword!="WG_BAKED") { m.SetTexture("_Roots",roots);m.SetFloat("_RootsWidth",roots.width);m.SetFloat("_RootWide",wideRoots?1:0);m.SetTexture("_Blocks",headers);m.SetFloat("_BlocksWidth",headers.width); }
                 m.SetVector("_TileSize",Size);m.SetFloat("_BlockCapacity",Capacity);
-                m.SetVector("_Distances",new Vector4(s.nearDistance,s.midDistance,s.farDistance,0));
+                m.SetVector("_Distances",GrassSpeciesVisibility.Uniform(Distances));
                 m.SetFloat("_HeightMax",HeightMax);m.SetVector("_WidthRange",new Vector4(s.widthMin,s.widthMax,0,0));
                 m.SetFloat("_BoundsWidthMax",WidthMax);
                 if(useTraits){m.EnableKeyword("WG_TRAITS");if(palette)m.SetTexture("_SpeciesPalette",palette);if(keyword!="WG_BAKED"){m.SetTexture("_Traits",traits);m.SetFloat("_TraitsWidth",traits.width);}}
@@ -270,12 +271,12 @@ namespace WorldGrass.Editor
             public void Camera(Transform parent,List<Block> group,string label,bool allowViewPartition=false)
             {
                 Bounds bounds=BoundsFor(group);
-                float cs=s.cameraCellSize;
-                int minX=Mathf.FloorToInt((bounds.min.x-s.farDistance)/cs),minZ=Mathf.FloorToInt((bounds.min.z-s.farDistance)/cs);
-                int maxX=Mathf.FloorToInt((bounds.max.x+s.farDistance)/cs),maxZ=Mathf.FloorToInt((bounds.max.z+s.farDistance)/cs);
+                float cs=s.cameraCellSize;var visibility=Distances;
+                int minX=Mathf.FloorToInt((bounds.min.x-visibility.z)/cs),minZ=Mathf.FloorToInt((bounds.min.z-visibility.z)/cs);
+                int maxX=Mathf.FloorToInt((bounds.max.x+visibility.z)/cs),maxZ=Mathf.FloorToInt((bounds.max.z+visibility.z)/cs);
                 int w=maxX-minX+1,h=maxZ-minZ+1;long cellCount=(long)w*h;
                 if(cellCount>s.maxLookupEntries)throw new InvalidOperationException("Camera grid too large; increase camera cell size or use regional/native backend.");
-                float[] distances={0,s.nearDistance,s.midDistance,s.farDistance};
+                float[] distances={0,visibility.x,visibility.y,visibility.z};
                 int[] rootCounts=blocks.Select(b=>b.roots.Length).ToArray();
                 for(int lod=0;lod<3;lod++)
                 {
@@ -856,18 +857,20 @@ namespace WorldGrass.Editor
                 prototype.SetFloat("_BoundsWidthMax",b.WidthMax);
                 prototype.SetFloat("_GroundColorInfluence",s.inheritGroundColor ? .65f : 0);
                 int index=0;long totalSlots=0;
-                var speciesWindows=new List<(int profile,float spacing,GrassSurfaceField.Window[] windows)>();
+                var speciesWindows=new List<(int profile,float spacing,Vector3 distances,GrassSurfaceField.Window[] windows)>();
                 for(int pi=0;pi<b.profiles.Length;pi++)
                 {
                     float share=field.maxShare[pi];if(share<=0)continue;
                     float spacing=plan.spacing/Mathf.Sqrt(share);
-                    var windows=GrassSurfaceField.Windows(s,spacing);totalSlots+=windows.Sum(w=>w.Slots);
-                    speciesWindows.Add((pi,spacing,windows));
+                    var distances=GrassSpeciesVisibility.Distances(s,b.profiles[pi]);
+                    var windows=GrassSurfaceField.Windows(distances,spacing);totalSlots+=windows.Sum(w=>w.Slots);
+                    speciesWindows.Add((pi,spacing,distances,windows));
                 }
-                if(totalSlots>GrassSurfaceField.MaxSlots)throw new InvalidOperationException("Species mixtures exceed 4 million camera candidate slots. Reduce Placement > Density (blades/m²), shorten Rendering > Visibility distances, or simplify material-filtered mixtures.");
+                if(totalSlots>GrassSurfaceField.MaxSlots)throw new InvalidOperationException("Species mixtures exceed 4 million camera candidate slots. Reduce species densities or shorten Rendering > Visibility distances.");
                 foreach(var entry in speciesWindows)
                 {
                     var profile=b.profiles[entry.profile];b.family=profile.geometry;b.customId=b.CustomId(profile);
+                    prototype.SetVector("_Distances",GrassSpeciesVisibility.Uniform(entry.distances));
                     uint speciesSeed=entry.profile==0?seed:unchecked(seed^(uint)entry.profile*0x9e3779b9u);
                     prototype.SetVector("_FieldLattice",new Vector4(entry.spacing,speciesSeed&65535u,speciesSeed>>16,profile.heightMin));
                     prototype.SetFloat("_HeightMax",profile.heightMax);
@@ -928,7 +931,6 @@ namespace WorldGrass.Editor
                 var group=b.Group("Triangle Records",b.root.transform);
                 var records=b.FloatTexture(triangles.records.ToArray(),"triangleRecords");
                 long bytes=(long)records.width*records.height*16,totalSlots=0;int index=0;
-                var windows=GrassTrianglePlacement.Windows(s);
                 uint seed=unchecked((uint)s.seed);
                 foreach(var bucket in triangles.Pack())
                 {
@@ -937,6 +939,7 @@ namespace WorldGrass.Editor
                     var works=b.PairTexture(bucket.works,"triangleWork_"+index);
                     bytes+=(headers.format==TextureFormat.RGFloat?8L:16L)*headers.width*headers.height+(works.format==TextureFormat.RGFloat?8L:16L)*works.width*works.height;
                     var profile=b.profiles[bucket.profile];b.family=profile.geometry;b.customId=b.CustomId(profile);
+                    var distances=GrassSpeciesVisibility.Distances(s,profile);var windows=GrassTrianglePlacement.Windows(distances);
                     // Every work block references a triangle within one tile of its
                     // centroid. Bounds contain the actual geometry (not the carrier codes).
                     float tile=GrassTrianglePlacement.TileSize,pad=b.HeightMax+2*b.WidthMax+.1f;
@@ -957,7 +960,7 @@ namespace WorldGrass.Editor
                     prototype.SetVector("_TriControl",new Vector4(bucket.capacity,s.rootOffset,s.clumpSize,s.clumpDensity));
                     prototype.SetVector("_FieldLattice",new Vector4(0,seed&65535u,seed>>16,profile.heightMin));
                     prototype.SetVector("_FieldClump",new Vector4(s.clumpHeight,s.clumpOrientation,0,0));
-                    prototype.SetVector("_Distances",new Vector4(s.nearDistance,s.midDistance,s.farDistance,0));
+                    prototype.SetVector("_Distances",GrassSpeciesVisibility.Uniform(distances));
                     prototype.SetFloat("_BoundsWidthMax",b.WidthMax);prototype.SetFloat("_HeightMax",profile.heightMax);
                     prototype.SetVector("_WidthRange",new Vector4(profile.widthMin,profile.widthMax,0,0));
                     prototype.SetColor("_RootColor",profile.rootColor);prototype.SetColor("_TipColor",profile.tipColor);prototype.SetFloat("_Bend",profile.bend);

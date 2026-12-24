@@ -2,15 +2,15 @@
 
 Baseline: preview.21 (`b41238a`). No placement, geometry, terrain, shadow/depth, light volume sampling or diffuse/transmission changes. No change to existing material strength, roughness or enablement; filtered is the new shader property default. Refresh generated Light Volumes shaders via the existing generation command before testing those variants.
 
-## Live comparison
+## Historical comparison (menu removed in preview.23)
 
-Select a built Grass System, Grass Patch, or its materials. Tools > World Grass > Benchmarks > Specular:
+The preview.22 menu exposed the following three modes. In preview.23 the menu is removed; the hidden material property `_SpecularModel` remains available for automated comparisons.
 
 - A - Legacy: existing direct GGX, vertex sampled, original projected-detail heuristic and fade.
 - B - Filtered (default): sign-stable blade/ground normal mixing, increasingly coherent at distance or subpixel width. The ground normal is the common proxy; does not add a clump attribute or a texture fetch. The same original GGX evaluator broadens the lobe; root darkening and baked AO now attenuate specular.
 - C - Ground-aligned: full common ground normal with stronger minimum roughness broadening. Intended as a stylized comparison, not a claimed reproduction of BotW.
 
-Switching requires no rebake. The menu changes selected live materials with Undo, not the recipe; a rebuild may restore saved appearance. Keep the specular toggle enabled and Highlight filtering at 1 for the initial comparison. Mode A ignores the new occlusion/filtering; mode B at filtering 0 retains the blade axis and original roughness, but still applies root/AO attenuation. C always uses the ground normal; roughness broadening follows the filtering setting. All modes keep the original far fade. Ground material reflectance inheritance remains WG-05; the source material and terrain are not edited.
+The historical comparison changed live materials without a rebake; a rebuild could restore saved appearance. Keep the specular toggle enabled and Highlight filtering at 1 for the initial comparison. Mode A ignores the new occlusion/filtering; mode B at filtering 0 retains the blade axis and original roughness, but still applies root/AO attenuation. C always uses the ground normal; roughness broadening follows the filtering setting. All modes keep the original far fade. Ground material reflectance inheritance remains WG-05; the source material and terrain are not edited.
 
 ## Test protocol
 

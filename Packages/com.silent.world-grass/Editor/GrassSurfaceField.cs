@@ -73,15 +73,17 @@ namespace WorldGrass.Editor
             var p=new Plan{width=(int)w,height=(int)h,resolution=resolution,spacing=spacing,origin=new Vector2((float)x,(float)z),bounds=b,
                 baseY=lo.y,rangeY=Mathf.Max(.01f,hi.y-lo.y),gradient=Mathf.Max(1,Mathf.Sqrt(Mathf.Max(0,1/(minUp*minUp)-1))+.001f)};
             p.windows=Windows(s,spacing);
-            if(p.Slots>MaxSlots)throw new InvalidOperationException("Surface field exceeds 4 million camera candidate slots. Reduce Placement > Density (blades/m²) or Rendering > Visibility distances.");
+            // This reference full-density lattice is not the actual mixed allocation.
+            // Enforce the slot budget on the sum of species windows after field sampling.
             // Integer lattice positions and the texel address must remain well resolved in float.
             if(Math.Max(w,h)*resolution/spacing>8000000)throw new FieldExtentException("Surface field lattice exceeds its coordinate precision budget. Automatic placement can use triangle records.");
             return p;
         }
-        internal static Window[] Windows(GrassSettings s,float spacing)
+        internal static Window[] Windows(GrassSettings s,float spacing)=>Windows(GrassSpeciesVisibility.Full(s),spacing);
+        internal static Window[] Windows(Vector3 visibility,float spacing)
         {
             var windows=new List<Window>();
-            float[] distances={s.nearDistance,s.midDistance,s.farDistance};
+            float[] distances={visibility.x,visibility.y,visibility.z};
             for(int lod=0;lod<3;lod++)
             {
                 double step=spacing*(1<<lod);

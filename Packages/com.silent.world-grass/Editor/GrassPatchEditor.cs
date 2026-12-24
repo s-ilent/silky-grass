@@ -494,10 +494,11 @@ namespace WorldGrass.Editor
                 if(select && speciesIndex!=i){CancelBrushStroke();speciesIndex=i;serializedObject.ApplyModifiedProperties();Repaint();GUIUtility.ExitGUI();}
                 if(speciesIndex==i)
                 {
-                    int tris=5;
+                    int tris=5;var visibility=GrassSpeciesVisibility.Full(RecipeSettings);
                     if(entry!=null)
                     {
                         var family=(GrassGeometryFamily)entry.FindPropertyRelative("geometry").enumValueIndex;
+                        visibility=GrassSpeciesVisibility.Distances(RecipeSettings,family,entry.FindPropertyRelative("plantTemplate").objectReferenceValue as GrassPlantTemplate);
                         if(family==GrassGeometryFamily.Custom)
                         {
                             var template=entry.FindPropertyRelative("plantTemplate").objectReferenceValue as GrassPlantTemplate;
@@ -506,6 +507,7 @@ namespace WorldGrass.Editor
                         else if(family!=GrassGeometryFamily.Ribbon)tris=GrassPlantGeometry.Get(family,0).indices.Count/3;
                     }
                     EditorGUILayout.LabelField("Near geometry (before thinning)",$"{density*tris:N0} tris/m²");
+                    EditorGUILayout.LabelField(new GUIContent("LOD distances", "Near / middle / far. Automatic per-species distances based on plant geometry. Global maximum distances are in Rendering."),new GUIContent($"{visibility.x:0.#} / {visibility.y:0.#} / {visibility.z:0.#} m"));
                 }
             }
             EditorGUILayout.BeginHorizontal();

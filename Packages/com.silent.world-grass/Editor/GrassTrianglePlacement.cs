@@ -187,9 +187,10 @@ namespace WorldGrass.Editor
                 yield return new PackedBucket{profile=bucket.profile,capacity=bucket.capacity,peak=peak,width=width,height=height,origin=new Vector2Int(minX,minZ),headers=headers,works=work.ToArray()};
             }
         }
-        internal static GrassSurfaceField.Window[] Windows(GrassSettings s)
+        internal static GrassSurfaceField.Window[] Windows(GrassSettings s)=>Windows(GrassSpeciesVisibility.Full(s));
+        internal static GrassSurfaceField.Window[] Windows(Vector3 visibility)
         {
-            var result=new List<GrassSurfaceField.Window>();float[] d={s.nearDistance,s.midDistance,s.farDistance};
+            var result=new List<GrassSurfaceField.Window>();float[] d={visibility.x,visibility.y,visibility.z};
             for(int lod=0;lod<3;lod++)
             {
                 int r=Mathf.CeilToInt(d[lod]/TileSize)+2,side=r*2+1;

@@ -59,5 +59,5 @@ class Filtering(unittest.TestCase):
                 self.assertNotIn('GrassVegetationSpecular',(P/'Shaders'/(name[:-7]+'Shadow.cginc')).read_text())
                 self.assertEqual(s.count('#pragma shader_feature_local _ WG_SPECULAR'),1)
         self.assertIn('UNITY_BRANCH if (_SpecularModel < .5)',(P/'Shaders/GrassLighting.cginc').read_text())
-        self.assertIn('m.SetFloat("_SpecularModel",mode)',(P/'Editor/GrassSpecularBenchmark.cs').read_text())
+        self.assertFalse((P/'Editor/GrassSpecularBenchmark.cs').exists())
 if __name__=='__main__':unittest.main(verbosity=2)

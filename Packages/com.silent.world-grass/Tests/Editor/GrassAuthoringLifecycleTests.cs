@@ -1153,6 +1153,23 @@ namespace WorldGrass.Editor.Tests
             }
             Save();Reload();Assert.IsTrue(authoring.settings.species[0].paintFromEmpty);Assert.AreEqual(1,authoring.settings.species[0].paintStamps.Length);
         }
+        [TestCase(GrassPlacementStorage.ExplicitRoots)]
+        [TestCase(GrassPlacementStorage.SurfaceField)]
+        [TestCase(GrassPlacementStorage.TriangleRecords)]
+        public void ExpensiveSpeciesUseMatchingReducedDistancesAcrossBackends(GrassPlacementStorage storage)
+        {
+            var s=authoring.settings;s.placementStorage=storage;s.independentSpeciesDensities=true;s.defaultSpeciesWeight=64;
+            var flower=GrassFlowerLibrary.Profiles().First(p=>p.name=="Common Daisy");flower.weight=64;s.species=new[]{flower};
+            if(storage==GrassPlacementStorage.SurfaceField && GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
+            var grass=GrassSpeciesVisibility.Full(s);var reduced=GrassSpeciesVisibility.Distances(s,flower);
+            Assert.Less(reduced.z,grass.z);Assert.AreEqual(grass,GrassSpeciesVisibility.Distances(s,GrassGeometryFamily.Ribbon));
+            var patch=Bake();var materials=patch.Materials(false).ToArray();
+            Assert.IsTrue(materials.Any(m=>m.GetVector("_Distances")==GrassSpeciesVisibility.Uniform(grass)));
+            Assert.IsTrue(materials.Any(m=>m.GetVector("_Distances")==GrassSpeciesVisibility.Uniform(reduced)));
+            Assert.IsTrue(materials.All(m=>m.GetVector("_Distances")==GrassSpeciesVisibility.Uniform(grass)||m.GetVector("_Distances")==GrassSpeciesVisibility.Uniform(reduced)));
+            Assert.AreEqual(128f,s.TotalDensity);
+        }
+
         [Test]
         public void CuratedMixturesAreIndependentAndPreserveOtherSettings()
         {
