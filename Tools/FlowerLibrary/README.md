@@ -19,6 +19,7 @@ python Tools/FlowerLibrary/compact.py 'Packages/com.silent.world-grass/Editor/Fl
 python Tools/FlowerLibrary/simplify_hero.py 'Packages/com.silent.world-grass/Editor/Flower Library'
 python Tools/FlowerLibrary/refine_lavender.py 'Packages/com.silent.world-grass/Editor/Flower Library'
 python Tools/FlowerLibrary/refine_attachments.py 'Packages/com.silent.world-grass/Editor/Flower Library'
+python Tools/FlowerLibrary/refine_groundcover.py 'Packages/com.silent.world-grass/Editor/Flower Library'
 python Tools/FlowerLibrary/render.py 'Packages/com.silent.world-grass/Editor/Flower Library' flower-library.png
 python Tools/FlowerLibrary/render.py 'Packages/com.silent.world-grass/Editor/Flower Library' flower-library-02.png --second
 python Tools/FlowerLibrary/render.py 'Packages/com.silent.world-grass/Editor/Flower Library' groundcover-library.png --third
@@ -37,3 +38,5 @@ From the repository root, `python Tools/FlowerLibrary/compare_hero.py comparison
 Preview 15 refines the optimized lavender geometry with alternating opposite leaf pairs, deterministic node spacing, size and inclination variation, and roots attached to each LOD’s actual stem centerline. The final morphology step is required after the historical generator, compaction and simplification; it changes no topology and is idempotent. The output hashes are in `Checks/lavender_refined_sha256.json`.
 
 Preview 16 adds the deterministic attachment and cosmos node correction after the earlier morphology stages. Run `python Tools/FlowerLibrary/review_morphology.py /path/to/output` from the repository root for the library contact sheet and matched before/after images (uses Git baseline c685184). Attachment correction needs NumPy, and rendering also needs Pillow.
+
+Preview 17 replaces the cotton heads, violet leaf blades and clover leaflets/florets with dependency-free parametric meshes. Run `python Tools/FlowerLibrary/refine_groundcover.py 'Packages/com.silent.world-grass/Editor/Flower Library'` after the preview 16 step and before rendering. The new step is hash-guarded and idempotent. `python Tools/FlowerLibrary/compare_groundcover.py comparison.png` renders matched views from baseline 84eb9b5.

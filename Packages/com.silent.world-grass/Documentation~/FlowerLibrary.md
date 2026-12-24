@@ -1,4 +1,4 @@
-# Flower and groundcover library (preview 16)
+# Flower and groundcover library (preview 17)
 
 Thirteen custom templates are available under **Species → Add built-in preset…** in the existing Grass System inspector. They use ordinary `.wgplant` importer assets in `Editor/Flower Library`, the same public format available to any modeller, not hardcoded shader geometry. They are data-only; do not need to import a sample. Adding a preset creates an independent species recipe, sharing its template asset, and does not change existing density or weights. Set default grass weight to zero for a pure bed. Adjust height and spread as required.
 
