@@ -43,7 +43,7 @@ New patches use 512 candidate blades/m², 16–34 mm default blade widths, 9–3
 
 ### Species
 
-Choose **Species > Add built-in preset…** to add one of six bundled editable profiles. These are built-in recipe values, not generated project files.
+Choose **Species > Add built-in preset…** to add a bundled editable profile. The six original ribbon-grass presets are below. Additional legacy plant families and four authored flower templates are available in the same menu; see [Flower library](Documentation~/FlowerLibrary.md) and [Custom plant templates](Documentation~/CustomPlantTemplates.md). Presets are recipe values, not generated project files.
 
 | Preset | Height | Width | Relative weight |
 |---|---:|---:|---:|
@@ -54,7 +54,7 @@ Choose **Species > Add built-in preset…** to add one of six bundled editable p
 | Dry golden grass | 18–45 cm | 9–24 mm | 0.35 |
 | Tall reed-like leaves | 50–95 cm | 18–40 mm | 0.15 |
 
-These are artistic starting values, not botanically accurate models or visually validated presets. All currently use the tapered opaque blade geometry. Adding a preset does not change existing species, global density, or source references. To use only additional species, set Default grass's relative weight to zero; give the desired additional species a positive weight and disable other species as appropriate. If no species is eligible for a source material, no grass is planted there. Taller or broader species may require more conservative density and increase culling bounds.
+These are artistic starting values, not botanically accurate models or visually validated presets. The six presets listed above use the tapered opaque blade geometry. Adding a preset does not change existing species, global density, or source references. To use only additional species, set Default grass's relative weight to zero; give the desired additional species a positive weight and disable other species as appropriate. If no species is eligible for a source material, no grass is planted there. Taller or broader species may require more conservative density and increase culling bounds.
 
 Add additional species to a patch and select one to edit its dimensions, natural lean, wind response, base/tip colours and eligible materials. Weights divide the candidate density rather than adding blades. The default species is always eligible, unless its weight is zero. Material filters are comma-separated name fragments. Use **Assets > Create > World Grass > Species** to create a reusable preset, then choose **Add copy of preset** in a patch. Copies are editable independently; subsequent preset edits do not modify existing patches.
 
@@ -114,7 +114,7 @@ Import the **Standalone Renderer Benchmark** sample for six saved comparison sce
 
 ## Test range
 
-Import **Visual Test Range** in Package Manager and open `World Grass Test Range.unity`. The scene already contains the nine stations, source meshes, grass recipes and fixed cameras. Build the Grass Systems you want to inspect with their normal inspector; baked output is not shipped. Core cases do not require VRCSDK. The optional Standalone Renderer Benchmark sample contains six separate saved scenes. No example generator or camera menu is required. See [test infrastructure](Documentation~/TestRange.md) for Unity Edit Mode lifecycle test setup and limitations.
+Import **Visual Test Range** in Package Manager and open `World Grass Test Range.unity`. The scene already contains ten stations, source meshes, grass recipes and fixed cameras. Build the Grass Systems you want to inspect with their normal inspector; baked output is not shipped. Core cases do not require VRCSDK. The optional Standalone Renderer Benchmark sample contains six separate saved scenes. No example generator or camera menu is required. See [test infrastructure](Documentation~/TestRange.md) for Unity Edit Mode lifecycle test setup and limitations.
 
 ## Validation
 

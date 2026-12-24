@@ -797,6 +797,34 @@ namespace WorldGrass.Editor.Tests
         }
 
         [Test]
+        public void BundledFlowersUsePublicTemplatesAndCanBakeTogether()
+        {
+            var profiles=GrassFlowerLibrary.Profiles().ToArray();
+            Assert.AreEqual(4,profiles.Length,"All four package templates must import successfully");
+            foreach(var profile in profiles)
+            {
+                Assert.AreEqual(GrassGeometryFamily.Custom,profile.geometry);
+                Assert.IsTrue(profile.plantTemplate);
+                var meshes=GrassCustomPlants.Load(profile.plantTemplate);
+                Assert.AreEqual(3,meshes.Length);
+                Assert.Greater(meshes[0].indices.Count,meshes[1].indices.Count);
+                Assert.Greater(meshes[1].indices.Count,meshes[2].indices.Count);
+                Assert.IsTrue(meshes.All(m=>m.colors.Count==m.vertices.Count));
+                Assert.AreEqual(1f,profile.rootColor.r,1e-6f);
+                profile.weight=1f;
+            }
+            authoring.settings.defaultSpeciesWeight=0;
+            authoring.settings.density=128;
+            authoring.settings.species=profiles;
+            var patch=Bake(); Save();
+            Assert.AreEqual(128,patch.rootCount);
+            Assert.IsTrue(patch.Materials(false).All(m=>m.shader.name.Contains("Custom Plant")));
+            Reload();
+            Assert.AreEqual(4,authoring.settings.species.Length);
+            Assert.IsTrue(authoring.settings.species.All(s=>s.plantTemplate));
+        }
+
+        [Test]
         public void UnusedSceneAssetIsEligibleForTrashOnlyWhenUnreferenced()
         {
             var patch = Bake(); Save();

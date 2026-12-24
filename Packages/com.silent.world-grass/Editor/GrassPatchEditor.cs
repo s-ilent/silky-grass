@@ -421,7 +421,7 @@ namespace WorldGrass.Editor
             if(GUI.Button(presetRect,Label("Add built-in preset…","Choose a bundled grass species. Adds an independent editable copy without changing the existing mixture or density."),EditorStyles.miniButton))
             {
                 var menu=new GenericMenu();
-                foreach(var profile in GrassSpeciesLibrary.Profiles())
+                foreach(var profile in GrassSpeciesLibrary.Profiles().Concat(GrassFlowerLibrary.Profiles()))
                 {
                     var selected=profile;
                     menu.AddItem(new GUIContent(selected.name),false,()=>

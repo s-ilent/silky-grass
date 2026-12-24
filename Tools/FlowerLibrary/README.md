@@ -1,0 +1,21 @@
+# Flower library 01 — source recipe
+
+Four hand-authored procedural botanical recipes for the public `wgplant` v1 asset format. Uses Plant Lab's native upstream TreeGen `makeBrush` surface, blade, bead and stem primitives. No stock plant geometry, texture cards or generated image data are copied. All generated meshes are editable/importable via the same public format as third-party plants.
+
+## Reproduce
+
+Dependencies are the existing Plant Lab source inputs, not installed in Unity:
+
+- `ProcThreeTree-main.zip`, SHA-256 `6a6ae16b7b88a48522baaf072f650b5763a9bfeb52785e74d5f8e55c21f7703f`.
+- `three-0.187.0.tgz`, SHA-256 `ff540832ded0cfe919764d24a3d88f3e2a05f23303f876423e4f893841e90728`.
+
+Extract the former, unpack the latter inside its `node_modules/three` with `tar --strip-components=1`. Run from repository root:
+
+```
+node Tools/FlowerLibrary/generate.mjs /path/to/ProcThreeTree-main 'Packages/com.silent.world-grass/Editor/Flower Library'
+python Tools/FlowerLibrary/render.py 'Packages/com.silent.world-grass/Editor/Flower Library' flower-library.png
+```
+
+`render.py` uses NumPy and Pillow, a simple orthographic CPU depth-buffer renderer with interpolated normals and vertex colours. It is not a Unity capture. The source can be regenerated without changing asset GUIDs; leave the existing `.meta` files intact. The procedural dependency is used offline only; the package contains complete generated geometry. See the upstream license in this folder.
+
+All plants are stylized low-poly interpretations, not measured botanical replicas. LODs resample the native parametric surfaces, preserving root, main silhouette, organ positions and colour wherever feasible. Daisy reduces the ray petal count only at LOD 2. At distant bands some leaves are removed. Fine organ motion, independent flower-head shading and measured VR performance are not implemented here.
