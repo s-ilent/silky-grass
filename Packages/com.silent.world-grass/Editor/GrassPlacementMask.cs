@@ -39,7 +39,10 @@ namespace WorldGrass.Editor
                 if(s.species[i].geometry==GrassGeometryFamily.Custom)plantIds.Add(i+":"+GrassCustomPlants.AssetId(s.species[i].plantTemplate));
                 copy.species[i].plantTemplate=null;
             }
-            return JsonUtility.ToJson(copy)+"\nmask:"+id+(plantIds.Count==0?"":"\nplants:"+string.Join(";",plantIds));
+            // A new empty terrain filter must not invalidate pre-existing mesh-only recipes.
+            string json=JsonUtility.ToJson(copy);
+            if(string.IsNullOrEmpty(copy.terrainLayerFilter))json=json.Replace("\"terrainLayerFilter\":\"\",","");
+            return json+"\nmask:"+id+(plantIds.Count==0?"":"\nplants:"+string.Join(";",plantIds));
         }
         internal static Box[] Boxes(GrassSettings s)
         {

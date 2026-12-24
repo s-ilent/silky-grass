@@ -15,9 +15,9 @@ namespace WorldGrass.Editor
         internal double DensityScale {get;private set;}
         internal int CandidatesVisited {get;private set;}
 
-        internal GrassPlantingPreview(IEnumerable<MeshFilter> sources,GrassSettings settings,GrassSourceAnalysis analysis)
+        internal GrassPlantingPreview(IEnumerable<MeshFilter> sources,GrassSettings settings,GrassSourceAnalysis analysis,IEnumerable<Terrain> terrains=null)
         {
-            var blades=WorldGrassBaker.PreviewRoots(sources,settings,analysis.candidates,out var scale,out var visited);
+            var blades=WorldGrassBaker.PreviewRoots(sources,settings,analysis.candidates,out var scale,out var visited,terrains);
             Count=blades.Count;DensityScale=scale;CandidatesVisited=visited;
             if(Count==0)return;
             var shader=Shader.Find("Hidden/Internal-Colored");

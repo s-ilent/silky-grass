@@ -43,6 +43,8 @@ namespace WorldGrass.Editor
         protected void OnEnable()
         {
             SceneView.duringSceneGui+=DrawSceneBounds;
+            TerrainCallbacks.heightmapChanged+=TerrainHeightChanged;
+            TerrainCallbacks.textureChanged+=TerrainTextureChanged;
             EditorApplication.hierarchyChanged+=RequestAnalysis;
             EditorApplication.projectChanged+=RequestAnalysis;
             Undo.undoRedoPerformed+=RequestAnalysis;
@@ -56,6 +58,8 @@ namespace WorldGrass.Editor
         protected void OnDisable()
         {
             SceneView.duringSceneGui-=DrawSceneBounds;
+            TerrainCallbacks.heightmapChanged-=TerrainHeightChanged;
+            TerrainCallbacks.textureChanged-=TerrainTextureChanged;
             EditorApplication.hierarchyChanged-=RequestAnalysis;
             EditorApplication.projectChanged-=RequestAnalysis;
             Undo.undoRedoPerformed-=RequestAnalysis;
@@ -77,6 +81,8 @@ namespace WorldGrass.Editor
             StopBrush();
             showPreview=false;ClearPlantingPreview();
         }
+        void TerrainHeightChanged(Terrain t,RectInt region,bool synched){if(target && t && GrassPatch.Terrains(ResolvedObjects(false),IncludeChildren).Any(x=>x.terrainData==t.terrainData))RequestAnalysis();}
+        void TerrainTextureChanged(Terrain t,string textureName,RectInt region,bool synched)=>TerrainHeightChanged(t,region,synched);
         void SourcesEdited(ref ObjectChangeEventStream stream)=>RequestAnalysis();
         void RequestAnalysis(){InvalidateBrushPicker();analysisPending=true;analysisDue=EditorApplication.timeSinceStartup+.6;if(showPreview)SceneView.RepaintAll();}
         void UpdateAnalysis()
@@ -98,10 +104,11 @@ namespace WorldGrass.Editor
                     if(s.windOccluders.Any(g=>!g))throw new InvalidOperationException("Replace missing wind occluders.");
                     GrassCustomPlants.CopyReferences(RecipeSettings,s);s.placementMask=RecipeSettings.placementMask;s.exclusionVolumes=ResolvedExclusions;
                     var filters=GrassPatch.Filters(surfaces,IncludeChildren);
-                    analysis=GrassSourceAnalysis.Capture(filters,s);
+                    var terrains=GrassPatch.Terrains(surfaces,IncludeChildren);
+                    analysis=GrassSourceAnalysis.Capture(filters,s,terrains);
                     if(showPreview)
                     {
-                        try{plantingPreview=new GrassPlantingPreview(filters,s,analysis);}
+                        try{plantingPreview=new GrassPlantingPreview(filters,s,analysis,terrains);}
                         catch(Exception ex){plantingPreviewError=ex.Message;}
                         SceneView.RepaintAll();
                     }
@@ -123,6 +130,8 @@ namespace WorldGrass.Editor
                 Handles.color=new Color(.35f,.85f,.4f,.85f);
                 foreach(var f in GrassPatch.Filters(ResolvedObjects(false),IncludeChildren))
                 {var r=f.GetComponent<Renderer>();if(r)Handles.DrawWireCube(r.bounds.center,r.bounds.size);}
+                foreach(var t in GrassPatch.Terrains(ResolvedObjects(false),IncludeChildren))
+                {var size=t.terrainData.size;Handles.DrawWireCube(t.GetPosition()+size*.5f,size);}
                 if(tab==0)
                 {
                     Handles.color=new Color(.95f,.35f,.25f,.9f);
@@ -219,7 +228,7 @@ namespace WorldGrass.Editor
             bool ready=!analysisPending && analysis!=null;
             string unavailable=analysisPending?"Checking…":"—";
             EditorGUILayout.LabelField(Label("Eligible surface area","World-space triangle area after material, slope and species filtering."),new GUIContent(ready?$"{analysis.area:N1} m²":unavailable));
-            EditorGUILayout.LabelField(Label("Candidate roots","Expected count before stochastic rounding and clump thinning, masks and exclusions; not a hard upper bound."),new GUIContent(ready?$"{analysis.candidates:N0}":unavailable));
+            EditorGUILayout.LabelField(Label("Candidate roots","Expected count before stochastic rounding and clump thinning, terrain layer thinning, masks and exclusions; not a hard upper bound."),new GUIContent(ready?$"{analysis.candidates:N0}":unavailable));
             EditorGUILayout.LabelField(Label("Placement payload","Estimated unpadded root and attribute texture bytes at candidate density. Excludes block headers, lookup tables, meshes, materials and CPU copies."),new GUIContent(ready?$"{analysis.placementBytes/1048576.0:N2} MiB":unavailable));
             if(GUILayout.Button(Label("Recheck sources","Recalculate the estimate and compare sources, masks and exclusions to the last bake."),EditorStyles.miniButton))RequestAnalysis();
             if(ready && analysis.ExceedsCandidateBudget(RecipeSettings))EditorGUILayout.HelpBox("Candidate count exceeds the root budget before thinning. Reduce density or split the planting area if the build exceeds its budget.",MessageType.Warning);
@@ -248,7 +257,7 @@ namespace WorldGrass.Editor
                     }
                 }
                 EditorGUILayout.BeginHorizontal();
-                var add=(GameObject)EditorGUILayout.ObjectField(new GUIContent("Add object","Drag a scene object here; child meshes are included."),null,typeof(GameObject),true);
+                var add=(GameObject)EditorGUILayout.ObjectField(new GUIContent("Add object","Drag a scene object here; child meshes and terrains can be included."),null,typeof(GameObject),true);
                 if(add)Run(()=>SetIds(ids.Concat(new[]{GrassPatch.ObjectId(add)}),shelter));
                 EditorGUILayout.EndHorizontal();
                 using(new EditorGUI.DisabledScope(!Selection.gameObjects.Any(g=>g&&g.scene.IsValid())))
@@ -347,15 +356,22 @@ namespace WorldGrass.Editor
                 SceneView.RepaintAll();
             }
             Heading("Planting surfaces");Objects(false);
-            EditorGUILayout.PropertyField(serializedObject.FindProperty("includeChildren"),Label("Include child meshes","Plant on meshes below listed objects as well as the objects themselves."));
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("includeChildren"),Label("Include children","Plant on meshes and terrains below listed objects as well as the objects themselves."));
             if(IsOpen)
             {
                 var filters=GrassPatch.Filters(ResolvedObjects(false),serializedObject.FindProperty("includeChildren").boolValue);
+                var terrains=GrassPatch.Terrains(ResolvedObjects(false),IncludeChildren);
                 EditorGUILayout.LabelField("Mesh objects",filters.Length.ToString());
+                EditorGUILayout.LabelField("Terrain objects",terrains.Length.ToString());
                 if(filters.Any(f=>!f.sharedMesh.isReadable))EditorGUILayout.HelpBox("Some meshes are not readable. Enable Read/Write in their model import settings before building.",MessageType.Warning);
             }
-            EditorGUI.BeginChangeCheck();showBounds=EditorGUILayout.Toggle(Label("Show surface bounds","Outline planting mesh bounds in the Scene view; exclusion boxes are red and wind occluders are shown on the Wind tab."),showBounds);if(EditorGUI.EndChangeCheck())SceneView.RepaintAll();
+            EditorGUI.BeginChangeCheck();showBounds=EditorGUILayout.Toggle(Label("Show surface bounds","Outline planting mesh and terrain bounds in the Scene view; exclusion boxes are red and wind occluders are shown on the Wind tab."),showBounds);if(EditorGUI.EndChangeCheck())SceneView.RepaintAll();
             Field("materialFilter","Material names","Only plant on materials whose names contain one of these comma-separated terms. Leave empty for all materials.");
+            if(IsOpen && GrassPatch.Terrains(ResolvedObjects(false),IncludeChildren).Length>0)
+            {
+                Field("terrainLayerFilter","Terrain layers","Comma-separated Terrain Layer asset names. Matching painted layer weights thin terrain grass; empty plants everywhere. Material names still filter the terrain material template.");
+                if(Settings.FindPropertyRelative("maskSource").enumValueIndex==(int)GrassMaskSource.VertexColors)EditorGUILayout.HelpBox("Terrain has no vertex colours. Use a texture mask or painted density instead.",MessageType.Warning);
+            }
             Heading("Distribution");
             Field("density","Density (blades/m²)","Maximum candidate blades per square metre before clump thinning. 512 is the dense grass default; 128 is suitable for sparse growth. Higher density increases geometry and placement storage.");
             if(GUILayout.Button(Label("Use dense grass defaults","Set density to 512, default blade width to 16–34 mm and density variation to 0.20. Other species and settings are unchanged. Rebuild to apply."),EditorStyles.miniButton))
@@ -374,8 +390,8 @@ namespace WorldGrass.Editor
             int mask=Settings.FindPropertyRelative("maskSource").enumValueIndex;
             using(new EditorGUI.DisabledScope(mask!=(int)GrassMaskSource.Texture))
             {
-                Field("placementMask","Mask texture","Linear data texture sampled using UV0. Disable sRGB in the texture importer. Read/Write is not required.");
-                Field("maskScale","Tiling","Scale mesh UV0 before sampling the placement mask.");
+                Field("placementMask","Mask texture","Linear data texture sampled using mesh UV0 or normalized terrain XZ. Disable sRGB in the texture importer. Read/Write is not required.");
+                Field("maskScale","Tiling","Scale mesh UV0 or normalized terrain XZ coordinates before sampling the placement mask.");
                 Field("maskOffset","Offset","Offset the scaled UV coordinates.");
             }
             using(new EditorGUI.DisabledScope(mask==(int)GrassMaskSource.None))

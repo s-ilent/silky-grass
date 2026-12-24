@@ -12,9 +12,13 @@ namespace WorldGrass.Editor
         struct Triangle { internal Vector3 a,e,f,normal; internal Bounds bounds; }
         struct Node { internal Bounds bounds; internal int left,right,start,count; }
         readonly Triangle[] triangles;
+        readonly GrassTerrainSource[] terrains;
+        readonly float terrainSlope;
         readonly List<Node> nodes=new List<Node>();
-        internal GrassBrushPicker(IEnumerable<MeshFilter> filters,GrassSettings s)
+        internal GrassBrushPicker(IEnumerable<MeshFilter> filters,GrassSettings s,IEnumerable<Terrain> terrainSources=null)
         {
+            terrainSlope=Mathf.Cos(s.maxSlope*Mathf.Deg2Rad);
+            terrains=WorldGrassBaker.OrderedTerrains(terrainSources).Select(t=>new GrassTerrainSource(t,s,null,false)).Where(t=>t.Eligible(s)).ToArray();
             var list=new List<Triangle>();var tokens=WorldGrassBaker.MaterialTokens(s.materialFilter);
             float slope=Mathf.Cos(s.maxSlope*Mathf.Deg2Rad);
             foreach(var filter in filters)
@@ -57,6 +61,7 @@ namespace WorldGrass.Editor
         {
             float distance=float.PositiveInfinity;normal=Vector3.up;
             if(nodes.Count>0)Trace(0,ray,ref distance,ref normal);
+            foreach(var terrain in terrains)terrain.Hit(ray,terrainSlope,ref distance,ref normal);
             point=float.IsInfinity(distance)?Vector3.zero:ray.GetPoint(distance);
             return !float.IsInfinity(distance);
         }

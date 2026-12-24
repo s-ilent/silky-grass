@@ -499,21 +499,24 @@ namespace WorldGrass.Editor
         }
         static string Key(Transform t)=>t.parent?Key(t.parent)+"/"+t.GetSiblingIndex().ToString("D8"):t.GetSiblingIndex().ToString("D8");
         internal static MeshFilter[] OrderedSources(IEnumerable<MeshFilter> sources) => sources.Where(f=>f&&f.sharedMesh&&f.GetComponent<MeshRenderer>()&&!GrassPatch.IsGrass(f)).Distinct().OrderBy(f=>Key(f.transform),StringComparer.Ordinal).ToArray();
+        internal static Terrain[] OrderedTerrains(IEnumerable<Terrain> sources) => (sources??Array.Empty<Terrain>()).Where(t=>t && t.terrainData).Distinct().OrderBy(t=>Key(t.transform),StringComparer.Ordinal).ToArray();
         internal static string[] MaterialTokens(string filter) => (filter??"").Split(',').Select(x=>x.Trim()).Where(x=>x.Length>0).ToArray();
         internal static bool MaterialAllowed(string[] tokens,Material material) => tokens.Length==0 || (material && tokens.Any(t=>material.name.IndexOf(t,StringComparison.OrdinalIgnoreCase)>=0));
         internal static bool AcceptTriangle(Vector3 cross,float mag,bool flipped,float slope) => mag>1e-8f && (flipped?-cross.y:cross.y)>=slope*mag;
-        public static GameObject Bake(IEnumerable<MeshFilter> sources,GrassSettings s)
+        public static GameObject Bake(IEnumerable<MeshFilter> sources,GrassSettings s) => Bake(sources,Array.Empty<Terrain>(),s);
+        public static GameObject Bake(IEnumerable<MeshFilter> sources,IEnumerable<Terrain> terrainSources,GrassSettings s)
         {
             if(s==null)throw new ArgumentNullException(nameof(s));
-            var filters=sources.Where(f=>f).Distinct().ToArray();
-            if(filters.Length==0)throw new InvalidOperationException("Select planting surfaces first.");
+            var filters=OrderedSources(sources??Array.Empty<MeshFilter>());var terrains=OrderedTerrains(terrainSources);
+            if(filters.Length+terrains.Length==0)throw new InvalidOperationException("Select planting surfaces first.");
             if(!AssetDatabase.IsValidFolder(Folder))AssetDatabase.CreateFolder("Assets","Grass Patches");
-            string name=filters.Length==1?filters[0].gameObject.name+" Grass":"Grass Patch";
+            var objects=filters.Select(f=>f.gameObject).Concat(terrains.Select(t=>t.gameObject)).Distinct().ToArray();
+            string name=objects.Length==1?objects[0].name+" Grass":"Grass Patch";
             foreach(char c in System.IO.Path.GetInvalidFileNameChars())name=name.Replace(c,'_');
             name=name.Replace('/','_').Replace('\\','_');
             string path=AssetDatabase.GenerateUniqueAssetPath(Folder+"/"+name+".asset");
-            var patch=GrassPatch.Create(path,filters.Select(f=>f.gameObject),s,false);
-            try{return BakePatch(filters,s,patch);}catch{AssetDatabase.DeleteAsset(path);throw;}
+            var patch=GrassPatch.Create(path,objects,s,false);
+            try{return BakePatch(filters,s,patch,null,terrains);}catch{AssetDatabase.DeleteAsset(path);throw;}
         }
         static GrassSpecies[] ValidateProfiles(GrassSettings s)
         {
@@ -526,7 +529,7 @@ namespace WorldGrass.Editor
             if(s.aggregateLOD && extraSpecies.Any(p=>p.weight>0 && p.geometry!=GrassGeometryFamily.Ribbon))throw new ArgumentException("Distant canopy is not supported for mixed plant geometry. Disable canopy or use ribbon species only.");
             return new[]{new GrassSpecies{name="Default",weight=s.defaultSpeciesWeight,heightMin=s.heightMin,heightMax=s.heightMax,widthMin=s.widthMin,widthMax=s.widthMax,bend=NaturalBend,windResponse=1,rootColor=s.rootColor,tipColor=s.tipColor}}.Concat(extraSpecies.Where(p=>p.geometry!=GrassGeometryFamily.Custom || p.weight>0)).ToArray();
         }
-        static Dictionary<Vector3Int,List<Root>> ScatterRoots(MeshFilter[] filters,Baker b,GrassSurfaceSampler sampler,GrassPlacementMask placement,GrassWindExposure wind,System.Random rng,System.Random maskRandom,Action<string,float> progress,double densityScale,int candidateLimit,out int visited)
+        static Dictionary<Vector3Int,List<Root>> ScatterRoots(MeshFilter[] filters,Baker b,GrassSurfaceSampler sampler,GrassPlacementMask placement,GrassWindExposure wind,System.Random rng,System.Random maskRandom,Action<string,float> progress,double densityScale,int candidateLimit,out int visited,Terrain[] terrains=null)
         {
             var s=b.s;var profiles=b.profiles;
             var tiles=new Dictionary<Vector3Int,List<Root>>();visited=0;
@@ -534,7 +537,7 @@ namespace WorldGrass.Editor
             int sourceIndex=0;
             foreach(var f in filters)
             {
-                progress?.Invoke($"Planting surface {sourceIndex+1} of {filters.Length}: {f.name}",.1f+.4f*sourceIndex++/Mathf.Max(1,filters.Length));
+                progress?.Invoke($"Planting surface {sourceIndex+1} of {filters.Length+(terrains?.Length??0)}: {f.name}",.1f+.4f*sourceIndex++/Mathf.Max(1,filters.Length+(terrains?.Length??0)));
                 var mesh=f.sharedMesh;if(!mesh.isReadable)throw new InvalidOperationException("Mesh "+mesh.name+" is not readable. Enable Read/Write in its model importer.");var verts=mesh.vertices;var matrix=f.transform.localToWorldMatrix;var mats=f.GetComponent<MeshRenderer>().sharedMaterials;
                 for(int i=0;i<verts.Length;i++)verts[i]=matrix.MultiplyPoint3x4(verts[i]);
                 var uv=mesh.uv;var colors=mesh.colors;var normals=mesh.normals;
@@ -594,6 +597,53 @@ namespace WorldGrass.Editor
                     }
                 }
             }
+            foreach(var t in terrains??Array.Empty<Terrain>())
+            {
+                progress?.Invoke($"Planting terrain {t.name}",.1f+.4f*sourceIndex++/Mathf.Max(1,filters.Length+terrains.Length));
+                var terrain=new GrassTerrainSource(t,s,sampler);if(!terrain.Eligible(s))continue;
+                var material=terrain.Material;var cumulative=new double[profiles.Length];double totalWeight=0;
+                for(int pi=0;pi<profiles.Length;pi++){if(Matches(profiles[pi].materialFilter,material?material.name:""))totalWeight+=profiles[pi].weight;cumulative[pi]=totalWeight;}
+                if(totalWeight<=0)continue;
+                float slope=Mathf.Cos(s.maxSlope*Mathf.Deg2Rad);
+                int triangleIndex=0;
+                foreach(var tri in terrain.Triangles())
+                {
+                    if((++triangleIndex&65535)==0)progress?.Invoke($"Planting terrain {t.name}",.1f+.4f*(sourceIndex-1)/Mathf.Max(1,filters.Length+terrains.Length));
+                    Vector3 cross=tri.Cross;float mag=cross.magnitude;if(!AcceptTriangle(cross,mag,false,slope))continue;
+                    double expected=(double)mag*.5*s.density*densityScale;
+                    if(candidateLimit==0 && expected>s.maxBlades-b.total+1d)throw new InvalidOperationException("Blade budget exceeded.");
+                    int n=(int)expected;if(rng.NextDouble()<expected-n)n++;
+                    if(candidateLimit==0 && n>s.maxBlades-b.total)throw new InvalidOperationException("Blade budget exceeded.");
+                    if(candidateLimit>0)n=Math.Min(n,candidateLimit-visited);
+                    if(n==0)continue;
+                    var aggregateSamples=b.aggregate!=null?new List<GrassAggregateBuilder.Sample>():null;
+                    Vector3 face=cross/mag;
+                    for(int j=0;j<n;j++)
+                    {
+                        if(candidateLimit>0)visited++;
+                        float u=(float)rng.NextDouble(),v=(float)rng.NextDouble();if(u+v>1){u=1-u;v=1-v;}
+                        Vector3 surfacePoint=tri.a+(tri.b-tri.a)*u+(tri.c-tri.a)*v;
+                        Vector2 texUV=terrain.UV(surfacePoint);surfacePoint.y=terrain.Height(texUV);
+                        Vector3 p=surfacePoint;p.y+=s.rootOffset;
+                        float clump=ClumpField(p,s.clumpSize,s.seed);
+                        if(rng.NextDouble()>Mathf.Lerp(1,clump,s.clumpDensity))continue;
+                        float height01=Mathf.Lerp((float)rng.NextDouble(),clump,s.clumpHeight);
+                        float layerDensity=terrain.Density(texUV);if(layerDensity<=0 || (layerDensity<1 && maskRandom.NextDouble()>=layerDensity))continue;
+                        Color mask=placement.Active?placement.Sample(texUV,Color.white):Color.white;
+                        if(placement.Active && !placement.Allows(surfacePoint,mask,maskRandom.NextDouble()))continue;
+                        var k=new Vector3Int(Mathf.FloorToInt(p.x/s.tileSize),Mathf.FloorToInt(p.y/s.verticalSlice),Mathf.FloorToInt(p.z/s.tileSize));
+                        Vector3 surfaceNormal=s.inheritSurfaceNormal?terrain.Normal(texUV):face;
+                        int species=profiles.Length>1?PickSpecies(cumulative,totalWeight,rng.NextDouble()):0;var profile=profiles[species];
+                        byte angle=b.useTraits?Orientation(p,s.clumpSize,s.seed,s.clumpOrientation,(float)rng.NextDouble()):(byte)0;
+                        if(!tiles.TryGetValue(k,out var list))tiles.Add(k,list=new List<Root>());
+                        var root=new Root{p=p,h=Mathf.Lerp(profile.heightMin,profile.heightMax,height01)*placement.HeightScale(mask),surface=terrain.ColorAt(texUV),normal=GrassSurfaceSampler.EncodeNormal(surfaceNormal),species=(byte)species,angle=angle,exposure=wind!=null?wind.Sample(p):GrassWindExposure.Open};
+                        list.Add(root);b.total++;
+                        if(aggregateSamples!=null)aggregateSamples.Add(new GrassAggregateBuilder.Sample{p=root.p,height=root.h,color=root.surface,exposure=root.exposure,rootTint=GrassSurfaceSampler.WorkingColor(profile.rootColor),tipTint=GrassSurfaceSampler.WorkingColor(profile.tipColor)});
+                    }
+                    if(aggregateSamples!=null)b.aggregate.AddTriangle(aggregateSamples,face);
+                    if(candidateLimit>0 && visited>=candidateLimit)return tiles;
+                }
+            }
             return tiles;
         }
         // The preview uses exactly the same scatter rules as the bake, but does not
@@ -609,7 +659,7 @@ namespace WorldGrass.Editor
             internal Color ground;
             internal bool inheritGround;
         }
-        internal static List<PreviewBlade> PreviewRoots(IEnumerable<MeshFilter> sources,GrassSettings s,double candidates,out double densityScale,out int visited)
+        internal static List<PreviewBlade> PreviewRoots(IEnumerable<MeshFilter> sources,GrassSettings s,double candidates,out double densityScale,out int visited,IEnumerable<Terrain> terrains=null)
         {
             var profiles=ValidateProfiles(s);
             if(double.IsNaN(candidates)||double.IsInfinity(candidates)||candidates<0)throw new ArgumentException("Invalid preview estimate.");
@@ -618,7 +668,7 @@ namespace WorldGrass.Editor
             int candidateLimit=Math.Min(PreviewCandidateLimit,65535/profiles.Where(p=>p.weight>0).Select(b.PreviewVertexCount).DefaultIfEmpty(7).Max());
             densityScale=candidates<=candidateLimit*.75?1d:candidateLimit*.75/candidates;
             var sampler=new GrassSurfaceSampler(s);var placement=new GrassPlacementMask(s,sampler);
-            var tiles=ScatterRoots(OrderedSources(sources),b,sampler,placement,null,new System.Random(s.seed),new System.Random(unchecked(s.seed^0x3f2985a1)),null,densityScale,candidateLimit,out visited);
+            var tiles=ScatterRoots(OrderedSources(sources),b,sampler,placement,null,new System.Random(s.seed),new System.Random(unchecked(s.seed^0x3f2985a1)),null,densityScale,candidateLimit,out visited,OrderedTerrains(terrains));
             var result=new List<PreviewBlade>(b.total);uint id=0;
             foreach(var tile in tiles.OrderBy(t=>t.Key.x).ThenBy(t=>t.Key.y).ThenBy(t=>t.Key.z))
                 foreach(var root in tile.Value)
@@ -632,7 +682,7 @@ namespace WorldGrass.Editor
                 }
             return result;
         }
-        internal static GameObject BakePatch(IEnumerable<MeshFilter> sources,GrassSettings s,GrassPatch patch,Action<string,float> progress=null)
+        internal static GameObject BakePatch(IEnumerable<MeshFilter> sources,GrassSettings s,GrassPatch patch,Action<string,float> progress=null,IEnumerable<Terrain> terrainSources=null)
         {
             progress?.Invoke("Checking settings and scene",0);
             var previous=patch.FindOutput();
@@ -645,10 +695,11 @@ namespace WorldGrass.Editor
             if(!SystemInfo.SupportsTextureFormat(TextureFormat.RGBAFloat))throw new InvalidOperationException("RGBAFloat data textures unsupported.");
             var b=new Baker{s=s,shader=shader,profiles=profiles,HeightMax=profiles.Max(p=>p.heightMax),WidthMax=profiles.Max(p=>p.widthMax),useTraits=profiles.Length>1||s.clumpOrientation>0,aggregate=s.aggregateLOD?new GrassAggregateBuilder(s):null};var sampler=new GrassSurfaceSampler(s);var placement=new GrassPlacementMask(s,sampler);var maskRandom=new System.Random(unchecked(s.seed^0x3f2985a1));var rng=new System.Random(s.seed);
             foreach(var p in profiles)if(p.weight>0&&p.geometry==GrassGeometryFamily.Custom){if(!p.plantTemplate || !AssetDatabase.Contains(p.plantTemplate))throw new InvalidOperationException("Save the custom plant template as a project asset: "+p.name);b.Custom(p);}
-            var filters=OrderedSources(sources);
+            var filters=OrderedSources(sources);var terrains=OrderedTerrains(terrainSources);
+            if(terrains.Any(t=>t.gameObject.scene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene()))throw new InvalidOperationException("All terrains must be in the active scene.");
             if(filters.Any(f=>f.gameObject.scene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene()))throw new InvalidOperationException("All sources must be in the active scene.");
-            var sourceAnalysis=GrassSourceAnalysis.Capture(filters,s);
-            var tiles=ScatterRoots(filters,b,sampler,placement,wind,rng,maskRandom,progress,1d,0,out _);
+            var sourceAnalysis=GrassSourceAnalysis.Capture(filters,s,terrains);
+            var tiles=ScatterRoots(filters,b,sampler,placement,wind,rng,maskRandom,progress,1d,0,out _,terrains);
             if(wind!=null)Debug.Log($"World Grass wind exposure: {wind.TriangleCount:N0} occluder triangles, {wind.SampleCount:N0} shared directional samples.");
             if(b.total==0)throw new InvalidOperationException("No grass roots. Check selection, material filter, slopes, placement mask, painted density and exclusions.");
             progress?.Invoke("Organising planted roots",.5f);

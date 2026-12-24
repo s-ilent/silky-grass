@@ -13,7 +13,7 @@ namespace WorldGrass.Editor
     {
         internal string fingerprint;
         internal double area, candidates, placementBytes;
-        internal int meshes, bytesPerRoot;
+        internal int meshes, terrains, bytesPerRoot;
         internal bool ExceedsCandidateBudget(GrassSettings s) => candidates > s.maxBlades;
 
         // The estimate is an expectation before stochastic rounding and clump thinning.
@@ -76,14 +76,15 @@ namespace WorldGrass.Editor
             }
             w.Write(digest);
         }
-        internal static GrassSourceAnalysis Capture(IEnumerable<MeshFilter> sources, GrassSettings s)
+        internal static GrassSourceAnalysis Capture(IEnumerable<MeshFilter> sources, GrassSettings s, IEnumerable<Terrain> terrains=null)
         {
             if(s==null || !(s.density>0) || float.IsInfinity(s.density) || !(s.maxSlope>=0 && s.maxSlope<=89))
                 throw new InvalidOperationException("Enter valid density and slope settings.");
             GrassPlacementMask.Validate(s);
             var boxes=GrassPlacementMask.Boxes(s);
             var filters=WorldGrassBaker.OrderedSources(sources);
-            var result=new GrassSourceAnalysis{meshes=filters.Length};
+            var orderedTerrains=WorldGrassBaker.OrderedTerrains(terrains);
+            var result=new GrassSourceAnalysis{meshes=filters.Length,terrains=orderedTerrains.Length};
             var tokens=WorldGrassBaker.MaterialTokens(s.materialFilter);
             var textures=new Dictionary<Texture2D,string>();
             float slope=Mathf.Cos(s.maxSlope*Mathf.Deg2Rad);
@@ -127,6 +128,20 @@ namespace WorldGrass.Editor
                             Vector3 a=vertices[ix[i]],cross=Vector3.Cross(vertices[ix[i+1]]-a,vertices[ix[i+2]]-a);
                             float mag=cross.magnitude;
                             if(WorldGrassBaker.AcceptTriangle(cross,mag,flipped,slope))result.area+=(double)mag*.5;
+                        }
+                    }
+                }
+                if(orderedTerrains.Length>0)
+                {
+                    w.Write("Terrain sources 1");w.Write(orderedTerrains.Length);
+                    foreach(var t in orderedTerrains)
+                    {
+                        var terrain=new GrassTerrainSource(t,s);terrain.WriteFingerprint(w,WriteTexture);
+                        if(!terrain.Eligible(s))continue;
+                        foreach(var tri in terrain.Triangles())
+                        {
+                            var cross=tri.Cross;float mag=cross.magnitude;
+                            if(WorldGrassBaker.AcceptTriangle(cross,mag,false,slope))result.area+=(double)mag*.5;
                         }
                     }
                 }

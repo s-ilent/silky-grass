@@ -86,6 +86,7 @@ namespace WorldGrass.Editor
             var r=f ? f.GetComponent<MeshRenderer>() : null;
             return r && r.sharedMaterials.Any(m=>m && m.shader && m.shader.name.StartsWith("World Grass/",StringComparison.Ordinal));
         }
+        internal static Terrain[] Terrains(IEnumerable<GameObject> objects,bool children=true) => objects.Where(g=>g).SelectMany(g=>children?g.GetComponentsInChildren<Terrain>(false):g.GetComponents<Terrain>()).Where(t=>t.terrainData).Distinct().ToArray();
         internal static MeshFilter[] Filters(IEnumerable<GameObject> objects,bool children=true) => objects.Where(g=>g).SelectMany(g=>children?g.GetComponentsInChildren<MeshFilter>(false):g.GetComponents<MeshFilter>()).Where(f=>f.sharedMesh && f.GetComponent<MeshRenderer>() && !IsGrass(f)).Distinct().ToArray();
         internal void SetObjects(IEnumerable<GameObject> objects,bool shelter)
         {
@@ -144,9 +145,10 @@ namespace WorldGrass.Editor
         {
             if(SceneManaged)throw new InvalidOperationException("Build this grass from its scene component.");
             if(!SceneIsOpen)throw new InvalidOperationException("Open the saved scene that owns this grass patch.");
-            var filters=Filters(ResolveRequired(surfaceIds,"planting surfaces"),includeChildren);
-            if(filters.Length==0)throw new InvalidOperationException("Add at least one readable mesh surface.");
-            WorldGrassBaker.BakePatch(filters,BakeSettings(),this,progress);
+            var surfaces=ResolveRequired(surfaceIds,"planting surfaces");
+            var filters=Filters(surfaces,includeChildren);var terrains=Terrains(surfaces,includeChildren);
+            if(filters.Length+terrains.Length==0)throw new InvalidOperationException("Add at least one readable mesh or Terrain surface.");
+            WorldGrassBaker.BakePatch(filters,BakeSettings(),this,progress,terrains);
         }
         internal void Commit(GameObject output, List<Object> pending, GameObject previous, int roots,int blocks,int renderers,string sourceFingerprint)
         {

@@ -76,7 +76,7 @@ namespace WorldGrass.Editor
             point=Vector3.zero;normal=Vector3.up;
             if(brushPicker==null && !brushPickerFailed)
             {
-                try{brushPicker=new GrassBrushPicker(GrassPatch.Filters(ResolvedObjects(false),IncludeChildren),RecipeSettings);}
+                try{brushPicker=new GrassBrushPicker(GrassPatch.Filters(ResolvedObjects(false),IncludeChildren),RecipeSettings,GrassPatch.Terrains(ResolvedObjects(false),IncludeChildren));}
                 catch(Exception ex){brushPickerFailed=true;brushError=ex.Message;Repaint();}
             }
             return brushPicker!=null && brushPicker.Hit(HandleUtility.GUIPointToWorldRay(mouse),out point,out normal);

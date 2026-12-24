@@ -21,7 +21,7 @@ namespace WorldGrass
         void Reset()
         {
             // Adding the component to a mesh is the shortest planting workflow.
-            if (GetComponentInChildren<MeshFilter>()) surfaces = new[] {gameObject};
+            if (GetComponentInChildren<MeshFilter>() || GetComponentInChildren<Terrain>()) surfaces = new[] {gameObject};
         }
 #endif
     }

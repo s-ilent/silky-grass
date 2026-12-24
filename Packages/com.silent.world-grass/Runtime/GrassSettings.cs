@@ -57,6 +57,7 @@ namespace WorldGrass.Editor
         [Range(.1f,1)] public float maskMinimumHeight=.25f;
         [NonSerialized] public GameObject[] exclusionVolumes=Array.Empty<GameObject>();
         public string materialFilter="";
+        public string terrainLayerFilter="";
         public bool inheritGroundColor=true, inheritSurfaceNormal=true, sampleAlbedoTexture=true;
         public GrassVertexColorMode vertexColors=GrassVertexColorMode.Ignore;
         public bool vertexColorsAreSRGB=false;

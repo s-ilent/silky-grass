@@ -41,7 +41,7 @@ class Authoring(unittest.TestCase):
         self.assertNotIn('AssetDatabase.CreateAsset(m,',B)
         self.assertIn('pending.Add(a)',B)
         self.assertIn('AssetDatabase.AddObjectToAsset(o,path)',A)
-        self.assertIn('GrassPatch.Create(path,filters.Select(f=>f.gameObject),s,false)',B)
+        self.assertIn('GrassPatch.Create(path,objects,s,false)',B)
         self.assertIn('GlobalObjectId.GetGlobalObjectIdSlow',A)
     def test_commit_order_and_rollback(self):
         commit=A.split('internal void Commit',1)[1].split('internal bool OutputIsCurrent',1)[0]

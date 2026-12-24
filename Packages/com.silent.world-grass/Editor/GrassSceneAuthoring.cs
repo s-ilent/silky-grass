@@ -75,7 +75,7 @@ namespace WorldGrass.Editor
                 if(a.gameObject.scene.GetRootGameObjects().Any(go=>go.GetComponentsInChildren<MeshFilter>(true).Any(f=>meshes.Contains(f.sharedMesh))))
                     return "This copied scene contains grass from another scene. Remove the copied generated grass root before building separate data.";
             }
-            if(GrassPatch.Filters(surfaces,a.includeChildren).Length==0)return "Add a mesh with a MeshFilter and MeshRenderer.";
+            if(GrassPatch.Filters(surfaces,a.includeChildren).Length+GrassPatch.Terrains(surfaces,a.includeChildren).Length==0)return "Add a mesh with a MeshFilter and MeshRenderer, or a Terrain with TerrainData.";
             if(a.GetComponentsInChildren<MeshFilter>(true).Any(GrassPatch.IsGrass))return "Keep the authoring component outside generated grass hierarchies.";
             try{foreach(var g in surfaces.Concat(shelters).Concat(exclusions))GrassPatch.ObjectId(g);}catch(Exception ex){return ex.Message;}
             return null;
@@ -114,7 +114,7 @@ namespace WorldGrass.Editor
                 p.shelterIds=Objects(a,true).Select(GrassPatch.ObjectId).ToArray();
                 p.exclusionIds=(a.exclusions??Array.Empty<GameObject>()).Select(GrassPatch.ObjectId).ToArray();
                 var bake=p.BakeSettings();
-                WorldGrassBaker.BakePatch(GrassPatch.Filters(Objects(a,false),a.includeChildren),bake,p,progress);
+                WorldGrassBaker.BakePatch(GrassPatch.Filters(Objects(a,false),a.includeChildren),bake,p,progress,GrassPatch.Terrains(Objects(a,false),a.includeChildren));
             }
             catch
             {

@@ -7,7 +7,7 @@ Opaque procedural grass for Unity 2022.3 Built-in Render Pipeline and PC VRChat.
 ### From the scene (recommended)
 
 1. Update `Packages/com.silent.world-grass`. Preserve existing Unity `.meta` files when updating an embedded package; do not put `Checks` in Assets.
-2. Select your ground meshes or their parents in the Hierarchy, then choose **GameObject > World Grass > Create Grass System**. Alternatively, add **World Grass > Grass System** to a ground object or an empty GameObject using Add Component. Adding it to a mesh or mesh parent automatically assigns that object as a planting surface.
+2. Select your ground meshes, Terrain objects or their parents in the Hierarchy, then choose **GameObject > World Grass > Create Grass System**. Alternatively, add **World Grass > Grass System** to a ground object or an empty GameObject using Add Component. Adding it to a mesh, Terrain or their parent automatically assigns that object as a planting surface.
 3. Edit the component's Placement, Species and Wind tabs. Add or remove scene objects directly in the lists. Save the scene before the first build so the component and source objects have persistent identities.
 4. Press **Build Grass**, and choose a name and location for the generated data asset. For example, `Assets/Ridge City/Grass/Roadside.asset`. Later builds reuse that asset; no additional save dialog is needed.
 5. Adjust lighting, wind and other material properties in **Appearance**, before or after building. Save the scene after rebuilding. Select the Grass System object in the Hierarchy whenever you want to edit its settings again.
@@ -22,13 +22,24 @@ Duplicating a Grass System copies the recipe and references, not ownership of it
 
 The original **GameObject > World Grass > Create Patch from Selection** workflow is still supported. Save the scene, select the ground objects, create and name the patch, then use its identical six-tab inspector to build. Older patches remain editable in the Project window. Both workflows use the same baker and renderer.
 
-Source geometry must have readable MeshFilter/MeshRenderer meshes in the active scene. Enable Read/Write in the model importer if needed. Terrain components are not supported directly; convert to meshes first. The ground is not altered. Rebuild after source geometry or transform changes. The Scene view bounds option shows planting and shelter mesh bounds, not predicted blade placement.
+Planting sources can be readable MeshFilter/MeshRenderer meshes or Unity Terrain components with TerrainData in the active scene. Enable Read/Write for imported meshes if needed. The ground is not altered. Rebuild after source geometry or transform changes. The Scene view bounds option shows planting and shelter bounds, not predicted blade placement.
+
+### Unity Terrain
+
+- Select the Terrain object and create a Grass System, or add it to the planting surface list of an existing system. Mixed meshes and multiple Terrain tiles work in one system. A TerrainCollider is not required; no mesh conversion is needed.
+- The baker uses the heightfield in world space, skips holes, rejects steep heightfield triangles and samples Unity's interpolated height and normal at each root. The grass is baked into the normal World Grass output, not Unity's built-in detail system.
+- Optionally enter **Terrain layers** in Placement (comma-separated, case-insensitive layer asset name fragments, e.g. `Grass, Meadow`). The sum of matching painted layer weights controls the probability of planting. Leave blank for all layers. The existing material-name restrictions, including per-species restrictions, refer to the Terrain's material template, not its individual layers.
+- Texture masks use normalized XZ coordinates across each Terrain tile. Painted density and exclusion boxes use world coordinates as usual. Vertex-colour placement masks are not supported on Terrain; use a texture mask or painted density instead.
+- Ground colour inheritance blends diffuse Terrain Layer textures by their painted weights, with tiling, offset and diffuse remap. This approximates the built-in Terrain's diffuse colour, not custom terrain shader lighting or height-blended materials. Without usable layer textures, the configured root colour is used. Terrain normal maps are not sampled.
+- Sculpting, painting, holes and layer texture changes invalidate the source fingerprint. Rebuild to commit changes; use Recheck sources for unreported edits. The brush uses the full-resolution heightfield, rather than relying on Physics or colliders. The rendered terrain's visual LOD may differ slightly from the sampled surface.
+- The estimate is before masks and layer thinning. Start with a small test tile or lower density for large terrains (a 100 × 100 m flat tile at 512 roots/m² requests 5.12 million candidates). The existing root and lookup budgets still apply. Use separate Grass Systems for manageable areas. Full-resolution height/holes and, when needed, splat maps are read in the editor; large high-resolution terrains may take longer to analyze or bake.
+- Terrain layer filtering requires distant canopy off (the canopy can bridge masked gaps). Unity detail/tree density is not imported, and wind shelter sources remain meshes. Existing terrain details are not removed automatically.
 
 ## Inspector
 
 | Tab | What to edit |
 |---|---|
-| Placement | Surfaces, material-name filters, density, slope, clumping, source colour and normal inheritance, masks and exclusions |
+| Placement | Surfaces, material-name and Terrain Layer filters, density, slope, clumping, source colour and normal inheritance, masks and exclusions |
 | Species | Default grass, weighted additional species and material restrictions |
 | Wind | Shelter meshes and exposure bake; optional interaction receiver |
 | Appearance | Live colour, lighting, wind and detail controls; blade and canopy materials separately |

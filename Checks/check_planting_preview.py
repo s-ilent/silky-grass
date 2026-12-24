@@ -8,7 +8,9 @@ class PlantingPreview(unittest.TestCase):
         self.assertEqual(B.count('ScatterRoots('),3)
         self.assertIn('progress,1d,0,out _',B)
         self.assertIn('null,densityScale,candidateLimit,out visited',B)
-        self.assertEqual(B.count('placement.Allows(surfacePoint'),1)
+        # Both mesh and heightfield branches are shared by preview and bake.
+        self.assertEqual(B.count('placement.Allows(surfacePoint'),2)
+        self.assertIn('OrderedTerrains(terrains)',B)
     def test_budget_bounds_candidates(self):
         self.assertIn('PreviewCandidateLimit=8192',B)
         self.assertIn('n=Math.Min(n,candidateLimit-visited)',B)

@@ -92,7 +92,75 @@ namespace WorldGrass.Editor.Tests
         {
             var s=JsonUtility.FromJson<GrassSettings>(JsonUtility.ToJson(authoring.settings));
             s.windOccluders=authoring.shelters;s.exclusionVolumes=authoring.exclusions;
-            return GrassSourceAnalysis.Capture(GrassPatch.Filters(authoring.surfaces,authoring.includeChildren),s);
+            return GrassSourceAnalysis.Capture(GrassPatch.Filters(authoring.surfaces,authoring.includeChildren),s,GrassPatch.Terrains(authoring.surfaces,authoring.includeChildren));
+        }
+
+        Terrain CreateTerrain()
+        {
+            var data=new TerrainData{heightmapResolution=33,alphamapResolution=32,size=new Vector3(8,4,8)};
+            AssetDatabase.CreateAsset(data,folder+"/Terrain.asset");
+            var go=Terrain.CreateTerrainGameObject(data);go.name="Planting terrain";go.transform.position=new Vector3(10,3,20);
+            var heights=new float[33,33];for(int z=0;z<33;z++)for(int x=0;x<33;x++)heights[z,x]=.25f;
+            data.SetHeights(0,0,heights);
+            return go.GetComponent<Terrain>();
+        }
+        [Test]
+        public void TerrainAndMeshBakeTogetherRespectHolesAndWorldHeight()
+        {
+            var terrain=CreateTerrain();var data=terrain.terrainData;
+            // One hole is 0.25 x 0.25 metres. Density 32 gives one root per triangle.
+            data.SetHoles(0,0,new bool[1,1]);
+            authoring.surfaces=new[]{authoring.surfaces[0],terrain.gameObject};
+            authoring.settings.maxBlades=4096;authoring.settings.rootOffset=0;authoring.settings.inheritGroundColor=false;
+            var a=Analyze();Assert.AreEqual(1,a.meshes);Assert.AreEqual(1,a.terrains);Assert.AreEqual(2078,a.candidates,1e-6);
+            var meshes=GrassPatch.Filters(authoring.surfaces,false);var terrains=GrassPatch.Terrains(authoring.surfaces,false);
+            var roots=WorldGrassBaker.PreviewRoots(meshes,authoring.settings,a.candidates,out _,out _,terrains);
+            Assert.AreEqual(2078,roots.Count);
+            foreach(var r in roots.Where(r=>r.root.x>9))
+            {
+                Assert.AreEqual(4,r.root.y,1e-4);Assert.IsFalse(r.root.x<10.25f && r.root.z<20.25f);
+            }
+            Save();var patch=Bake();Assert.AreEqual(roots.Count,patch.rootCount);Assert.AreEqual(a.fingerprint,patch.bakedSourceFingerprint);
+            Save();Reload();Assert.AreEqual(1,GrassPatch.Terrains(authoring.surfaces,false).Length);
+        }
+        [Test]
+        public void TerrainBrushAndFingerprintTrackHeightHolesAndSlopes()
+        {
+            var t=CreateTerrain();var data=t.terrainData;authoring.surfaces=new[]{t.gameObject};
+            var s=authoring.settings;var terrains=new[]{t};var meshes=Array.Empty<MeshFilter>();
+            Object.DestroyImmediate(t.GetComponent<TerrainCollider>());
+            var picker=new GrassBrushPicker(meshes,s,terrains);
+            var ray=new Ray(new Vector3(10.125f,10,20.125f),Vector3.down);
+            Assert.IsTrue(picker.Hit(ray,out var hit,out var normal));Assert.AreEqual(4,hit.y,1e-4);Assert.AreEqual(Vector3.up,normal);
+            string fp=Analyze().fingerprint;data.SetHoles(0,0,new bool[1,1]);Assert.AreNotEqual(fp,Analyze().fingerprint);
+            Assert.IsFalse(new GrassBrushPicker(meshes,s,terrains).Hit(ray,out _,out _));
+            fp=Analyze().fingerprint;var heights=new float[33,33];for(int z=0;z<33;z++)for(int x=0;x<33;x++)heights[z,x]=x/32f;
+            data.SetHeights(0,0,heights);Assert.AreNotEqual(fp,Analyze().fingerprint);
+            s.maxSlope=10;Assert.AreEqual(0,Analyze().area,1e-6);
+        }
+        [Test]
+        public void TerrainLayerFilterAndColourUsePaintedWeights()
+        {
+            var t=CreateTerrain();var d=t.terrainData;authoring.surfaces=new[]{t.gameObject};
+            Texture2D SolidTexture(string name,Color color)
+            {
+                var texture=new Texture2D(2,2,TextureFormat.RGBA32,false,true);texture.SetPixels(Enumerable.Repeat(color,4).ToArray());texture.Apply();
+                AssetDatabase.CreateAsset(texture,folder+"/"+name+".asset");return texture;
+            }
+            var grass=new TerrainLayer{name="Meadow",diffuseTexture=SolidTexture("Green",Color.green),diffuseRemapMax=Vector4.one};
+            var rock=new TerrainLayer{name="Rock",diffuseTexture=SolidTexture("Red",Color.red),diffuseRemapMax=Vector4.one};
+            AssetDatabase.CreateAsset(grass,folder+"/Meadow.terrainlayer");AssetDatabase.CreateAsset(rock,folder+"/Rock.terrainlayer");
+            d.terrainLayers=new[]{grass,rock};var map=new float[32,32,2];
+            for(int z=0;z<32;z++)for(int x=0;x<32;x++)map[z,x,x<16?0:1]=1;
+            d.SetAlphamaps(0,0,map);var s=authoring.settings;s.terrainLayerFilter="meadow";s.inheritGroundColor=true;s.maxBlades=4096;
+            var a=Analyze();var roots=WorldGrassBaker.PreviewRoots(Array.Empty<MeshFilter>(),s,a.candidates,out _,out _,new[]{t});
+            Assert.Greater(roots.Count,800);Assert.Less(roots.Count,1200);Assert.IsTrue(roots.All(r=>r.root.x<14.1251f));
+            var snapshot=new GrassTerrainSource(t,s,new GrassSurfaceSampler(s));
+            var green=(Color)snapshot.ColorAt(new Vector2(.1f,.5f));var red=(Color)snapshot.ColorAt(new Vector2(.9f,.5f));
+            Assert.Greater(green.g,.9f);Assert.Less(green.r,.1f);Assert.Greater(red.r,.9f);Assert.Less(red.g,.1f);
+            string fp=a.fingerprint;map[0,0,0]=0;map[0,0,1]=1;d.SetAlphamaps(0,0,map);Assert.AreNotEqual(fp,Analyze().fingerprint);
+            s.terrainLayerFilter="missing";Assert.AreEqual(0,Analyze().area);s.maskSource=GrassMaskSource.VertexColors;
+            Assert.Throws<InvalidOperationException>(()=>Analyze());
         }
 
         [Test]

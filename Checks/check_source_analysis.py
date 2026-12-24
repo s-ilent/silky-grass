@@ -22,7 +22,7 @@ class SourceAnalysis(unittest.TestCase):
         self.assertIn('sourceFingerprint=bakedSourceFingerprint',G)
         self.assertIn('bakedSourceFingerprint=g.sourceFingerprint',G)
         self.assertIn('bakedSourceFingerprint=sourceFingerprint',G)
-        self.assertLess(B.index('GrassSourceAnalysis.Capture(filters,s)'),B.index('patch.Commit(b.root'))
+        self.assertLess(B.index('GrassSourceAnalysis.Capture(filters,s,terrains)'),B.index('patch.Commit(b.root'))
         self.assertIn('sourceAnalysis.fingerprint);committed=true',B)
         self.assertIn('SetGeneration(oldGeneration)',G)
         self.assertIn('SetGeneration(saved)',G)
