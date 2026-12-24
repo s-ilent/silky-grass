@@ -110,7 +110,7 @@ namespace WorldGrass.Editor
         {
             var copy=JsonUtility.FromJson<GrassSettings>(JsonUtility.ToJson(settings));
             copy.windOccluders=copy.bakeWindExposure?ResolveRequired(shelterIds,"wind occluders"):Array.Empty<GameObject>();
-            copy.placementMask=settings.placementMask;
+            GrassCustomPlants.CopyReferences(settings,copy);copy.placementMask=settings.placementMask;
             copy.exclusionVolumes=ResolveRequired(exclusionIds??Array.Empty<string>(),"exclusion volumes");
             return copy;
         }
@@ -282,7 +282,7 @@ namespace WorldGrass.Editor
         internal static GrassPatch Create(string path,IEnumerable<GameObject> surfaces,GrassSettings initial=null,bool children=true)
         {
             var patch=CreateInstance<GrassPatch>();patch.name=System.IO.Path.GetFileNameWithoutExtension(path);patch.includeChildren=children;
-            if(initial!=null){patch.settings=JsonUtility.FromJson<GrassSettings>(JsonUtility.ToJson(initial));patch.settings.placementMask=initial.placementMask;}
+            if(initial!=null){patch.settings=JsonUtility.FromJson<GrassSettings>(JsonUtility.ToJson(initial));GrassCustomPlants.CopyReferences(initial,patch.settings);patch.settings.placementMask=initial.placementMask;}
             try
             {
                 patch.SetObjects(surfaces,false);

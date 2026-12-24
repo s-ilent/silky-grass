@@ -13,6 +13,7 @@ namespace WorldGrass.Editor
             internal readonly List<Vector4> vertices=new List<Vector4>(); // xyz, bloom tint weight
             internal readonly List<Vector3> normals=new List<Vector3>();
             internal readonly List<int> indices=new List<int>();
+            internal List<Color> colors; // custom geometry only; alpha = ground influence
             internal int Add(Vector3 p,float bloom=0){vertices.Add(new Vector4(p.x,p.y,p.z,bloom));return vertices.Count-1;}
             internal void Tri(int a,int b,int c){indices.Add(a);indices.Add(b);indices.Add(c);}
             internal void Finish()

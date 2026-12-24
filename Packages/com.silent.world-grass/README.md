@@ -131,3 +131,7 @@ The Species tab includes twelve presets: six original ribbon profiles and six ne
 Density counts **roots**, not individual leaves or petals. The additional species presets use small mixture weights suitable as starting points in a grass field. For pure beds set Default grass weight to zero and lower density: e.g. 32–64 plants/m² for small flowers, 20–40 plants/m² for broadleaf cover, then inspect the preview. Existing ribbon recipes retain their geometry.
 
 Whole plants use opaque indexed templates, separate batches by geometry family, shared placement textures and the existing wind, lighting, masks, interactions and camera carriers. They retain their template at all distance bands while the existing density thinning reduces the number of roots. Aggregate canopy is not supported with whole-plant species. See `Documentation~/PlantGeometry.md` and the saved Test Range's Plant geometry station.
+
+### Custom plant templates (preview)
+
+Select **Custom** geometry in Species, assign or create a Plant Template asset, and provide ordinary readable Unity meshes (one to three LODs). Authored RGB vertex colours and alpha ground-colour weights are supported. The optional `.wgplant` interchange importer is useful for external procedural generators. See [Custom plant template specification](Documentation~/CustomPlantTemplates.md). Three starter Plant Lab imports are included in the Visual Test Range sample's `Custom Plants` folder. They are not the final flower collection. The original grass shader and shared shader includes are unchanged.

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
@@ -32,7 +33,13 @@ namespace WorldGrass.Editor
             copy.placementMask=null;
             string id="";
             if(s.maskSource==GrassMaskSource.Texture && s.placementMask && AssetDatabase.TryGetGUIDAndLocalFileIdentifier(s.placementMask,out string guid,out long localId))id=guid+":"+localId;
-            return JsonUtility.ToJson(copy)+"\nmask:"+id;
+            var plantIds=new List<string>();
+            for(int i=0;i<(s.species?.Length??0);i++)if(s.species[i]!=null)
+            {
+                if(s.species[i].geometry==GrassGeometryFamily.Custom)plantIds.Add(i+":"+GrassCustomPlants.AssetId(s.species[i].plantTemplate));
+                copy.species[i].plantTemplate=null;
+            }
+            return JsonUtility.ToJson(copy)+"\nmask:"+id+(plantIds.Count==0?"":"\nplants:"+string.Join(";",plantIds));
         }
         internal static Box[] Boxes(GrassSettings s)
         {

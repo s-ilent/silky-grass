@@ -23,7 +23,7 @@ namespace WorldGrass.Editor
         {
             bool surface=s.inheritGroundColor || s.vertexColors==GrassVertexColorMode.AmbientOcclusionRGB ||
                 s.vertexColors==GrassVertexColorMode.AmbientOcclusionAlpha || s.vertexColors==GrassVertexColorMode.AlbedoAndAmbientOcclusionAlpha;
-            bool traits=(s.species?.Length??0)>0 || s.clumpOrientation>0;
+            bool traits=(s.species??Array.Empty<GrassSpecies>()).Any(p=>p!=null&&(p.geometry!=GrassGeometryFamily.Custom||p.weight>0)) || s.clumpOrientation>0;
             int normalTraits=s.packAttributes && s.inheritSurfaceNormal && traits ? 4 :
                 ((s.inheritSurfaceNormal?1:0)+(traits?1:0))*(rg8?2:4);
             return 8+(surface?4:0)+(s.bakeWindExposure?4:0)+normalTraits;
@@ -92,6 +92,15 @@ namespace WorldGrass.Editor
             using(var w=new BinaryWriter(new BufferedStream(crypto,65536)))
             {
                 w.Write("WorldGrass source 1");w.Write((int)QualitySettings.activeColorSpace);w.Write(filters.Length);
+                foreach(var template in (s.species??Array.Empty<GrassSpecies>()).Where(p=>p!=null&&p.weight>0&&p.geometry==GrassGeometryFamily.Custom).Select(p=>p.plantTemplate).Distinct())
+                {
+                    w.Write("Custom plant");w.Write(GrassCustomPlants.AssetId(template));
+                    foreach(var t in GrassCustomPlants.Load(template))
+                    {
+                        w.Write(t.vertices.Count);for(int i=0;i<t.vertices.Count;i++){var v=t.vertices[i];Write(w,(Vector3)v);w.Write(v.w);Write(w,t.normals[i]);Write(w,t.colors[i]);}
+                        w.Write(t.indices.Count);foreach(int index in t.indices)w.Write(index);
+                    }
+                }
                 // Order matters: the baker consumes one deterministic RNG stream.
                 foreach(var f in filters)
                 {

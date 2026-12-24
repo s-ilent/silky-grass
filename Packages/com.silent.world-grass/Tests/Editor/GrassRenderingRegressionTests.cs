@@ -152,6 +152,21 @@ namespace WorldGrass.Editor.Tests
         }
 
         [Test]
+        public void AuthoredPlantVertexPigmentRendersWithoutGroundTint()
+        {
+            var mesh=new Mesh{name="Custom pigment test",vertices=new[]{Vector3.zero,new Vector3(-.08f,.3f,-.08f),new Vector3(.08f,.3f,-.08f),new Vector3(.08f,.3f,.08f),new Vector3(-.08f,.3f,.08f)},triangles=new[]{1,4,3,1,3,2,0,1,2}};
+            mesh.RecalculateNormals();mesh.colors=Enumerable.Repeat(new Color(1,0,1,0),mesh.vertexCount).ToArray();AssetDatabase.CreateAsset(mesh,folder+"/Custom mesh.asset");
+            var template=ScriptableObject.CreateInstance<GrassPlantTemplate>();template.lod0=mesh;AssetDatabase.CreateAsset(template,folder+"/Custom plant.asset");
+            authoring.settings.defaultSpeciesWeight=0;authoring.settings.species=new[]{new GrassSpecies{geometry=GrassGeometryFamily.Custom,plantTemplate=template,heightMin=.25f,heightMax=.35f,widthMin=.16f,widthMax=.2f,bend=.02f}};authoring.settings.density=48;
+            capture.transform.position=new Vector3(0,3,-3);capture.transform.rotation=Quaternion.Euler(45,0,0);
+            Assert.IsTrue(EditorSceneManager.SaveScene(SceneManager.GetActiveScene()));GrassSceneAuthoring.Build(authoring,null,assetPath);patch=GrassSceneAuthoring.OwnedPatch(authoring);
+            Assert.IsTrue(patch.Materials(false).All(m=>m.shader.name=="World Grass/Opaque Custom Plant"));
+            int magenta=CountMagentaPixels();Assert.Greater(magenta,16);
+            Assert.IsTrue(EditorSceneManager.SaveScene(SceneManager.GetActiveScene()));mesh.colors=Enumerable.Repeat(new Color(0,1,0,0),mesh.vertexCount).ToArray();GrassSceneAuthoring.Build(authoring,null,assetPath);
+            Assert.Less(CountMagentaPixels(),magenta*.2);
+        }
+
+        [Test]
         public void MixedPrecisionTintMatchesFp32Brightness()
         {
             var mats = patch.Materials(false);

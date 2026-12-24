@@ -129,7 +129,7 @@ namespace WorldGrass.Editor.Tests
             foreach(var mode in new[]{GrassBackend.Camera,GrassBackend.Native,GrassBackend.Regional,GrassBackend.Baked})
             {
                 var group=output.transform.Find(mode.ToString());Assert.IsNotNull(group);
-                foreach(GrassGeometryFamily family in Enum.GetValues(typeof(GrassGeometryFamily)))
+                foreach(GrassGeometryFamily family in Enum.GetValues(typeof(GrassGeometryFamily)).Cast<GrassGeometryFamily>().Where(f=>f!=GrassGeometryFamily.Custom))
                 {
                     var f=group.Find(family.ToString());Assert.IsNotNull(f,mode+" "+family);
                     var renderers=f.GetComponentsInChildren<MeshRenderer>(true);Assert.IsNotEmpty(renderers);
@@ -146,6 +146,71 @@ namespace WorldGrass.Editor.Tests
             }
             Assert.AreEqual(1,patch.generated.OfType<Texture2D>().Count(t=>t.name=="speciesPalette"));
             Save();Reload();Assert.IsTrue(GrassSceneAuthoring.OwnedPatch(authoring).OutputIsCurrent(GrassSceneAuthoring.OwnedPatch(authoring).FindOutput()));
+        }
+
+        GrassPlantTemplate ImportPlantLab(string name)
+        {
+            var package=UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(GrassPatch).Assembly);
+            Assert.IsNotNull(package);
+            string source=System.IO.Path.Combine(package.resolvedPath,"Samples~/TestRange/Custom Plants/Plant Lab "+name+".wgplant");
+            string dest=folder+"/"+name+".wgplant";
+            System.IO.File.Copy(source,dest,true);AssetDatabase.ImportAsset(dest,ImportAssetOptions.ForceSynchronousImport);
+            var template=AssetDatabase.LoadAssetAtPath<GrassPlantTemplate>(dest);Assert.IsNotNull(template);return template;
+        }
+        [Test]
+        public void CustomPlantAssetsBakeAndShareByTemplateAcrossAllBackends()
+        {
+            var poppy=ImportPlantLab("Poppy");var rosette=ImportPlantLab("Rosette");
+            Assert.AreEqual(87,poppy.lod0.vertexCount);Assert.AreEqual(60,rosette.lod0.vertexCount);
+            var simplified=new Mesh{name="Simplified poppy",vertices=new[]{Vector3.zero,new Vector3(.02f,.12f,0),new Vector3(0,.25f,0)},triangles=new[]{0,1,2}};
+            simplified.RecalculateNormals();AssetDatabase.CreateAsset(simplified,folder+"/Simple.asset");
+            var template=ScriptableObject.CreateInstance<GrassPlantTemplate>();template.lod0=poppy.lod0;template.lod1=simplified;AssetDatabase.CreateAsset(template,folder+"/Poppy.asset");
+            var templates=GrassCustomPlants.Load(template);Assert.AreEqual(512,GrassCustomPlants.Capacity(1024,templates));Assert.AreEqual(3,templates[2].vertices.Count);
+            GrassSpecies Profile(string name,GrassPlantTemplate asset)=>new GrassSpecies{name=name,geometry=GrassGeometryFamily.Custom,plantTemplate=asset,weight=1,heightMin=.22f,heightMax=.3f,widthMin=.12f,widthMax=.2f};
+            authoring.settings.density=768;authoring.settings.capacity=1024;authoring.settings.backends=GrassBackend.All;
+            authoring.settings.species=new[]{Profile("Poppy A",template),Profile("Poppy B",template),Profile("Rosette",rosette)};
+            var patch=Bake();Assert.AreEqual(768,patch.rootCount);
+            foreach(var mode in new[]{GrassBackend.Camera,GrassBackend.Native,GrassBackend.Regional,GrassBackend.Baked})
+            {
+                var parent=patch.FindOutput().transform.Find(mode.ToString());Assert.IsNotNull(parent);
+                Assert.IsNotNull(parent.Find("Ribbon"));Assert.IsNotNull(parent.Find("Custom_1"));Assert.IsNotNull(parent.Find("Custom_3"));Assert.IsNull(parent.Find("Custom_2"));
+                foreach(var renderer in parent.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    var mesh=renderer.GetComponent<MeshFilter>().sharedMesh;var colors=new List<Vector4>();mesh.GetUVs(7,colors);
+                    bool custom=renderer.sharedMaterial.shader.name=="World Grass/Opaque Custom Plant";
+                    Assert.AreEqual(custom?mesh.vertexCount:0,colors.Count);Assert.LessOrEqual(mesh.vertexCount,65535);
+                    if(!custom)Assert.AreEqual("World Grass/Opaque Comparative",renderer.sharedMaterial.shader.name);
+                }
+                var nearAndFar=parent.Find("Custom_1").GetComponentsInChildren<MeshFilter>(true);
+                Assert.IsTrue(nearAndFar.Any(f=>f.sharedMesh.vertexCount%87==0));Assert.IsTrue(nearAndFar.Any(f=>f.sharedMesh.vertexCount%3==0));
+            }
+            using(var preview=new GrassPlantingPreview(GrassPatch.Filters(authoring.surfaces,authoring.includeChildren),authoring.settings,Analyze()))Assert.Greater(preview.Count,0);
+            Save();Reload();var reopened=GrassSceneAuthoring.OwnedPatch(authoring);Assert.IsFalse(GrassSceneAuthoring.SettingsChanged(authoring,reopened));Assert.AreEqual(template,authoring.settings.species[0].plantTemplate);
+            var before=Analyze().fingerprint;var c=simplified.colors; simplified.colors=Enumerable.Repeat(Color.magenta,simplified.vertexCount).ToArray();Assert.AreNotEqual(before,Analyze().fingerprint);simplified.colors=c;
+        }
+        [Test]
+        public void DisabledCustomPlantDoesNotChangeRibbonBuffersOrVariants()
+        {
+            authoring.settings.backends=GrassBackend.All;authoring.settings.clumpOrientation=0;
+            var baseline=Bake();var textures=baseline.generated.OfType<Texture2D>().Select(t=>(t.name,data:t.GetRawTextureData<byte>().ToArray())).ToArray();
+            var meshes=baseline.generated.OfType<Mesh>().Select(m=>(m.name,verts:m.vertices,indices:m.GetIndices(0))).ToArray();
+            var mats=baseline.Materials(false).Select(m=>(m.shader.name,keywords:string.Join(";",m.shaderKeywords.OrderBy(k=>k)))).ToArray();
+            int count=baseline.FindOutput().GetComponentsInChildren<MeshRenderer>(true).Length;Save();
+            authoring.settings.species=new[]{new GrassSpecies{geometry=GrassGeometryFamily.Custom,weight=0,heightMax=3,widthMax=.8f}};
+            var next=Bake();Assert.AreEqual(count,next.FindOutput().GetComponentsInChildren<MeshRenderer>(true).Length);
+            var nextTextures=next.generated.OfType<Texture2D>().ToArray();Assert.AreEqual(textures.Length,nextTextures.Length);
+            for(int i=0;i<textures.Length;i++){Assert.AreEqual(textures[i].name,nextTextures[i].name);CollectionAssert.AreEqual(textures[i].data,nextTextures[i].GetRawTextureData<byte>().ToArray());}
+            var nextMeshes=next.generated.OfType<Mesh>().ToArray();Assert.AreEqual(meshes.Length,nextMeshes.Length);
+            for(int i=0;i<meshes.Length;i++){Assert.AreEqual(meshes[i].name,nextMeshes[i].name);CollectionAssert.AreEqual(meshes[i].verts,nextMeshes[i].vertices);CollectionAssert.AreEqual(meshes[i].indices,nextMeshes[i].GetIndices(0));}
+            CollectionAssert.AreEqual(mats,next.Materials(false).Select(m=>(m.shader.name,keywords:string.Join(";",m.shaderKeywords.OrderBy(k=>k)))).ToArray());
+        }
+        [Test]
+        public void InvalidCustomTemplateFailsBeforeReplacingGrass()
+        {
+            var old=Bake();var output=old.FindOutput();Save();
+            var template=ScriptableObject.CreateInstance<GrassPlantTemplate>();AssetDatabase.CreateAsset(template,folder+"/Broken.asset");
+            authoring.settings.species=new[]{new GrassSpecies{geometry=GrassGeometryFamily.Custom,plantTemplate=template}};
+            Assert.Throws<InvalidOperationException>(()=>Bake());Assert.AreSame(output,old.FindOutput());
         }
 
         [Test]

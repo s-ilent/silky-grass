@@ -96,7 +96,7 @@ namespace WorldGrass.Editor
                     var s=JsonUtility.FromJson<GrassSettings>(JsonUtility.ToJson(RecipeSettings));
                     s.windOccluders=s.bakeWindExposure?ResolvedObjects(true):Array.Empty<GameObject>();
                     if(s.windOccluders.Any(g=>!g))throw new InvalidOperationException("Replace missing wind occluders.");
-                    s.placementMask=RecipeSettings.placementMask;s.exclusionVolumes=ResolvedExclusions;
+                    GrassCustomPlants.CopyReferences(RecipeSettings,s);s.placementMask=RecipeSettings.placementMask;s.exclusionVolumes=ResolvedExclusions;
                     var filters=GrassPatch.Filters(surfaces,IncludeChildren);
                     analysis=GrassSourceAnalysis.Capture(filters,s);
                     if(showPreview)
@@ -450,7 +450,7 @@ namespace WorldGrass.Editor
         {
             if(profile==null)throw new InvalidOperationException("The species preset has no profile.");
             var current=RecipeSettings.species??Array.Empty<GrassSpecies>();if(current.Length>=255)throw new InvalidOperationException("A patch supports at most 255 additional species.");
-            Undo.RecordObject(target,"Add grass species");RecipeSettings.species=current.Concat(new[]{JsonUtility.FromJson<GrassSpecies>(JsonUtility.ToJson(profile))}).ToArray();speciesIndex=RecipeSettings.species.Length;EditorUtility.SetDirty(target);if(Authoring)GrassSceneAuthoring.Dirty(Authoring);
+            Undo.RecordObject(target,"Add grass species");var clone=JsonUtility.FromJson<GrassSpecies>(JsonUtility.ToJson(profile));clone.plantTemplate=profile.plantTemplate;RecipeSettings.species=current.Concat(new[]{clone}).ToArray();speciesIndex=RecipeSettings.species.Length;EditorUtility.SetDirty(target);if(Authoring)GrassSceneAuthoring.Dirty(Authoring);
         }
         void Wind()
         {
@@ -609,7 +609,27 @@ namespace WorldGrass.Editor
         internal static void DrawProfile(SerializedProperty p)
         {
             void Draw(string field,string label,string tip)=>EditorGUILayout.PropertyField(p.FindPropertyRelative(field),new GUIContent(label,tip));
-            Draw("name","Name","Name displayed in the patch's species list.");Draw("geometry","Geometry","Blade or whole-plant shape. Width is the overall spread for whole plants.");Draw("materialFilter","Material names","Comma-separated source material name fragments; empty means eligible everywhere.");Draw("weight","Relative weight","Share of eligible candidate roots.");Draw("heightMin","Minimum height (m)","Shortest blade of this species.");Draw("heightMax","Maximum height (m)","Tallest blade of this species.");Draw("widthMin","Minimum width (m)","Narrowest blade before compensation.");Draw("widthMax","Maximum width (m)","Widest blade before compensation.");Draw("bend","Natural lean","Baseline bend of a blade at rest.");Draw("windResponse","Wind response","Multiplier for wind deformation.");Draw("rootColor","Root colour","Tint at the blade base.");Draw("tipColor","Tip colour","Tint at the blade tip.");using(new EditorGUI.DisabledScope(p.FindPropertyRelative("geometry").enumValueIndex!=3 && p.FindPropertyRelative("geometry").enumValueIndex!=4))Draw("bloomColor","Flower / seed colour","Colour of petals or seed heads, independent of leaf pigment.");
+            Draw("name","Name","Name displayed in the patch's species list.");Draw("geometry","Geometry","Blade or whole-plant shape. Width is the overall spread for whole plants.");
+            if(p.FindPropertyRelative("geometry").enumValueIndex==(int)GrassGeometryFamily.Custom)
+            {
+                Draw("plantTemplate","Plant template","Assign a custom opaque mesh template.");
+                var template=p.FindPropertyRelative("plantTemplate");
+                if(!template.objectReferenceValue && GUILayout.Button("Create plant template…",EditorStyles.miniButton))
+                {
+                    string path=EditorUtility.SaveFilePanelInProject("Create plant template","Plant Template","asset","Choose a project asset location.");
+                    if(!string.IsNullOrEmpty(path))
+                    {
+                        var asset=ScriptableObject.CreateInstance<GrassPlantTemplate>();AssetDatabase.CreateAsset(asset,path);template.objectReferenceValue=asset;EditorGUIUtility.PingObject(asset);
+                    }
+                }
+                if(template.objectReferenceValue is GrassPlantTemplate assetWithMesh && assetWithMesh.lod0 && assetWithMesh.lod0.isReadable && GUILayout.Button("Use mesh dimensions",EditorStyles.miniButton))
+                {
+                    float h=0,r=0;foreach(var v in assetWithMesh.lod0.vertices){h=Mathf.Max(h,v.y);r=Mathf.Max(r,new Vector2(v.x,v.z).magnitude);}
+                    p.FindPropertyRelative("heightMin").floatValue=p.FindPropertyRelative("heightMax").floatValue=h;
+                    p.FindPropertyRelative("widthMin").floatValue=p.FindPropertyRelative("widthMax").floatValue=2*r;
+                }
+            }
+            Draw("materialFilter","Material names","Comma-separated source material name fragments; empty means eligible everywhere.");Draw("weight","Relative weight","Share of eligible candidate roots.");Draw("heightMin","Minimum height (m)","Shortest blade of this species.");Draw("heightMax","Maximum height (m)","Tallest blade of this species.");Draw("widthMin","Minimum width (m)","Narrowest blade before compensation.");Draw("widthMax","Maximum width (m)","Widest blade before compensation.");Draw("bend","Natural lean","Baseline bend of a blade at rest.");Draw("windResponse","Wind response","Multiplier for wind deformation.");Draw("rootColor","Root colour","Tint at the blade base.");Draw("tipColor","Tip colour","Tint at the blade tip.");using(new EditorGUI.DisabledScope(p.FindPropertyRelative("geometry").enumValueIndex!=3 && p.FindPropertyRelative("geometry").enumValueIndex!=4))Draw("bloomColor","Flower / seed colour","Colour of petals or seed heads, independent of leaf pigment.");
         }
         public override void OnInspectorGUI(){serializedObject.Update();DrawProfile(serializedObject.FindProperty("profile"));serializedObject.ApplyModifiedProperties();}
     }

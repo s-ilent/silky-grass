@@ -11,7 +11,7 @@ namespace WorldGrass.Editor
     {
         internal const string Keyword="WG_MODERN_DATA";
         static bool IsGrass(Material m) => m && m.shader &&
-            (m.shader.name=="World Grass/Opaque Comparative" || m.shader.name=="World Grass/Opaque Comparative (Light Volumes)");
+            (m.shader.name=="World Grass/Opaque Comparative" || m.shader.name=="World Grass/Opaque Comparative (Light Volumes)" || m.shader.name=="World Grass/Opaque Custom Plant" || m.shader.name=="World Grass/Opaque Custom Plant (Light Volumes)");
         static bool HasPair(Material m,string flag,string a,string b,GraphicsFormat format)
         {
             if(!m.HasProperty(flag)||m.GetFloat(flag)<=.5f)return false;

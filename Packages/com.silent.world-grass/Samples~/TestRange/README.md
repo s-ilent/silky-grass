@@ -53,3 +53,7 @@ See the benchmark sample README for analysis scripts and caveats. Use GPU captur
 See `Documentation~/TestRange.md` in the package for the optional Unity Test Framework lifecycle suite and instructions. Offline tests do not execute Unity APIs.
 
 **Painted density:** inspect the saved erased circle with a restored centre in Placement and inheritance, then try Paint/Erase, Undo, Fill/Clear and rebuild.
+
+### Custom plant import fixtures
+
+The `Custom Plants` folder includes the Plant Lab tussock, rosette and poppy from the low-poly procedural study. To inspect them, add a species to any suitable plot, select Custom geometry, assign the imported template, click Use mesh dimensions and lower the density to suit the plant. The sample scene itself retains the existing 51 systems and 55 cameras. For the first template integration pass, the new assets are exercised by the editor test suite rather than adding another preconfigured plot whose ScriptedImporter references would need verification in Unity.

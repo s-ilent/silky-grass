@@ -38,12 +38,14 @@ namespace WorldGrass.Editor
                     int start=vertices.Count;
                     if(b.family!=GrassGeometryFamily.Ribbon)
                     {
-                        var plant=GrassPlantGeometry.Get(b.family,0);
-                        foreach(var q in plant.vertices)
+                        var plant=b.custom??GrassPlantGeometry.Get(b.family,0);
+                        for(int j=0;j<plant.vertices.Count;j++)
                         {
+                            var q=plant.vertices[j];
                             Vector2 off=b.height*b.bend*dir*q.y*q.y+b.width*(dir*q.x+sideDir*q.z);
                             vertices.Add(b.root+new Vector3(off.x,b.height*q.y,off.y));
                             Color color=q.w>1.5f?new Color(.9f,.57f,.045f):q.w>.5f?b.bloomColor:Color.Lerp(b.baseColor,b.tipColor,q.y);
+                            if(b.custom!=null){var c=plant.colors[j];color=q.w>.5f?Color.Lerp(c,b.ground,b.inheritGround ? .65f*c.a : 0):Color.Lerp(b.baseColor,b.tipColor,q.y);}
                             color.a=1;colors.Add(color);
                         }
                         foreach(int index in plant.indices)indices.Add(start+index);

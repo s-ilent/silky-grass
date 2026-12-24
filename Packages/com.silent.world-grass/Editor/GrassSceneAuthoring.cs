@@ -49,7 +49,7 @@ namespace WorldGrass.Editor
         static GrassSettings SettingsCopy(WorldGrassAuthoring a)
         {
             var s=JsonUtility.FromJson<GrassSettings>(JsonUtility.ToJson(a.settings));
-            s.placementMask=a.settings.placementMask;s.windOccluders=Array.Empty<GameObject>();return s;
+            GrassCustomPlants.CopyReferences(a.settings,s);s.placementMask=a.settings.placementMask;s.windOccluders=Array.Empty<GameObject>();return s;
         }
         internal static bool SettingsChanged(WorldGrassAuthoring a,GrassPatch p)
         {

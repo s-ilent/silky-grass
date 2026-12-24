@@ -20,14 +20,14 @@ class PlantGeometry(unittest.TestCase):
         self.assertIn('65535/profiles.Where',B)
         self.assertIn('VerticesPerRoot(lod)*slots',B)
     def test_family_batching_and_shared_atlas(self):
-        self.assertIn('tile.Value.GroupBy(r=>profiles[r.species].geometry)',B)
-        self.assertIn('b.blocks.GroupBy(x=>x.family)',B)
+        self.assertIn('tile.Value.GroupBy(r=>(family:profiles[r.species].geometry,customId:b.CustomId(profiles[r.species])))',B)
+        self.assertIn('b.blocks.GroupBy(x=>(family:x.family,customId:x.customId))',B)
         self.assertEqual(B.count('b.Pack();'),1)
         self.assertIn('foreach(var group in familyBlocks.GroupBy',B)
         self.assertIn('key=family==GrassGeometryFamily.Ribbon?key:family+',B)
         self.assertIn('profiles.Length>1',B)
         self.assertIn('data[i*4+3]=GrassSurfaceSampler.WorkingColor(p.bloomColor)',B)
-        self.assertIn('if(family!=GrassGeometryFamily.Ribbon)m.EnableKeyword("WG_PLANT")',B)
+        self.assertIn('if(family!=GrassGeometryFamily.Ribbon && family!=GrassGeometryFamily.Custom)m.EnableKeyword("WG_PLANT")',B)
     def test_normal_transform_matches_inverse_transpose(self):
         rng=random.Random(881)
         # Independent linear-algebra reference for normal under spread, rise, yaw
