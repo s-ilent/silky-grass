@@ -843,7 +843,8 @@ class VertexHotPathCheck(unittest.TestCase):
         import re
         pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders'
         for name,count in [('WorldGrass.shader',1536),('WorldGrassAggregate.shader',8)]:
-            src=(pkg/name).read_text()
+            from plant_variant import forward_only
+            src=forward_only((pkg/name).read_text())
             sets=re.findall(r'^\s*#pragma shader_feature_local_vertex (.+)$',src,re.M)
             self.assertEqual(math.prod(len(x.split()) for x in sets),count)
             # Specular and transmission exchange conditional scalar interpolants.

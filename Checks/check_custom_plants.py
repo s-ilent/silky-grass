@@ -1,3 +1,4 @@
+from plant_variant import forward_only
 import csv,hashlib,json,math,unittest
 from pathlib import Path
 import numpy as np
@@ -7,7 +8,7 @@ B=(P/'Editor/WorldGrassBaker.cs').read_text(); G=(P/'Editor/GrassCustomPlants.cs
 class CustomPlants(unittest.TestCase):
     def test_original_shader_and_includes_byte_identical(self):
         for name,digest in json.loads((C/'grass_preview8_shader_sha256.json').read_text()).items():
-            self.assertEqual(hashlib.sha256((P/'Shaders'/name).read_bytes()).hexdigest(),digest,name)
+            self.assertEqual(hashlib.sha256(forward_only((P/'Shaders'/name).read_text()).encode()).hexdigest(),digest,name)
         old=(P/'Shaders/WorldGrass.shader').read_text()
         self.assertNotIn('plantColor',old);self.assertNotIn('Custom Plant',old)
         self.assertIn('#define WG_PLANT 1',S);self.assertNotIn('#pragma shader_feature_local_vertex _ WG_PLANT',S)

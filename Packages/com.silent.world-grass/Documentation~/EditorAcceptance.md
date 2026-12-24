@@ -70,3 +70,9 @@ Run in a disposable Unity 2022.3 Built-in project first. desktop-validated the v
 - Expand Advanced. Change backend to Native, Regional, Baked or Compare backends. Collapse and reopen Advanced, switch tabs, save/reopen and verify the selected backend (including a partial comparison mask) is preserved and identified in the ordinary view. The comparison sample scenes must retain all four backends.
 - Toggle the experimental canopy; its controls remain in place and are disabled when off. Its enabled state is indicated even with Advanced closed. All allocation controls remain available. Verify typing distance values does not move the fixed Build/Rebuild header.
 - Existing non-default settings, including precision choices in Appearance, must remain unchanged on package update or inspector selection. No rebake is required solely for this UI change.
+
+### Shadow/depth regression (preview.19)
+
+- For each placement backend, inspect the Frame Debugger with a camera requesting `DepthTextureMode.Depth`; the camera depth should contain animated blades, not the undeformed carrier meshes. Check custom plants, mixed species, and the optional distant canopy.
+- Enable Cast realtime shadows and rebuild; confirm directional, spot and point lights cast the deformed silhouette. Disable and rebuild, confirming realtime casting is disabled; check camera depth separately. Compare forward coverage and depth across LOD boundaries, with wind and interaction, and in stereo and mirrors.
+- Compare GPU frame timing with casting enabled and disabled; repeat with multiple cascades. Shadow rendering adds work and cannot cast blades outside the viewer's placement radius. Regenerate optional Light Volumes shaders.

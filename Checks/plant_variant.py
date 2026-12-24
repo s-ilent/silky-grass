@@ -1,5 +1,13 @@
 """Strip just the optional plant path for historical ribbon source regressions."""
+from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'Tools'))
+from generate_shadow_passes import forward_only
+
 def without_plants(text):
+    # Historical baselines cover the forward pass; the new independent shadow
+    # pass is covered by its own regeneration and geometry-contract tests.
+    text=forward_only(text)
     lines=text.splitlines(keepends=True);out=[];i=0
     while i<len(lines):
         t=lines[i].strip()

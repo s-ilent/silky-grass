@@ -508,6 +508,28 @@ Shader "World Grass/Opaque Triangle Records"
             }
             ENDCG
         }
+        // WG_GENERATED_SHADOW_BEGIN
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode"="ShadowCaster" }
+            Cull Off ZWrite On ZTest LEqual
+            CGPROGRAM
+            #pragma target 4.5
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_shadowcaster
+            #pragma shader_feature_local_vertex _ WG_PLANT WG_FIELD_CUSTOM
+            #pragma shader_feature_local_vertex _ WG_SURFACE
+            #pragma shader_feature_local_vertex _ WG_INTERACTION
+            #pragma shader_feature_local_vertex _ WG_MIXED_PRECISION
+            #pragma shader_feature_local_vertex _ WG_RELATIVE_GEOMETRY
+            #pragma multi_compile_instancing
+            #pragma instancing_options assumeuniformscaling nolightprobe nolightmap nolodfade
+            #include "Packages/com.silent.world-grass/Shaders/WorldGrassTrianglesShadow.cginc"
+            ENDCG
+        }
+        // WG_GENERATED_SHADOW_END
     }
     CustomEditor "WorldGrass.Editor.GrassMaterialGUI"
     Fallback Off

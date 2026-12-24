@@ -1,3 +1,4 @@
+from plant_variant import forward_only
 """Validate the actual shipped wgplant payloads and grass isolation offline."""
 import hashlib,json,unittest,re
 from pathlib import Path
@@ -64,5 +65,5 @@ class FlowerLibrary(unittest.TestCase):
         importer=re.search(r'^guid: ([a-f0-9]{32})$',(P/'Editor/GrassPlantFileImporter.cs.meta').read_text(),re.M).group(1)
         for name in EXPECTED:self.assertIn('guid: '+importer,(ROOT/(name+'.wgplant.meta')).read_text())
     def test_baseline_shader_hashes(self):
-        for name,digest in json.loads((Path(__file__).parent/'grass_preview8_shader_sha256.json').read_text()).items():self.assertEqual(hashlib.sha256((P/'Shaders'/name).read_bytes()).hexdigest(),digest,name)
+        for name,digest in json.loads((Path(__file__).parent/'grass_preview8_shader_sha256.json').read_text()).items():self.assertEqual(hashlib.sha256(forward_only((P/'Shaders'/name).read_text()).encode()).hexdigest(),digest,name)
 if __name__=='__main__':unittest.main()

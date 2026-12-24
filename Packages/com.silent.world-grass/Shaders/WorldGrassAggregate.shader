@@ -138,6 +138,24 @@ Shader "World Grass/Opaque Aggregate"
             }
             ENDCG
         }
+        // WG_GENERATED_SHADOW_BEGIN
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode"="ShadowCaster" }
+            Cull Off ZWrite On ZTest LEqual
+            CGPROGRAM
+            #pragma target 4.5
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_shadowcaster
+            #pragma multi_compile_instancing
+            #pragma shader_feature_local_vertex _ WG_WIND_EXPOSURE
+            #pragma shader_feature_local_vertex _ WG_INTERACTION
+            #include "Packages/com.silent.world-grass/Shaders/WorldGrassAggregateShadow.cginc"
+            ENDCG
+        }
+        // WG_GENERATED_SHADOW_END
     }
     CustomEditor "WorldGrass.Editor.GrassMaterialGUI"
     Fallback Off

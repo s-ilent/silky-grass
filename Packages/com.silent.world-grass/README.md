@@ -37,7 +37,7 @@ Planting sources can be readable MeshFilter/MeshRenderer meshes or Unity Terrain
 
 ### Procedural placement on large landscapes
 
-Placement representation is automatic, not an artist-facing control. Existing small bakes keep the explicit-root baseline; large landscapes select the surface field. Detected stacked planting surfaces and field extent limits automatically select triangle records instead of failing the field bake. Both procedural representations work with imported meshes and Unity Terrain, opaque blades and custom/mixed species, use camera-relative carriers, and have no runtime C# or Udon dependency. Original explicit-root and surface-field shaders are unchanged.
+Placement representation is automatic, not an artist-facing control. Existing small bakes keep the explicit-root baseline; large landscapes select the surface field. Detected stacked planting surfaces and field extent limits automatically select triangle records instead of failing the field bake. Both procedural representations work with imported meshes and Unity Terrain, opaque blades and custom/mixed species, use camera-relative carriers, and have no runtime C# or Udon dependency. The ForwardBase programs are unchanged by the addition of shadow/depth support.
 
 **Surface field:** a dense XZ grid of local height planes, coverage, clump and inherited attributes. Automatic spacing starts at 0.25 m and increases as needed up to 2 m. Coverage and inherited attributes are cell-centre samples, and a single field sample can hold only one elevation. Field textures use 12 bytes per texel plus 4 for inherited colour/AO and 4 for material mixture IDs when enabled, plus a small species-weight table. A flat 600 × 600 m field uses about 88 MiB with colour at 0.25 m. Camera slot capacity is independent of world area; the existing 4-million candidate slot limit remains. No whole-world per-root data is allocated.
 
@@ -47,6 +47,12 @@ Placement representation is automatic, not an artist-facing control. Existing sm
 
 Both procedural paths currently require the Camera rendering method and do not support baked wind shelter or experimental distant canopy. The reduced-density editor preview is illustrative, not a preview of the exact procedural root positions. Compare shader ISA, GPU timing and visual results in Unity/VRChat before changing the default policy. See `Validation/TRIANGLE_PLACEMENT.md` in the repository for the prototype layout and test plan.
 
+## Shadow and camera depth
+
+All five grass shaders include a Built-in `ShadowCaster` pass, which Unity also uses for camera depth textures. The pass reconstructs the same geometry, root IDs, LOD, wind and interaction deformation as ForwardBase, but does not evaluate lighting, colour, fog or Light Volumes. This is not an SRP DepthOnly or DepthNormals pass. Grass uses the viewing camera for placement and LOD, and the active pass projection for clipping. Shadows are therefore limited to the camera-relative grass coverage, not the whole landscape.
+
+New recipes enable **Rendering > Cast realtime shadows**. Disable it and rebuild if shadow-map rendering is too expensive. Existing renderers retain their previous casting mode until rebuilt or changed through the MeshRenderer. Rebuild optional Light Volumes shader variants as well. The pass is double-sided and uses Unity's linear shadow bias without a normal offset for thin blades. Verify camera depth and realtime shadows in Unity, including stereo, mirrors and moving cameras; no GPU measurements are available yet.
+
 ## Inspector
 
 | Tab | What to edit |
@@ -55,7 +61,7 @@ Both procedural paths currently require the Camera rendering method and do not s
 | Species | Default grass, weighted additional species and material restrictions |
 | Wind | Shelter meshes and exposure bake; optional interaction receiver |
 | Appearance | Live colour, lighting, wind and detail controls; blade and canopy materials separately |
-| Rendering | Visibility distances and optional Light Volumes; Advanced contains renderer comparison, canopy and allocation |
+| Rendering | Visibility distances, realtime shadow casting and optional Light Volumes; Advanced contains renderer comparison, canopy and allocation |
 | Output | Generated asset counts, scene selection and direct material selection |
 
 Each editable bake setting has a tooltip. The build/rebuild button and status rows stay at fixed positions above the tabs, including when a recipe changes. Detailed notices appear below the editable controls. Source changes reported by Unity are checked after a short delay; use Recheck sources in Placement for unreported procedural edits. The material inspector and the Appearance page show flat Colour, Lighting, Wind and Detail sections in one scrollable list, including on older bakes. Dependent settings remain visible but disabled when their feature is off. Base colours and dimensions belong to Species; other appearance settings can be edited live. The patch applies those edits to all its blade materials or all its canopy materials together. If using a distant canopy, use **Match blade settings** on its Appearance tab to keep common settings consistent.

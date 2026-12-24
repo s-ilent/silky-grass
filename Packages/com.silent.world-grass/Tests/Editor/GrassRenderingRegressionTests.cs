@@ -135,6 +135,43 @@ namespace WorldGrass.Editor.Tests
             }
         }
 
+        [TestCase("World Grass/Opaque Comparative")]
+        [TestCase("World Grass/Opaque Custom Plant")]
+        [TestCase("World Grass/Opaque Surface Field")]
+        [TestCase("World Grass/Opaque Triangle Records")]
+        [TestCase("World Grass/Opaque Aggregate")]
+        public void ShaderHasShadowCaster(string shaderName)
+        {
+            var shader=Shader.Find(shaderName);
+            Assert.IsNotNull(shader,shaderName);
+            Assert.IsFalse(ShaderUtil.ShaderHasError(shader),shaderName);
+            var material=new Material(shader);
+            try { Assert.GreaterOrEqual(material.FindPass("ShadowCaster"),0,shaderName); }
+            finally { Object.DestroyImmediate(material); }
+        }
+
+        [TestCase(GrassPlacementStorage.ExplicitRoots)]
+        [TestCase(GrassPlacementStorage.SurfaceField)]
+        [TestCase(GrassPlacementStorage.TriangleRecords)]
+        public void CastShadowsSettingSurvivesRebuild(GrassPlacementStorage storage)
+        {
+            authoring.settings.placementStorage=storage;
+            foreach(bool enabled in new[]{true,false})
+            {
+                authoring.settings.castShadows=enabled;
+                Assert.IsTrue(EditorSceneManager.SaveScene(SceneManager.GetActiveScene()));
+                GrassSceneAuthoring.Build(authoring,null,assetPath);
+                patch=GrassSceneAuthoring.OwnedPatch(authoring);
+                var renderers=patch.FindOutput().GetComponentsInChildren<MeshRenderer>(true);
+                Assert.IsNotEmpty(renderers);
+                foreach(var renderer in renderers)
+                {
+                    Assert.AreEqual(enabled?ShadowCastingMode.On:ShadowCastingMode.Off,renderer.shadowCastingMode);
+                    Assert.GreaterOrEqual(renderer.sharedMaterial.FindPass("ShadowCaster"),0);
+                }
+            }
+        }
+
         [Test]
         public void FlowerPigmentRendersIndependentlyFromGroundColour()
         {

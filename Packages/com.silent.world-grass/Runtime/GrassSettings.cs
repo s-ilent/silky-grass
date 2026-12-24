@@ -41,6 +41,7 @@ namespace WorldGrass.Editor
         public float defaultSpeciesWeight=1;
         public GrassSpecies[] species=Array.Empty<GrassSpecies>();
         // Optional distant canopy; disabled by default until visual validation.
+        public bool castShadows=true;
         public bool aggregateLOD=false;
         public bool useLightVolumes=false;
         public bool interactiveDeformation=false;
