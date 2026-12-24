@@ -187,6 +187,7 @@ namespace WorldGrass.Editor
                     w.Write("Exclusion boxes");w.Write(boxes.Length);
                     foreach(var box in boxes){WriteTransform(w,box.worldToLocal);Write(w,box.center);Write(w,box.size);}
                 }
+                new GrassModelBlockers(s,false).WriteFingerprint(w);
                 w.Flush();crypto.FlushFinalBlock();result.fingerprint=BitConverter.ToString(hash.Hash).Replace("-","");
             }
             result.candidates=result.area*s.density;

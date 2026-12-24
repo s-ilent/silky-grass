@@ -112,7 +112,7 @@ namespace WorldGrass.Editor
             var copy=JsonUtility.FromJson<GrassSettings>(JsonUtility.ToJson(settings));
             copy.windOccluders=copy.bakeWindExposure?ResolveRequired(shelterIds,"wind occluders"):Array.Empty<GameObject>();
             GrassCustomPlants.CopyReferences(settings,copy);copy.placementMask=settings.placementMask;
-            copy.exclusionVolumes=ResolveRequired(exclusionIds??Array.Empty<string>(),"exclusion volumes");
+            copy.exclusionVolumes=ResolveRequired(exclusionIds??Array.Empty<string>(),"grass blockers");
             return copy;
         }
         internal GameObject FindOutput()

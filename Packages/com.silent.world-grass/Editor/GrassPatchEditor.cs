@@ -147,8 +147,12 @@ namespace WorldGrass.Editor
                 {
                     Handles.color=new Color(.95f,.35f,.25f,.9f);
                     foreach(var go in ResolvedExclusions.Where(g=>g))
-                        foreach(var box in go.GetComponents<BoxCollider>())
+                    {
+                        var models=GrassModelBlockers.Filters(go);
+                        if(models.Length>0)foreach(var f in models){var r=f.GetComponent<MeshRenderer>();Handles.DrawWireCube(r.bounds.center,r.bounds.size);}
+                        else foreach(var box in go.GetComponents<BoxCollider>())
                             using(new Handles.DrawingScope(box.transform.localToWorldMatrix))Handles.DrawWireCube(box.center,box.size);
+                    }
                 }
                 if(tab==2&&RecipeSettings.bakeWindExposure)
                 {
@@ -345,7 +349,7 @@ namespace WorldGrass.Editor
             void Set(GameObject[] values)
             {
                 var scene=SceneManager.GetActiveScene();
-                if(values.Any(g=>g && (g.scene!=scene || !g.GetComponent<BoxCollider>())))throw new InvalidOperationException("Choose objects with a Box Collider in this scene.");
+                if(values.Any(g=>g && (g.scene!=scene || !GrassModelBlockers.IsSupported(g))))throw new InvalidOperationException("Choose static models or Box Collider objects in this scene.");
                 if(Authoring)
                 {
                     Undo.RecordObject(Authoring,"Edit grass exclusions");Authoring.exclusions=values;GrassSceneAuthoring.Dirty(Authoring);
@@ -363,7 +367,7 @@ namespace WorldGrass.Editor
             void Edit(int index,GameObject next)
             {
                 if(Authoring){var copy=list.ToList();if(next)copy[index]=next;else copy.RemoveAt(index);Set(copy.ToArray());return;}
-                if(next && (!next.GetComponent<BoxCollider>() || next.scene!=SceneManager.GetActiveScene()))throw new InvalidOperationException("Choose an object with a Box Collider in this scene.");
+                if(next && (!GrassModelBlockers.IsSupported(next) || next.scene!=SceneManager.GetActiveScene()))throw new InvalidOperationException("Choose a static model or Box Collider object in this scene.");
                 var ids=Patch.exclusionIds.ToList();if(next)ids[index]=GrassPatch.ObjectId(next);else ids.RemoveAt(index);
                 Undo.RecordObject(Patch,"Edit grass exclusions");Patch.exclusionIds=ids.ToArray();EditorUtility.SetDirty(Patch);SceneView.RepaintAll();
             }
@@ -377,10 +381,10 @@ namespace WorldGrass.Editor
                     bool remove=GUILayout.Button(Label("−","Remove the reference without deleting the volume."),EditorStyles.miniButton,GUILayout.Width(24));EditorGUILayout.EndHorizontal();
                     if(changed||remove){int index=i;Run(()=>Edit(index,remove?null:next));break;}
                 }
-                var add=(GameObject)EditorGUILayout.ObjectField(Label("Add box","Assign a scene object with a Box Collider. Disabled colliders also work and do not need to affect physics."),null,typeof(GameObject),true);
+                var add=(GameObject)EditorGUILayout.ObjectField(Label("Add blocker","Assign a static model or hierarchy to exclude its projected mesh footprint, or an object with only a Box Collider to exclude its volume. No physics required."),null,typeof(GameObject),true);
                 if(add)Run(()=>{
                     if(Authoring){Set(list.Concat(new[]{add}).Distinct().ToArray());return;}
-                    if(!add.GetComponent<BoxCollider>())throw new InvalidOperationException("Choose an object with a Box Collider.");
+                    if(!GrassModelBlockers.IsSupported(add))throw new InvalidOperationException("Choose a static model or Box Collider object.");
                     var id=GrassPatch.ObjectId(add);Undo.RecordObject(Patch,"Edit grass exclusions");Patch.sceneGuid=AssetDatabase.AssetPathToGUID(add.scene.path);Patch.exclusionIds=Patch.exclusionIds.Concat(new[]{id}).Distinct().ToArray();EditorUtility.SetDirty(Patch);SceneView.RepaintAll();
                 });
             }
@@ -404,7 +408,7 @@ namespace WorldGrass.Editor
                 EditorGUILayout.LabelField("Terrain objects",terrains.Length.ToString());
                 if(filters.Any(f=>!f.sharedMesh.isReadable))EditorGUILayout.HelpBox("Some meshes are not readable. Enable Read/Write in their model import settings before building.",MessageType.Warning);
             }
-            EditorGUI.BeginChangeCheck();showBounds=EditorGUILayout.Toggle(Label("Show surface bounds","Outline planting mesh and terrain bounds in the Scene view; exclusion boxes are red and wind occluders are shown on the Wind tab."),showBounds);if(EditorGUI.EndChangeCheck())SceneView.RepaintAll();
+            EditorGUI.BeginChangeCheck();showBounds=EditorGUILayout.Toggle(Label("Show surface bounds","Outline planting mesh and terrain bounds in the Scene view; blocker bounds are red and wind occluders are shown on the Wind tab."),showBounds);if(EditorGUI.EndChangeCheck())SceneView.RepaintAll();
             Field("materialFilter","Material names","Only plant on materials whose names contain one of these comma-separated terms. Leave empty for all materials.");
             if(IsOpen && GrassPatch.Terrains(ResolvedObjects(false),IncludeChildren).Length>0)
             {
@@ -441,7 +445,7 @@ namespace WorldGrass.Editor
                 using(new EditorGUI.DisabledScope(!On("maskHeight")))Field("maskMinimumHeight","Minimum height scale","Height multiplier at green=0; green=1 leaves blade height unchanged.");
             }
             DrawBrushControls();
-            Heading("Exclusion volumes");Exclusions();
+            Heading("Grass blockers");Exclusions();
             Heading("Clumping");
             Field("clumpSize","Clump size (m)","World-space scale of the continuous clump field.");
             Field("clumpDensity","Density variation","Controls how much open space appears between clumps.");

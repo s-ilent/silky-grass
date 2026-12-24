@@ -581,6 +581,35 @@ namespace WorldGrass.Editor.Tests
         }
 
         [Test]
+        public void StaticModelBlockerUsesTriangleFootprintAndTracksChildGeometry()
+        {
+            var parent=new GameObject("Model blocker group");
+            var child=new GameObject("Triangular roof");child.transform.SetParent(parent.transform,false);
+            child.transform.localPosition=new Vector3(0,.25f,0);
+            var mesh=new Mesh{name="Non-readable blocker"};
+            mesh.vertices=new[]{Vector3.zero,Vector3.right,Vector3.forward};mesh.triangles=new[]{0,1,2};mesh.RecalculateBounds();
+            AssetDatabase.CreateAsset(mesh,folder+"/Blocker.asset");
+            child.AddComponent<MeshFilter>().sharedMesh=mesh;child.AddComponent<MeshRenderer>();
+            // A collider on the model is intentionally not its exclusion shape.
+            parent.AddComponent<BoxCollider>().size=new Vector3(2,2,2);
+            mesh.UploadMeshData(true);
+            authoring.exclusions=new[]{parent};var s=authoring.settings;s.exclusionVolumes=authoring.exclusions;
+            Assert.IsTrue(GrassModelBlockers.IsSupported(parent));
+            Assert.AreEqual(0,GrassPlacementMask.Boxes(s).Length);
+            var mask=new GrassPlacementMask(s,new GrassSurfaceSampler(s));
+            Assert.IsFalse(mask.Allows(new Vector3(.2f,0,.2f),Color.white,0));
+            Assert.IsTrue(mask.Allows(new Vector3(.8f,0,.8f),Color.white,0),"Outside the projected triangle, even inside the collider.");
+            Assert.IsTrue(mask.Allows(new Vector3(.2f,.5f,.2f),Color.white,0),"A model below the surface does not block it.");
+            Assert.IsTrue(mask.ModelMayOverlap(Vector3.zero,Vector3.right,Vector3.forward));
+            Assert.IsFalse(mask.ModelMayOverlap(Vector3.one*5,Vector3.one*6,Vector3.one*7));
+            Assert.IsFalse(mask.RequiresAttributeSubdivision,"A local model must not globally refine triangle records.");
+            Save();var before=Analyze().fingerprint;child.transform.localPosition+=Vector3.right*3;
+            Assert.AreNotEqual(before,Analyze().fingerprint);
+            mask=new GrassPlacementMask(s,new GrassSurfaceSampler(s));
+            Assert.IsTrue(mask.Allows(new Vector3(.2f,0,.2f),Color.white,0));
+        }
+
+        [Test]
         public void EstimateUsesWorldAreaSlopeAndMaterialSpeciesEligibility()
         {
             var ground=authoring.surfaces[0];

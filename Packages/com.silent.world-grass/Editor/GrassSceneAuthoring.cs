@@ -87,7 +87,7 @@ namespace WorldGrass.Editor
             if(surfaces.Length==0)return "Add a planting surface to build.";
             if(surfaces.Any(g=>!g))return "Replace or remove missing planting surfaces.";
             if(shelters.Any(g=>!g))return "Replace or remove missing wind occluders in Wind.";
-            if(exclusions.Any(g=>!g))return "Replace or remove missing exclusion volumes.";
+            if(exclusions.Any(g=>!g))return "Replace or remove missing grass blockers.";
             if(surfaces.Concat(shelters).Concat(exclusions).Any(g=>g.scene!=a.gameObject.scene))return "Use objects in this system's scene.";
             if(!thorough)return null;
             // A copied scene may contain an independent copy of the old rendered root.

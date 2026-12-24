@@ -69,7 +69,8 @@ namespace WorldGrass.Editor
             {
                 float pq=(p-q).sqrMagnitude,qr=(q-r).sqrMagnitude,rp=(r-p).sqrMagnitude;
                 float longest=Mathf.Max(pq,Mathf.Max(qr,rp));
-                if(longest>detail*detail && depth<32)
+                float localDetail=longest>.25f && placement.ModelMayOverlap(p,q,r)?Mathf.Min(detail,.5f):detail;
+                if(longest>localDetail*localDetail && depth<32)
                 {
                     if(pq>=qr && pq>=rp){var m=(p+q)*.5f;var t=(u+v)*.5f;Subdivide(p,m,r,u,t,w,depth+1);Subdivide(m,q,r,t,v,w,depth+1);}
                     else if(qr>=rp){var m=(q+r)*.5f;var t=(v+w)*.5f;Subdivide(p,q,m,u,v,t,depth+1);Subdivide(p,m,r,u,t,w,depth+1);}
@@ -136,7 +137,7 @@ namespace WorldGrass.Editor
                     var ix=mesh.GetTriangles(sm);
                     // Sample mask/paint/exclusions at the same nominal scale as fields;
                     // exact surface attachment is independent of attribute sampling.
-                    float detail=placement.Active ? .5f:(source.image!=null || s.vertexColors!=GrassVertexColorMode.Ignore?1f:TileSize);
+                    float detail=placement.RequiresAttributeSubdivision ? .5f:(source.image!=null || s.vertexColors!=GrassVertexColorMode.Ignore?1f:TileSize);
                     for(int k=0;k<ix.Length;k+=3)
                     {
                         if((k&65535)==0)progress?.Invoke("Preparing triangles: "+f.name,.3f);
@@ -157,7 +158,7 @@ namespace WorldGrass.Editor
             {
                 var terrain=new GrassTerrainSource(t,s,sampler);if(!terrain.Eligible(s))continue;
                 var shares=Shares(terrain.Material);if(!shares.Any(x=>x>0))continue;
-                float detail=placement.Active||!string.IsNullOrWhiteSpace(s.terrainLayerFilter) ? .5f:s.inheritGroundColor&&s.sampleAlbedoTexture?1f:TileSize;
+                float detail=placement.RequiresAttributeSubdivision||!string.IsNullOrWhiteSpace(s.terrainLayerFilter) ? .5f:s.inheritGroundColor&&s.sampleAlbedoTexture?1f:TileSize;
                 foreach(var tri in terrain.Triangles())
                 {
                     var cross=tri.Cross;float mag=cross.magnitude;if(!WorldGrassBaker.AcceptTriangle(cross,mag,false,slope))continue;

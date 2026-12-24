@@ -24,7 +24,10 @@ namespace WorldGrass.Editor
         readonly GrassSurfaceSampler.Image image;
         readonly Box[] boxes;
         readonly GrassPaintMask paint;
-        internal bool Active => settings.maskSource!=GrassMaskSource.None || boxes.Length!=0 || paint!=null;
+        readonly GrassModelBlockers models;
+        internal bool RequiresAttributeSubdivision => settings.maskSource!=GrassMaskSource.None || boxes.Length!=0 || paint!=null;
+        internal bool Active => RequiresAttributeSubdivision || models.Active;
+        internal bool ModelMayOverlap(Vector3 a,Vector3 b,Vector3 c)=>models.MayOverlap(a,b,c);
         internal static string RecipeSettings(GrassSettings s)
         {
             // JsonUtility encodes Unity object references as session-local instance IDs.
@@ -53,8 +56,9 @@ namespace WorldGrass.Editor
             return (s.exclusionVolumes??Array.Empty<GameObject>()).Distinct().SelectMany(go=>
             {
                 if(!go || go.scene!=SceneManager.GetActiveScene())throw new InvalidOperationException("Choose exclusion objects in the active scene.");
+                if(GrassModelBlockers.Filters(go).Length>0)return Enumerable.Empty<Box>();
                 var colliders=go.GetComponents<BoxCollider>();
-                if(colliders.Length==0)throw new InvalidOperationException(go.name+" needs a Box Collider for grass exclusion.");
+                if(colliders.Length==0)throw new InvalidOperationException(go.name+" needs a static mesh or Box Collider for grass exclusion.");
                 return colliders.Select(c=>
                 {
                     var matrix=c.transform.localToWorldMatrix;
@@ -86,7 +90,7 @@ namespace WorldGrass.Editor
         }
         internal GrassPlacementMask(GrassSettings s,GrassSurfaceSampler sampler)
         {
-            settings=s;Validate(s);boxes=Boxes(s);
+            settings=s;Validate(s);boxes=Boxes(s);models=new GrassModelBlockers(s);
             if(GrassPaintMask.Active(s))paint=new GrassPaintMask(s);
             if(s.maskSource==GrassMaskSource.Texture)image=sampler.Snapshot(s.placementMask);
         }
@@ -99,6 +103,7 @@ namespace WorldGrass.Editor
         internal float Density(Vector3 surfacePoint,Color mask)
         {
             foreach(var box in boxes)if(box.Contains(surfacePoint))return 0;
+            if(models.Contains(surfacePoint))return 0;
             float density=settings.maskSource==GrassMaskSource.None?1:Mathf.Clamp01(mask.r);
             return paint==null?density:density*paint.Density(surfacePoint);
         }
