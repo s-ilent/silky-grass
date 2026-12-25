@@ -1,6 +1,6 @@
 # Flower and groundcover library — source recipes
 
-Thirteen hand-authored procedural botanical recipes for the public `wgplant` v1 asset format. Uses Plant Lab's native upstream TreeGen `makeBrush` surface, blade, bead and stem primitives. No stock plant geometry, texture cards or generated image data are copied. All generated meshes are editable/importable via the same public format as third-party plants.
+Thirteen hand-authored procedural botanical recipes for the public `sgplant` v1 asset format. Uses Plant Lab's native upstream TreeGen `makeBrush` surface, blade, bead and stem primitives. No stock plant geometry, texture cards or generated image data are copied. All generated meshes are editable/importable via the same public format as third-party plants.
 
 ## Reproduce
 
@@ -12,18 +12,18 @@ Dependencies are the existing Plant Lab source inputs, not installed in Unity:
 Extract the former, unpack the latter inside its `node_modules/three` with `tar --strip-components=1`. Run from repository root:
 
 ```
-node Tools/FlowerLibrary/generate.mjs /path/to/ProcThreeTree-main 'Packages/com.silent.world-grass/Editor/Flower Library'
-node Tools/FlowerLibrary/generate2.mjs /path/to/ProcThreeTree-main 'Packages/com.silent.world-grass/Editor/Flower Library'
-node Tools/FlowerLibrary/generate3.mjs /path/to/ProcThreeTree-main 'Packages/com.silent.world-grass/Editor/Flower Library'
-python Tools/FlowerLibrary/compact.py 'Packages/com.silent.world-grass/Editor/Flower Library'
-python Tools/FlowerLibrary/simplify_hero.py 'Packages/com.silent.world-grass/Editor/Flower Library'
-python Tools/FlowerLibrary/refine_lavender.py 'Packages/com.silent.world-grass/Editor/Flower Library'
-python Tools/FlowerLibrary/refine_attachments.py 'Packages/com.silent.world-grass/Editor/Flower Library'
-python Tools/FlowerLibrary/refine_groundcover.py 'Packages/com.silent.world-grass/Editor/Flower Library'
-python Tools/FlowerLibrary/refine_broadleaf.py 'Packages/com.silent.world-grass/Editor/Flower Library'
-python Tools/FlowerLibrary/render.py 'Packages/com.silent.world-grass/Editor/Flower Library' flower-library.png
-python Tools/FlowerLibrary/render.py 'Packages/com.silent.world-grass/Editor/Flower Library' flower-library-02.png --second
-python Tools/FlowerLibrary/render.py 'Packages/com.silent.world-grass/Editor/Flower Library' groundcover-library.png --third
+node Tools/FlowerLibrary/generate.mjs /path/to/ProcThreeTree-main 'Packages/com.silent.silky-grass/Editor/Flower Library'
+node Tools/FlowerLibrary/generate2.mjs /path/to/ProcThreeTree-main 'Packages/com.silent.silky-grass/Editor/Flower Library'
+node Tools/FlowerLibrary/generate3.mjs /path/to/ProcThreeTree-main 'Packages/com.silent.silky-grass/Editor/Flower Library'
+python Tools/FlowerLibrary/compact.py 'Packages/com.silent.silky-grass/Editor/Flower Library'
+python Tools/FlowerLibrary/simplify_hero.py 'Packages/com.silent.silky-grass/Editor/Flower Library'
+python Tools/FlowerLibrary/refine_lavender.py 'Packages/com.silent.silky-grass/Editor/Flower Library'
+python Tools/FlowerLibrary/refine_attachments.py 'Packages/com.silent.silky-grass/Editor/Flower Library'
+python Tools/FlowerLibrary/refine_groundcover.py 'Packages/com.silent.silky-grass/Editor/Flower Library'
+python Tools/FlowerLibrary/refine_broadleaf.py 'Packages/com.silent.silky-grass/Editor/Flower Library'
+python Tools/FlowerLibrary/render.py 'Packages/com.silent.silky-grass/Editor/Flower Library' flower-library.png
+python Tools/FlowerLibrary/render.py 'Packages/com.silent.silky-grass/Editor/Flower Library' flower-library-02.png --second
+python Tools/FlowerLibrary/render.py 'Packages/com.silent.silky-grass/Editor/Flower Library' groundcover-library.png --third
 ```
 
 `render.py` uses NumPy and Pillow, a simple orthographic CPU depth-buffer renderer with interpolated normals and vertex colours. It is not a Unity capture. The source can be regenerated without changing asset GUIDs; leave the existing `.meta` files intact. The procedural dependency is used offline only; the package contains complete generated geometry. See the upstream license in this folder.
@@ -40,7 +40,7 @@ Preview 15 refines the optimized lavender geometry with alternating opposite lea
 
 Preview 16 adds the deterministic attachment and cosmos node correction after the earlier morphology stages. Run `python Tools/FlowerLibrary/review_morphology.py /path/to/output` from the repository root for the library contact sheet and matched before/after images (uses Git baseline c685184). Attachment correction needs NumPy, and rendering also needs Pillow.
 
-Preview 17 replaces the cotton heads, violet leaf blades and clover leaflets/florets with dependency-free parametric meshes. Run `python Tools/FlowerLibrary/refine_groundcover.py 'Packages/com.silent.world-grass/Editor/Flower Library'` after the preview 16 step and before rendering. The new step is hash-guarded and idempotent. `python Tools/FlowerLibrary/compare_groundcover.py comparison.png` renders matched views from baseline 84eb9b5.
+Preview 17 replaces the cotton heads, violet leaf blades and clover leaflets/florets with dependency-free parametric meshes. Run `python Tools/FlowerLibrary/refine_groundcover.py 'Packages/com.silent.silky-grass/Editor/Flower Library'` after the preview 16 step and before rendering. The new step is hash-guarded and idempotent. `python Tools/FlowerLibrary/compare_groundcover.py comparison.png` renders matched views from baseline 84eb9b5.
 
 Preview 18 is a hash-guarded, idempotent postprocess of preview 17 assets using NumPy. Run `python Tools/FlowerLibrary/refine_broadleaf.py` with the library path after earlier stages. `python Tools/FlowerLibrary/compare_broadleaf.py comparison.png` renders matched full plants and foliage detail against Git baseline baae0de.
 

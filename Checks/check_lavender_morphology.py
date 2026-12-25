@@ -8,7 +8,7 @@ from refine_lavender import organs, stem_centers, center_at
 
 class LavenderMorphology(unittest.TestCase):
     def test_leaf_pairs_are_opposite_and_successive_nodes_perpendicular(self):
-        data=json.loads((ROOT/'Packages/com.silent.world-grass/Editor/Flower Library/English Lavender.wgplant').read_text())
+        data=json.loads((ROOT/'Packages/com.silent.silky-grass/Editor/Flower Library/English Lavender.sgplant').read_text())
         all_axes=[]
         for level,lod in enumerate(data['lods']):
             positions=np.array([[p[k] for k in 'xyz'] for p in lod['positions']]); axes=[]

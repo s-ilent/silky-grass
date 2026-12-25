@@ -1,7 +1,7 @@
 """0.29 source contracts: no IMGUI execution or visual validation."""
 import re, unittest
 from pathlib import Path
-P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+P=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
 I=(P/'Editor/GrassPatchEditor.cs').read_text()
 M=(P/'Editor/GrassMaterialGUI.cs').read_text()
 L=(P/'Editor/GrassSpeciesLibrary.cs').read_text()
@@ -79,7 +79,7 @@ class InspectorRefinement(unittest.TestCase):
         self.assertNotIn('if(On("aggregateLOD"))',advanced)
     def test_production_defaults_unchanged(self):
         settings=(P/'Runtime/GrassSettings.cs').read_text()
-        shader=(P/'Shaders/WorldGrass.shader').read_text()
+        shader=(P/'Shaders/SilkyGrass.shader').read_text()
         self.assertIn('backends=GrassBackend.Camera',settings)
         self.assertIn('DenseDensity=512',settings)
         self.assertIn('nearDistance=12, midDistance=24, farDistance=48',settings)

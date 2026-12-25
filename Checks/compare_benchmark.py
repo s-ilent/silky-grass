@@ -1,4 +1,4 @@
-"""Compare two standalone World Grass runs using matched view/backend/repeat.
+"""Compare two standalone Silky Grass runs using matched view/backend/repeat.
 
 GPU median minus the no-grass baseline is an estimate; differences are not GPU
 pass timestamps. Missing/unpaired measurements are deliberately not compared.

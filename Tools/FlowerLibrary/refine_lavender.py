@@ -79,7 +79,7 @@ def refine(lod,level):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__); parser.add_argument('library',type=Path); args=parser.parse_args()
-    path=args.library/(NAME+'.wgplant'); data=json.loads(path.read_text())
+    path=args.library/(NAME+'.sgplant'); data=json.loads(path.read_text())
     hashes=[triangle_hash(l) for l in data['lods']]
     expected=json.loads((CHECKS/'lavender_refined_sha256.json').read_text())
     if hashes==expected: print('Lavender already refined'); return

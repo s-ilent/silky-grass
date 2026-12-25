@@ -112,7 +112,7 @@ def main():
     outputs = json.loads((checks/'hero_plant_simplified_sha256.json').read_text())
     pending = []
     for name in NAMES:
-        path=args.library/(name+'.wgplant'); data=json.loads(path.read_text()); new=[]
+        path=args.library/(name+'.sgplant'); data=json.loads(path.read_text()); new=[]
         hashes = [triangle_hash(lod) for lod in data['lods']]
         refined = checks / "lavender_refined_sha256.json"
         if hashes == outputs[name] or (name == "English Lavender" and refined.exists() and hashes == json.loads(refined.read_text())):

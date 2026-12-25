@@ -1,9 +1,9 @@
 """Source contracts for deferred persistence. Real Unity test is in GrassStorageDiagnostics."""
 import unittest
 from pathlib import Path
-P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Editor'
+P=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass/Editor'
 A=(P/'GrassPatch.cs').read_text()
-B=(P/'WorldGrassBaker.cs').read_text()
+B=(P/'SilkyGrassBaker.cs').read_text()
 D=(P/'GrassStorageDiagnostics.cs').read_text()
 class Storage(unittest.TestCase):
     def test_save_before_subasset_query(self):

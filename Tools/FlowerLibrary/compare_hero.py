@@ -6,13 +6,13 @@ from render import render, arrays,font
 from simplify_hero import components
 parser=argparse.ArgumentParser(description='Compare shipped hero meshes with an earlier git revision using a CPU renderer.')
 parser.add_argument('output',type=Path);parser.add_argument('--baseline',default='03e6b90');parser.add_argument('--metrics',type=Path);args=parser.parse_args()
-root=Path('Packages/com.silent.world-grass/Editor/Flower Library')
+root=Path('Packages/com.silent.silky-grass/Editor/Flower Library')
 canvas=Image.new('RGB',(1200,1110),'#e3e5e0'); d=ImageDraw.Draw(canvas)
 d.text((18,12),'WORLD GRASS / HERO PLANT TOPOLOGY',font=font(25,True),fill='#283c2a')
 d.text((18,45),'Preview 13 → 14 · same scale and camera · offline mesh inspection',font=font(17),fill='#46594b')
 metrics={}
 for row,name in enumerate(['English Lavender','Red Spider Lily']):
- path=root/(name+'.wgplant'); before=json.loads(subprocess.check_output(['git','show',args.baseline+':'+str(path)]))['lods'];after=json.loads(path.read_text())['lods']; ext=arrays(before[0])[0]; y=80+row*510
+ path=root/(name+'.sgplant'); before=json.loads(subprocess.check_output(['git','show',args.baseline+':'+str(path)]))['lods'];after=json.loads(path.read_text())['lods']; ext=arrays(before[0])[0]; y=80+row*510
  d.text((18,y),name,font=font(20,True),fill='#283c2a')
  for j,(b,a) in enumerate(zip(before,after)):
   p,_,_,_=arrays(b);q,_,_,_=arrays(a); print(name,j,'components',len(list(components(b))),len(list(components(a))),'height/radius',p[:,1].max(),q[:,1].max(),np.linalg.norm(p[:,[0,2]],axis=1).max(),np.linalg.norm(q[:,[0,2]],axis=1).max())

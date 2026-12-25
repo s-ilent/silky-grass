@@ -3,7 +3,7 @@ import hashlib, json, math, unittest, random
 from pathlib import Path
 from check_specular import reflect, dot, sat, unit
 from plant_variant import forward_only, raw_forward_only
-P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+P=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
 R=random.Random(731)
 def smooth(a,b,x):
     x=sat((x-a)/(b-a));return x*x*(3-2*x)
@@ -52,7 +52,7 @@ class Filtering(unittest.TestCase):
         self.assertLess(abs(filtered(v,l,n(eps),g,8,0)-filtered(v,l,n(-eps),g,8,0)),1e-5)
     def test_source_isolation(self):
         for name,digest in json.loads((Path(__file__).parent/'specular_preview21_sha256.json').read_text()).items():
-            s=(P/'Shaders'/name).read_text();self.assertEqual(hashlib.sha256(forward_only(s).encode()).hexdigest(),digest,name)
+            s=(P/'Shaders'/name).read_text();self.assertEqual(hashlib.sha256(forward_only(s).replace("SilkyGrass","WorldGrass").replace("Silky Grass","World Grass").replace("silky-grass","world-grass").replace("SG_","WG_").encode()).hexdigest(),digest,name)
             if name.endswith('.shader'):
                 self.assertIn('_SpecularModel("Specular comparison model",Float)=1',s)
                 self.assertEqual(s.count('GrassVegetationSpecular('),1)

@@ -4,18 +4,18 @@ from pathlib import Path
 import numpy as np
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'Tools/FlowerLibrary'))
 from refine_broadleaf import NAMES,hashes,xyz,components,center,at
-LIB=ROOT/'Packages/com.silent.world-grass/Editor/Flower Library'
+LIB=ROOT/'Packages/com.silent.silky-grass/Editor/Flower Library'
 BUDGET={'Common Daisy':[(352,388),(225,208),(107,86)],'Broadleaf Plantain':[(266,322),(161,154),(140,126)],'Baby Blue Eyes':[(343,400),(185,168),(120,106)],'Meadow Buttercup':[(323,374),(186,170),(138,122)],'Field Poppy':[(269,352),(99,96),(77,70)]}
 class BroadleafMorphology(unittest.TestCase):
     def test_hashes_and_budget(self):
         ref=json.loads((ROOT/'Checks/broadleaf_refined_sha256.json').read_text())
         for name in NAMES:
-            d=json.loads((LIB/(name+'.wgplant')).read_text());self.assertEqual(hashes(d),ref[name]['after'])
+            d=json.loads((LIB/(name+'.sgplant')).read_text());self.assertEqual(hashes(d),ref[name]['after'])
             for l,(v,t) in zip(d['lods'],BUDGET[name]):
                 self.assertLessEqual(len(l['positions']),v);self.assertLessEqual(len(l['indices'])//3,t)
     def test_leaf_attachment_and_node_axes(self):
         for name in NAMES:
-            for level,l in enumerate(json.loads((LIB/(name+'.wgplant')).read_text())['lods']):
+            for level,l in enumerate(json.loads((LIB/(name+'.sgplant')).read_text())['lods']):
                 with self.subTest(name=name,level=level):
                     p=xyz(l);gs=[g for g,_ in components(l)]
                     if name=='Broadleaf Plantain':

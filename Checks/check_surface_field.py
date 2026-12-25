@@ -3,7 +3,7 @@ These do not execute the Unity C# or shader; EditMode tests cover the bake API.
 """
 import math, random, unittest
 from pathlib import Path
-P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+P=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
 
 def windows(spacing, distances):
     result=[]
@@ -95,8 +95,8 @@ class FieldReference(unittest.TestCase):
             decoded=hq+qg(gx)*dx+qg(gz)*dz
             self.assertLessEqual(abs(decoded-(h+gx*dx+gz*dz)),extent/(2*65535)+gradient*(abs(dx)+abs(dz))/65535+1e-9)
     def test_separate_shader_and_storage(self):
-        shader=(P/'Shaders/WorldGrassField.shader').read_text(); normal=(P/'Shaders/WorldGrass.shader').read_text(); baker=(P/'Editor/WorldGrassBaker.cs').read_text(); data=(P/'Shaders/GrassField.cginc').read_text(); field=(P/'Editor/GrassSurfaceField.cs').read_text()
-        self.assertIn('#define WG_FIELD 1',shader);self.assertNotIn('WG_FIELD',normal)
+        shader=(P/'Shaders/SilkyGrassField.shader').read_text(); normal=(P/'Shaders/SilkyGrass.shader').read_text(); baker=(P/'Editor/SilkyGrassBaker.cs').read_text(); data=(P/'Shaders/GrassField.cginc').read_text(); field=(P/'Editor/GrassSurfaceField.cs').read_text()
+        self.assertIn('#define SG_FIELD 1',shader);self.assertNotIn('SG_FIELD',normal)
         self.assertIn('FieldRoot(camera,slot,lod',shader);self.assertIn('LODWeight(d,lod,rank',shader)
         self.assertIn('_FieldGeom.Load',data);self.assertIn('GrassSurfaceField.Requested(s,sourceAnalysis)',baker)
         self.assertIn('Accepted root budget exceeded',baker);self.assertNotIn('n>s.maxBlades-b.total',baker)
@@ -117,8 +117,8 @@ class FieldReference(unittest.TestCase):
             spacing=.05
             self.assertAlmostEqual(1/(spacing/math.sqrt(weight))**2,weight/spacing**2)
         field=(P/'Editor/GrassSurfaceField.cs').read_text()
-        baker=(P/'Editor/WorldGrassBaker.cs').read_text()
-        shader=(P/'Shaders/WorldGrassField.shader').read_text()
+        baker=(P/'Editor/SilkyGrassBaker.cs').read_text()
+        shader=(P/'Shaders/SilkyGrassField.shader').read_text()
         self.assertIn('mixtures[row][i]/maxShare[i]',field)
         self.assertIn('plan.spacing/Mathf.Sqrt(share)',baker)
         self.assertIn('WG_FIELD_CUSTOM',shader)

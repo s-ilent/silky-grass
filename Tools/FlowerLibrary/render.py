@@ -1,4 +1,4 @@
-"""CPU inspection of actual wgplant meshes, not a Unity render.
+"""CPU inspection of actual sgplant meshes, not a Unity render.
 Requires numpy and Pillow. Usage: render.py <library dir> <output png>.
 """
 import json, sys, math
@@ -41,7 +41,7 @@ def main():
     root=Path(sys.argv[1]); third='--third' in sys.argv; second='--second' in sys.argv; names=['Woodland Fern','Meadow Foxtail','Cotton Grass','Broadleaf Plantain'] if third else ['White Clover','Garden Cosmos','English Lavender','Sweet Violet','Red Spider Lily'] if second else ['Field Poppy','Baby Blue Eyes','Common Daisy','Meadow Buttercup']; W=360*len(names); H=1145
     im=Image.new('RGB',(W,H),'#e3e5e0'); d=ImageDraw.Draw(im);d.text((24,18),'WORLD GRASS   /   '+('GROUND COVER' if third else 'FLOWER LIBRARY '+('02' if second else '01')),font=font(27,True),fill='#283c2a');d.text((24,55),'Actual indexed meshes  •  Opaque vertex colours  •  Native Plant Lab geometry',font=font(18),fill='#4d594e')
     for i,name in enumerate(names):
-        l=json.loads((root/(name+'.wgplant')).read_text())['lods']; extent=arrays(l[0])[0]; x=i*360
+        l=json.loads((root/(name+'.sgplant')).read_text())['lods']; extent=arrays(l[0])[0]; x=i*360
         d.text((x+18,93),name,font=font(21,True),fill='#243727'); d.text((x+18,122),f'{extent[:,1].max()*100:.0f} cm high',font=font(15),fill='#46594b')
         im.paste(render(l[0],extent,size=(350,355)),(x+5,148))
         # Overhead closeup shows corolla shape with actual stem and foliage hidden by perspective only.
@@ -53,7 +53,7 @@ def main():
     d.text((24,1100),'Offline neutral-light mesh inspection; not a Unity shader or performance capture.',font=font(17),fill='#46594b');im.save(sys.argv[2])
 def field(root,path):
     rng=np.random.default_rng(506); nside=8; cells=.94/nside
-    files=['Field Poppy','Baby Blue Eyes','Common Daisy','Meadow Buttercup']; meshes=[arrays(json.loads((root/(f+'.wgplant')).read_text())['lods'][0]) for f in files]
+    files=['Field Poppy','Baby Blue Eyes','Common Daisy','Meadow Buttercup']; meshes=[arrays(json.loads((root/(f+'.sgplant')).read_text())['lods'][0]) for f in files]
     positions=[]; normals=[]; colors=[]; faces=[]; cursor=0
     for row in range(nside):
         for col in range(nside):

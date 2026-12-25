@@ -94,7 +94,7 @@ def refine_all(lods,name):
 def main():
     ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('library',type=Path);a=ap.parse_args();ref=json.loads((ROOT/'Checks/broadleaf_refined_sha256.json').read_text())
     for name in NAMES:
-        path=a.library/(name+'.wgplant');d=json.loads(path.read_text());h=hashes(d)
+        path=a.library/(name+'.sgplant');d=json.loads(path.read_text());h=hashes(d)
         if h==ref[name]['after']:continue
         if h!=ref[name]['before']:raise ValueError('Unexpected input '+name)
         d['lods']=refine_all(d['lods'],name)

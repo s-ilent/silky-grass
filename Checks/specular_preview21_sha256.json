@@ -1,7 +1,7 @@
 {
   "GrassLighting.cginc": "c0bbce08f3c0bdfc4c52e424081e5349460c696c99e678cfe843a8f0e0d2555d",
-  "WorldGrass.shader": "829cf9a66f49ace7bf4f95c4d21fe712842eb9d7b35b857e530b697cab8dfab8",
-  "WorldGrassField.shader": "acd65169f8087ba7fe096f0a62a4d839ab60ac993caf1c081b9f0c26f55f5371",
-  "WorldGrassTriangles.shader": "557bbe612153579ec4e0f8b80cb2fd19cf7b0342a5c2c0e4f5f2727dc8f44df4",
-  "WorldGrassCustomPlant.shader": "9f0e9ed7e9a485c5c4067f91672f0476c193b6cb3355aa42d61922dcb526cab1"
+  "SilkyGrass.shader": "829cf9a66f49ace7bf4f95c4d21fe712842eb9d7b35b857e530b697cab8dfab8",
+  "SilkyGrassField.shader": "acd65169f8087ba7fe096f0a62a4d839ab60ac993caf1c081b9f0c26f55f5371",
+  "SilkyGrassTriangles.shader": "557bbe612153579ec4e0f8b80cb2fd19cf7b0342a5c2c0e4f5f2727dc8f44df4",
+  "SilkyGrassCustomPlant.shader": "9f0e9ed7e9a485c5c4067f91672f0476c193b6cb3355aa42d61922dcb526cab1"
 }

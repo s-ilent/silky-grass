@@ -4,8 +4,8 @@ Unity tests execute the actual C# templates and bake; these checks do not.
 import math,random,unittest,re
 from pathlib import Path
 import numpy as np
-P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
-B=(P/'Editor/WorldGrassBaker.cs').read_text(); G=(P/'Editor/GrassPlantGeometry.cs').read_text(); S=(P/'Shaders/WorldGrass.shader').read_text()
+P=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
+B=(P/'Editor/SilkyGrassBaker.cs').read_text(); G=(P/'Editor/GrassPlantGeometry.cs').read_text(); S=(P/'Shaders/SilkyGrass.shader').read_text()
 class PlantGeometry(unittest.TestCase):
     def test_capacity_and_density(self):
         # 10 folded, 25 tuft, 48 seed, 60 flower, 25 rosette vertices per root.
@@ -51,7 +51,7 @@ class PlantGeometry(unittest.TestCase):
         self.assertIn('b.aggregate!=null',B)
         self.assertIn('Distant canopy is not supported for mixed plant geometry',B)
     def test_saved_plant_plots_and_presets(self):
-        scene=(P/'Samples~/TestRange/World Grass Test Range.unity').read_text()
+        scene=(P/'Samples~/TestRange/Silky Grass Test Range.unity').read_text()
         section=scene.split('m_Name: "10 Plant geometry"',1)[1]
         for geometry in range(1,6):self.assertIn(f'geometry: {geometry}',section)
         self.assertEqual(section.count('guid: 4ad16b87a0f84c498d0d205cb8fc1936'),7)

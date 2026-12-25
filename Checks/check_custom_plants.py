@@ -2,14 +2,14 @@ from plant_variant import forward_only
 import csv,hashlib,json,math,unittest
 from pathlib import Path
 import numpy as np
-P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+P=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
 C=Path(__file__).resolve().parent
-B=(P/'Editor/WorldGrassBaker.cs').read_text(); G=(P/'Editor/GrassCustomPlants.cs').read_text(); S=(P/'Shaders/WorldGrassCustomPlant.shader').read_text()
+B=(P/'Editor/SilkyGrassBaker.cs').read_text(); G=(P/'Editor/GrassCustomPlants.cs').read_text(); S=(P/'Shaders/SilkyGrassCustomPlant.shader').read_text()
 class CustomPlants(unittest.TestCase):
     def test_original_shader_and_includes_byte_identical(self):
         for name,digest in json.loads((C/'grass_preview8_shader_sha256.json').read_text()).items():
-            self.assertEqual(hashlib.sha256(forward_only((P/'Shaders'/name).read_text()).encode()).hexdigest(),digest,name)
-        old=(P/'Shaders/WorldGrass.shader').read_text()
+            self.assertEqual(hashlib.sha256(forward_only((P/'Shaders'/name).read_text()).replace("SilkyGrass","WorldGrass").replace("Silky Grass","World Grass").replace("silky-grass","world-grass").replace("SG_","WG_").encode()).hexdigest(),digest,name)
+        old=(P/'Shaders/SilkyGrass.shader').read_text()
         self.assertNotIn('plantColor',old);self.assertNotIn('Custom Plant',old)
         self.assertIn('#define WG_PLANT 1',S);self.assertNotIn('#pragma shader_feature_local_vertex _ WG_PLANT',S)
         self.assertIn('float4 plantColor:TEXCOORD7;',S)
@@ -27,7 +27,7 @@ class CustomPlants(unittest.TestCase):
                 if cap<requested:self.assertTrue(any(((2*cap)>>(2*l))*v>65535 for l,v in enumerate(levels)))
     def test_actual_plant_lab_import_assets(self):
         for name,verts,tris in [('Tussock',60,60),('Rosette',60,60),('Poppy',87,88)]:
-            p=P/'Samples~/TestRange/Custom Plants'/f'Plant Lab {name}.wgplant';d=json.loads(p.read_text());self.assertEqual(d['version'],1);self.assertFalse(d['colorsAreSRGB']);l=d['lods'][0]
+            p=P/'Samples~/TestRange/Custom Plants'/f'Plant Lab {name}.sgplant';d=json.loads(p.read_text());self.assertEqual(d['version'],1);self.assertFalse(d['colorsAreSRGB']);l=d['lods'][0]
             v=np.array([[p[k] for k in 'xyz'] for p in l['positions']]);n=np.array([[p[k] for k in 'xyz'] for p in l['normals']]);ix=np.array(l['indices']).reshape(-1,3)
             self.assertEqual(len(v),verts);self.assertEqual(len(ix),tris);self.assertEqual(v[:,1].min(),0);self.assertTrue(np.all(np.isfinite(v)));self.assertTrue(np.allclose(np.linalg.norm(n,axis=1),1,atol=1e-4));self.assertTrue(np.all((ix>=0)&(ix<verts)))
             self.assertTrue(np.all(np.linalg.norm(np.cross(v[ix[:,1]]-v[ix[:,0]],v[ix[:,2]]-v[ix[:,0]]),axis=1)>0))

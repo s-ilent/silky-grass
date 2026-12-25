@@ -1,7 +1,7 @@
 """Independent mathematical reference for triangle placement, not a Unity/GPU test."""
 import math, random, unittest
 from pathlib import Path
-P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+P=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
 TILE=4
 
 def windows(distances,lod):
@@ -141,7 +141,7 @@ class TrianglePlacement(unittest.TestCase):
             self.assertEqual(math.floor((cam-origin*4)/4)+origin,math.floor(cam/4))
 
     def test_source_contracts(self):
-        baker=(P/'Editor/WorldGrassBaker.cs').read_text();tri=(P/'Editor/GrassTrianglePlacement.cs').read_text();shader=(P/'Shaders/GrassTriangles.cginc').read_text();renderer=(P/'Shaders/WorldGrassTriangles.shader').read_text();field=(P/'Shaders/WorldGrassField.shader').read_text();inspector=(P/'Editor/GrassPatchEditor.cs').read_text()
+        baker=(P/'Editor/SilkyGrassBaker.cs').read_text();tri=(P/'Editor/GrassTrianglePlacement.cs').read_text();shader=(P/'Shaders/GrassTriangles.cginc').read_text();renderer=(P/'Shaders/SilkyGrassTriangles.shader').read_text();field=(P/'Shaders/SilkyGrassField.shader').read_text();inspector=(P/'Editor/GrassPatchEditor.cs').read_text()
         self.assertIn('PlanBuckets(original,rings,vertices,vertexLimit',tri);self.assertIn('GrassTrianglePlacement.BucketWindows(bucket.width,bucket.height,windows)',baker)
         self.assertIn('RecordTexels=4',tri);self.assertIn('baseIndex=geometryId*4u',shader)
         self.assertIn('b.PairTexture(bucket.works',baker);self.assertIn('b.FloatTexture(packed.records',baker)

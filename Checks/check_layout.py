@@ -352,13 +352,13 @@ class LightingCheck(unittest.TestCase):
             self.assertGreaterEqual(f,0)
     def test_optional_shader_source_contract(self):
         from pathlib import Path
-        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
-        for name in ('WorldGrass.shader','WorldGrassAggregate.shader'):
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
+        for name in ('SilkyGrass.shader','SilkyGrassAggregate.shader'):
             s=(pkg/'Shaders'/name).read_text()
-            self.assertEqual(s.count('// WG_OPTIONAL_LIGHT_VOLUME_DEFINE'),1)
-            self.assertEqual(s.count('// WG_OPTIONAL_LIGHT_VOLUME_PROPERTIES'),1)
-            self.assertLess(s.index('#include "GrassCommon.cginc"'),s.index('// WG_OPTIONAL_LIGHT_VOLUME_DEFINE'))
-            self.assertLess(s.index('// WG_OPTIONAL_LIGHT_VOLUME_DEFINE'),s.index('#include "GrassLighting.cginc"'))
+            self.assertEqual(s.count('// SG_OPTIONAL_LIGHT_VOLUME_DEFINE'),1)
+            self.assertEqual(s.count('// SG_OPTIONAL_LIGHT_VOLUME_PROPERTIES'),1)
+            self.assertLess(s.index('#include "GrassCommon.cginc"'),s.index('// SG_OPTIONAL_LIGHT_VOLUME_DEFINE'))
+            self.assertLess(s.index('// SG_OPTIONAL_LIGHT_VOLUME_DEFINE'),s.index('#include "GrassLighting.cginc"'))
             self.assertNotIn('red.sim.lightvolumes',s)
             from plant_variant import forward_only
             self.assertEqual(forward_only(s).count('GrassAmbient('),1)
@@ -407,8 +407,8 @@ class SpeciesCheck(unittest.TestCase):
             self.assertLessEqual(offset,h+2*w+.025)
     def test_species_shader_and_baker_contract(self):
         from pathlib import Path
-        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
-        baker=(pkg/'Editor/WorldGrassBaker.cs').read_text();shader=(pkg/'Shaders/WorldGrass.shader').read_text();common=(pkg/'Shaders/GrassCommon.cginc').read_text();data=(pkg/'Shaders/GrassData.cginc').read_text()
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
+        baker=(pkg/'Editor/SilkyGrassBaker.cs').read_text();shader=(pkg/'Shaders/SilkyGrass.shader').read_text();common=(pkg/'Shaders/GrassCommon.cginc').read_text();data=(pkg/'Shaders/GrassData.cginc').read_text()
         self.assertIn('r.species+256*br.r.angle',baker)
         self.assertIn('species=packed&255u; angle=(packed>>8u)/256.0',shader)
         self.assertIn('species=traits.x; angle=traits.y/256.0',shader)
@@ -417,7 +417,7 @@ class SpeciesCheck(unittest.TestCase):
         self.assertIn('clamp(_WindStrength*profile.w,0,.5)',common)
         self.assertIn('BladeShape Shape(float3 root,uint id,float r2)',common)
         self.assertIn('if(species!=0u) profile=_SpeciesPalette.Load',shader)
-        self.assertIn('WG_AGGREGATE_SPECIES',(pkg/'Shaders/WorldGrassAggregate.shader').read_text())
+        self.assertIn('WG_AGGREGATE_SPECIES',(pkg/'Shaders/SilkyGrassAggregate.shader').read_text())
 class WindExposureCheck(unittest.TestCase):
     @staticmethod
     def blend(exposure,direction,influence=1):
@@ -474,8 +474,8 @@ class WindExposureCheck(unittest.TestCase):
             self.assertLessEqual(abs(wind*shelter),abs(wind))
     def test_optional_backend_contract(self):
         from pathlib import Path
-        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
-        baker=(pkg/'Editor/WorldGrassBaker.cs').read_text();shader=(pkg/'Shaders/WorldGrass.shader').read_text();canopy=(pkg/'Shaders/WorldGrassAggregate.shader').read_text();common=(pkg/'Shaders/GrassCommon.cginc').read_text();data=(pkg/'Shaders/GrassData.cginc').read_text();wind=(pkg/'Editor/GrassWindExposure.cs').read_text();agg=(pkg/'Editor/GrassAggregateBuilder.cs').read_text()
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
+        baker=(pkg/'Editor/SilkyGrassBaker.cs').read_text();shader=(pkg/'Shaders/SilkyGrass.shader').read_text();canopy=(pkg/'Shaders/SilkyGrassAggregate.shader').read_text();common=(pkg/'Shaders/GrassCommon.cginc').read_text();data=(pkg/'Shaders/GrassData.cginc').read_text();wind=(pkg/'Editor/GrassWindExposure.cs').read_text();agg=(pkg/'Editor/GrassAggregateBuilder.cs').read_text()
         self.assertIn('exposureData[id]=r.exposure',baker)
         self.assertIn('Attr(exposureData,"windExposure")',baker)
         self.assertIn('if(uv4!=null)mesh.SetUVs(4,uv4)',baker)
@@ -533,8 +533,8 @@ class InteractionCheck(unittest.TestCase):
     def test_optional_and_ping_pong_contract(self):
         import json
         from pathlib import Path
-        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
-        common=(pkg/'Shaders/GrassCommon.cginc').read_text();blade=(pkg/'Shaders/WorldGrass.shader').read_text();agg=(pkg/'Shaders/WorldGrassAggregate.shader').read_text();update=(pkg/'Shaders/GrassInteractionUpdate.shader').read_text();driver=(pkg/'Samples~/InteractiveGrass/WorldGrassInteraction.cs').read_text();baker=(pkg/'Editor/WorldGrassBaker.cs').read_text()
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
+        common=(pkg/'Shaders/GrassCommon.cginc').read_text();blade=(pkg/'Shaders/SilkyGrass.shader').read_text();agg=(pkg/'Shaders/SilkyGrassAggregate.shader').read_text();update=(pkg/'Shaders/GrassInteractionUpdate.shader').read_text();driver=(pkg/'Samples~/InteractiveGrass/SilkyGrassInteraction.cs').read_text();baker=(pkg/'Editor/SilkyGrassBaker.cs').read_text()
         self.assertIn('public bool interactiveDeformation=false;', (pkg/'Runtime/GrassSettings.cs').read_text())
         for shader in (blade,agg):self.assertIn('#pragma shader_feature_local_vertex _ WG_INTERACTION',shader)
         self.assertIn('ApplyGrassInteraction(s,root)',blade);self.assertIn('SampleGrassInteraction(anchor).z',agg)
@@ -587,8 +587,8 @@ class AuditCheck(unittest.TestCase):
         self.assertIsNone(data['Camera',1][8]);self.assertIsNone(data['Native',0][6])
     def test_audit_source_contract(self):
         from pathlib import Path
-        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
-        shader=(pkg/'Shaders/WorldGrass.shader').read_text();common=(pkg/'Shaders/GrassCommon.cginc').read_text();baker=(pkg/'Editor/WorldGrassBaker.cs').read_text();update=(pkg/'Shaders/GrassInteractionUpdate.shader').read_text();bench=(pkg/'Samples~/RendererBenchmark/WorldGrassBenchmark.cs').read_text()
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
+        shader=(pkg/'Shaders/SilkyGrass.shader').read_text();common=(pkg/'Shaders/GrassCommon.cginc').read_text();baker=(pkg/'Editor/SilkyGrassBaker.cs').read_text();update=(pkg/'Shaders/GrassInteractionUpdate.shader').read_text();bench=(pkg/'Samples~/RendererBenchmark/SilkyGrassBenchmark.cs').read_text()
         self.assertNotIn('pow(rcp(density)',common)
         self.assertLess(shader.index('if(!ApplyProjectedLOD'),shader.index('pow(rcp(density)'))
         self.assertIn('density*=projectedDensity',common)
@@ -662,8 +662,8 @@ class PackedDataCheck(unittest.TestCase):
         self.assertEqual(4,2+2);self.assertEqual(8,4+4)
     def test_packed_source_contract(self):
         from pathlib import Path
-        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
-        b=(pkg/'Editor/WorldGrassBaker.cs').read_text();s=(pkg/'Shaders/WorldGrass.shader').read_text();d=(pkg/'Shaders/GrassData.cginc').read_text();c=(pkg/'Editor/GrassCameraLookup.cs').read_text()
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
+        b=(pkg/'Editor/SilkyGrassBaker.cs').read_text();s=(pkg/'Shaders/SilkyGrass.shader').read_text();d=(pkg/'Shaders/GrassData.cginc').read_text();c=(pkg/'Editor/GrassCameraLookup.cs').read_text()
         self.assertIn('traits=normals=Attr(traitData,"traitsNormals")',b)
         self.assertIn('surface=exposure=Save(tex,"surfaceExposure")',b)
         self.assertIn('Pair(a.a,e.a)',b);self.assertIn('words&255u',s);self.assertIn('words>>8u',s)
@@ -761,8 +761,8 @@ class AdaptiveCapacityCheck(unittest.TestCase):
         self.assertLessEqual(slot_cost(p),slot_cost(plan_capacity(lists,counts,256,0,adaptive=False)))
     def test_capacity_source_contract(self):
         from pathlib import Path
-        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
-        planner=(pkg/'Editor/GrassCapacityPlanner.cs').read_text();baker=(pkg/'Editor/WorldGrassBaker.cs').read_text();shader=(pkg/'Shaders/WorldGrass.shader').read_text()
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
+        planner=(pkg/'Editor/GrassCapacityPlanner.cs').read_text();baker=(pkg/'Editor/SilkyGrassBaker.cs').read_text();shader=(pkg/'Shaders/SilkyGrass.shader').read_text()
         self.assertIn('Required(int roots,int stride)=>(roots+stride-1)/stride',planner)
         self.assertIn('candidate.Count>=3',planner);self.assertIn('draws>baseDraws+2',planner)
         self.assertIn('100L*cost>85L*threshold',planner)
@@ -834,7 +834,7 @@ class DirectionalBoundsCheck(unittest.TestCase):
         a,b,d,e,x,y=regional_proxy_example();self.assertEqual((a,b,d,e),(1024,1024,1,2));self.assertLess(y,x*.85)
     def test_source_contract(self):
         from pathlib import Path
-        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass';b=(p/'Editor/WorldGrassBaker.cs').read_text();l=(p/'Editor/GrassCameraLookup.cs').read_text();v=(p/'Editor/GrassViewPartition.cs').read_text()
+        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass';b=(p/'Editor/SilkyGrassBaker.cs').read_text();l=(p/'Editor/GrassCameraLookup.cs').read_text();v=(p/'Editor/GrassViewPartition.cs').read_text()
         self.assertIn('sumSlots*100>baseSlots*115',b);self.assertIn('sumDraws>baseDraws+2',b);self.assertIn('bestScore=baseScore*.85',b);self.assertIn('childLookup>parentLookup*2',b)
         self.assertIn('GrassCameraLookup.DrawMembership(selected,Include,peak,maxBlocks)',b);self.assertIn('BoundsFor(ids.Select(id=>blocks[id]))',b);self.assertIn('result[slot/blocksPerDraw].Add(id)',l);self.assertIn('used exclusively for scoring a bake choice',v.lower())
 
@@ -842,14 +842,14 @@ class VertexHotPathCheck(unittest.TestCase):
     def test_stage_specific_keyword_counts(self):
         from pathlib import Path
         import re
-        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders'
-        for name,count in [('WorldGrass.shader',1536),('WorldGrassAggregate.shader',8)]:
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass/Shaders'
+        for name,count in [('SilkyGrass.shader',1536),('SilkyGrassAggregate.shader',8)]:
             from plant_variant import forward_only
             src=forward_only((pkg/name).read_text())
             sets=re.findall(r'^\s*#pragma shader_feature_local_vertex (.+)$',src,re.M)
             self.assertEqual(math.prod(len(x.split()) for x in sets),count)
             # Specular and transmission exchange conditional scalar interpolants.
-            shared=['_ WG_SPECULAR','_ WG_TRANSMISSION'] if name=='WorldGrass.shader' else ['_ WG_TRANSMISSION']
+            shared=['_ WG_SPECULAR','_ WG_TRANSMISSION'] if name=='SilkyGrass.shader' else ['_ WG_TRANSMISSION']
             self.assertEqual(re.findall(r'^\s*#pragma shader_feature_local (.+)$',src,re.M),shared)
             expected={x.split()[-1] for x in shared}
             interface=src.split('struct v2f {',1)[1].split('};',1)[0]
@@ -896,8 +896,8 @@ class VertexHotPathCheck(unittest.TestCase):
             self.assertEqual(min(cap,cap+(desired-cap)*influence),cap)
     def test_hot_path_source_contract(self):
         from pathlib import Path
-        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders'
-        blade=(pkg/'WorldGrass.shader').read_text(); common=(pkg/'GrassCommon.cginc').read_text()
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass/Shaders'
+        blade=(pkg/'SilkyGrass.shader').read_text(); common=(pkg/'GrassCommon.cginc').read_text()
         self.assertIn('rank=slot*stride;',blade); self.assertIn('uint blockSlot=(uint)((float(slot)+0.5)*rcp(float(slots)));',blade)
         self.assertIn('LODWeight(d,lod,rank,weight,density,bandFade)',blade)
         self.assertIn('MorphBladeTWithFade(t,lod,bandFade)',blade)
@@ -926,7 +926,7 @@ class RGARefinementCheck(unittest.TestCase):
         self.assertLess((21845+.5)*(2**-20+2**-23+2**-40),.5)
     def test_shadow_contract(self):
         from pathlib import Path
-        s=(Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders/WorldGrass.shader').read_text()
+        s=(Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass/Shaders/SilkyGrass.shader').read_text()
         tail=s.split('o.tint=lerp(baseTint',1)[1]
         self.assertIn('#if !defined(WG_BAKED)',tail)
         self.assertLess(tail.index('o.pos=mul(UNITY_MATRIX_VP,float4(world,1));'),tail.index('TRANSFER_SHADOW(o);'))
@@ -967,8 +967,8 @@ class SharedProjectionCheck(unittest.TestCase):
             self.assertLess(abs(fitted/exact-1),.00042)
     def test_projection_source_contract(self):
         from pathlib import Path
-        s=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders'
-        blade=(s/'WorldGrass.shader').read_text(); common=(s/'GrassCommon.cginc').read_text()
+        s=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass/Shaders'
+        blade=(s/'SilkyGrass.shader').read_text(); common=(s/'GrassCommon.cginc').read_text()
         self.assertIn('float invDistance=rsqrt(max(dot(toCamera,toCamera),1e-6));',blade)
         self.assertIn('ProjectedWidthFromInverse(lerp(profile.x,profile.y,r2),invDistance)',blade)
         self.assertIn('CompensateProjectedWidthFromInverse(projected,toCamera,s.side,scale,invDistance)',blade)
@@ -994,9 +994,9 @@ class DataSpecializationCheck(unittest.TestCase):
             self.assertEqual((q&255,q>>8),(a,b))
     def test_source_admission_and_legacy(self):
         from pathlib import Path
-        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
-        shader=(pkg/'Shaders/WorldGrass.shader').read_text(); data=(pkg/'Shaders/GrassData.cginc').read_text()
-        gate=(pkg/'Editor/GrassDataSpecialization.cs').read_text(); baker=(pkg/'Editor/WorldGrassBaker.cs').read_text()
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
+        shader=(pkg/'Shaders/SilkyGrass.shader').read_text(); data=(pkg/'Shaders/GrassData.cginc').read_text()
+        gate=(pkg/'Editor/GrassDataSpecialization.cs').read_text(); baker=(pkg/'Editor/SilkyGrassBaker.cs').read_text()
         self.assertIn('#pragma shader_feature_local_vertex _ WG_MODERN_DATA',shader)
         self.assertIn('if(_RootWide>0.5)',data)
         self.assertIn('if(_PackedNormalTraits>0.5)',shader)
@@ -1045,8 +1045,8 @@ class ProjectedGateConsolidationTests(unittest.TestCase):
                 self.assertEqual(w>0,not(w<=0))
     def test_projected_gate_source_contract(self):
         from pathlib import Path
-        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders'
-        common=(pkg/'GrassCommon.cginc').read_text();blade=(pkg/'WorldGrass.shader').read_text()
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass/Shaders'
+        common=(pkg/'GrassCommon.cginc').read_text();blade=(pkg/'SilkyGrass.shader').read_text()
         fn=common.split('bool ApplyProjectedLOD(',1)[1].split('float CompensateProjectedWidthFromInverse',1)[0]
         self.assertEqual(fn.count('return '),1)
         self.assertIn('return weight>0;',fn)
@@ -1063,7 +1063,7 @@ class LightVolumeModeCheck(unittest.TestCase):
                 self.assertEqual(dynamic,specialized)
     def test_legacy_material_mode_fallback(self):
         from pathlib import Path
-        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
         s=(p/'Shaders/GrassLighting.cginc').read_text()
         self.assertIn('bool additiveMode = _LVMode > .5;',s)
         self.assertIn('const bool additiveMode = true;',s)
@@ -1072,7 +1072,7 @@ class LightVolumeModeCheck(unittest.TestCase):
         self.assertIn('irradiance = additiveMode ?',s)
     def test_optional_mode_keyword_contract(self):
         from pathlib import Path
-        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
         g=(p/'Editor/GrassLightVolumes.cs').read_text()
         self.assertIn('[KeywordEnum(ReplaceAmbient,AdditiveOnly)]',g)
         self.assertIn('#pragma shader_feature_local_vertex _ _LVMODE_REPLACEAMBIENT _LVMODE_ADDITIVEONLY',g)
@@ -1080,26 +1080,26 @@ class LightVolumeModeCheck(unittest.TestCase):
         self.assertIn('material.EnableKeyword(additive?AdditiveKeyword:ReplaceKeyword)',g)
         self.assertIn('material.DisableKeyword(ReplaceKeyword);',g)
         self.assertIn('material.DisableKeyword(AdditiveKeyword);',g)
-        baker=(p/'Editor/WorldGrassBaker.cs').read_text()
+        baker=(p/'Editor/SilkyGrassBaker.cs').read_text()
         self.assertIn('if(s.useLightVolumes)GrassLightVolumes.SpecializeMode(m);',baker)
         self.assertIn('if(s.useLightVolumes)GrassLightVolumes.SpecializeMode(mat);',baker)
-        for name in ('WorldGrass.shader','WorldGrassAggregate.shader'):
+        for name in ('SilkyGrass.shader','SilkyGrassAggregate.shader'):
             self.assertNotIn('_LVMODE_', (p/'Shaders'/name).read_text())
 
 class MixedPrecisionContract(unittest.TestCase):
     def test_optional_precision_keywords(self):
         from pathlib import Path
-        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders'
-        blade=(pkg/'WorldGrass.shader').read_text(); precision=(pkg/'GrassPrecision.cginc').read_text()
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass/Shaders'
+        blade=(pkg/'SilkyGrass.shader').read_text(); precision=(pkg/'GrassPrecision.cginc').read_text()
         self.assertIn('[Toggle(WG_MIXED_PRECISION)] _MixedPrecision',blade)
         self.assertIn('[Toggle(WG_RELATIVE_GEOMETRY)] _RelativeGeometry',blade)
         self.assertIn('defined(SHADER_API_D3D11)',precision)
         self.assertIn('!defined(WG_BAKED)',precision)
-        self.assertIn('#define WG_SHAPE2 min16float2',precision)
-        self.assertIn('#define WG_CURVE min16float',precision)
+        self.assertIn('#define SG_SHAPE2 min16float2',precision)
+        self.assertIn('#define SG_CURVE min16float',precision)
     def test_fp32_lookup_and_phase_contract(self):
         from pathlib import Path
-        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders'
+        pkg=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass/Shaders'
         common=(pkg/'GrassCommon.cginc').read_text(); data=(pkg/'GrassData.cginc').read_text(); light=(pkg/'GrassLighting.cginc').read_text()
         self.assertIn('float phase=dot(root.xz,dir)*_WindFrequency-_Time.y*_WindSpeed;',common)
         self.assertIn('Texture2D<float4> _Roots',data)
@@ -1107,7 +1107,7 @@ class MixedPrecisionContract(unittest.TestCase):
         self.assertIn('float3 L0, L1r, L1g, L1b;',light)
     def test_relative_projection_keeps_eye_residual_and_absolute_shadow(self):
         from pathlib import Path
-        blade=(Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders/WorldGrass.shader').read_text()
+        blade=(Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass/Shaders/SilkyGrass.shader').read_text()
         self.assertIn('float3 camera=ReferenceCamera();',blade)
         self.assertIn('float3 eye=_WorldSpaceCameraPos;',blade)
         self.assertIn('float3 relative=(blockOrigin-eye)+rootLocal+bladeOffset;',blade)
@@ -1119,19 +1119,19 @@ from pathlib import Path
 
 class ContiguousPrecisionContract(unittest.TestCase):
     def test_half_polynomial_isolated(self):
-        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders/GrassCommon.cginc'
+        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass/Shaders/GrassCommon.cginc'
         s=p.read_text(); fn=s.split('float3 EvaluateDeformedOffset(',1)[1].split('float3 EvaluateDeformedBlade(',1)[0]
         half,full=fn.split('#else',1)
-        self.assertIn('WG_CURVE inverseArc=',half)
+        self.assertIn('SG_CURVE inverseArc=',half)
         self.assertNotIn('sqrt(',half)
         self.assertIn('BladeLengthScale(bend)',full)
     def test_half_interaction_direction_stays_full(self):
-        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders/GrassCommon.cginc'
+        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass/Shaders/GrassCommon.cginc'
         s=p.read_text().split('void ApplyGrassInteraction(',1)[1].split('BladeShape Shape(',1)[0]
-        self.assertLess(s.index('direction*=rsqrt'),s.index('WG_SHAPE2 target='))
-        self.assertIn('s.wind=s.wind+(target-s.wind)*(WG_SHAPE)amount;',s)
+        self.assertLess(s.index('direction*=rsqrt'),s.index('SG_SHAPE2 target='))
+        self.assertIn('s.wind=s.wind+(target-s.wind)*(SG_SHAPE)amount;',s)
     def test_relative_cull_keeps_local_tile_extent(self):
-        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Shaders/WorldGrass.shader'
+        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass/Shaders/SilkyGrass.shader'
         s=p.read_text();self.assertIn('float2 relBlock=block.origin.xz-camera.xz;',s)
         self.assertIn('max(abs(relBlock),abs(relBlock+_TileSize.xz))',s)
         self.assertIn('outer*outer+max(1e-4,outer*outer*1e-6)',s)
@@ -1139,13 +1139,13 @@ class ContiguousPrecisionContract(unittest.TestCase):
 
 class EditorHotfixContract(unittest.TestCase):
     def test_package_info_alias(self):
-        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Editor/GrassLightVolumes.cs'
+        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass/Editor/GrassLightVolumes.cs'
         s=p.read_text()
         self.assertIn('using PackageInfo = UnityEditor.PackageManager.PackageInfo;',s)
         self.assertNotIn('using UnityEditor.PackageManager;',s)
         self.assertIn('PackageInfo.GetAllRegisteredPackages()',s)
     def test_sampled_normal_not_candidate_count(self):
-        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Editor/WorldGrassBaker.cs'
+        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass/Editor/SilkyGrassBaker.cs'
         s=p.read_text().split('double expected=(double)mag*.5*(s.independentSpeciesDensities?totalWeight:s.density);',1)[1].split('if(aggregateSamples!=null)b.aggregate.AddTriangle',1)[0]
         self.assertIn('int n=(int)expected;',s)
         self.assertNotIn('Vector3 n=',s)
@@ -1154,7 +1154,7 @@ class EditorHotfixContract(unittest.TestCase):
         self.assertIn('Vector3.Dot(surfaceNormal,face)<0',s)
     def test_benchmark_profiles_and_paired_comparison(self):
         from compare_benchmark import compare
-        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Samples~/RendererBenchmark/WorldGrassBenchmark.cs'
+        p=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass/Samples~/RendererBenchmark/SilkyGrassBenchmark.cs'
         s=p.read_text()
         self.assertIn('material.shaderKeywords.Clone()',s)
         self.assertIn('DescribeMaterials(backends[i],Modes[i])',s)

@@ -3,7 +3,7 @@ import argparse,sys,subprocess,json,csv,zipfile
 from concurrent.futures import ThreadPoolExecutor
 H=Path(__file__).resolve().parent
 p=argparse.ArgumentParser();p.add_argument('--tools',type=Path,required=True);p.add_argument('--baseline',type=Path);p.add_argument('--jobs',type=int,default=4);p.add_argument('--out',type=Path,required=True);a=p.parse_args()
-S=H.parents[1]/'Packages/com.silent.world-grass/Shaders';root=a.out.resolve();root.mkdir(parents=True,exist_ok=True)
+S=H.parents[1]/'Packages/com.silent.silky-grass/Shaders';root=a.out.resolve();root.mkdir(parents=True,exist_ok=True)
 sources={'current':S}
 if a.baseline:
  old=root/'baseline';old.mkdir(exist_ok=True)
@@ -12,10 +12,10 @@ if a.baseline:
    if '/Shaders/' in n and n.endswith(('.shader','.cginc')):(old/Path(n).name).write_bytes(z.read(n))
  sources['old']=old
 for tag,src in sources.items():
- s=(src/'WorldGrass.shader').read_text().split('CGPROGRAM',1)[1].split('ENDCG',1)[0]
+ s=(src/'SilkyGrass.shader').read_text().split('CGPROGRAM',1)[1].split('ENDCG',1)[0]
  s='#define half float\n#define half2 float2\n#define half3 float3\n#define half4 float4\n'+s
  for lv in ['off','lv']:
-  (root/f'{tag}_{lv}.hlsl').write_text(s if lv=='off' else s.replace('// WG_OPTIONAL_LIGHT_VOLUME_DEFINE','#define WG_LIGHT_VOLUMES 1\n#include "LightVolumes.cginc"'))
+  (root/f'{tag}_{lv}.hlsl').write_text(s if lv=='off' else s.replace('// SG_OPTIONAL_LIGHT_VOLUME_DEFINE','#define SG_LIGHT_VOLUMES 1\n#include "LightVolumes.cginc"'))
 jobs=[]
 for gpu in ['gfx1100','gfx1151','gfx1201']:
  for backend,lv,precision in [('camera','off','fp32'),('native','off','fp32'),('baked','off','fp32'),('camera','lv','mixed')]:
@@ -23,7 +23,7 @@ for gpu in ['gfx1100','gfx1151','gfx1201']:
  for mode in ['disabled','specular','both','transmission']+(['old'] if 'old' in sources else []):jobs.append((gpu,'camera','off','fp32','frag',mode))
 def run(job):
  gpu,backend,lv,precision,stage,mode=job;tag='old' if mode=='old' else 'current';dest=root/gpu/f'{backend}_{lv}_{precision}_{stage}_{mode}';dest.mkdir(parents=True,exist_ok=True)
- defs=['SHADER_TARGET=45','SHADER_API_VULKAN=1','WG_NATIVE_FP16=1','WG_MODERN_DATA=1','WG_TEST_SHADOW_WORLD=1']
+ defs=['SHADER_TARGET=45','SHADER_API_VULKAN=1','SG_NATIVE_FP16=1','WG_MODERN_DATA=1','SG_TEST_SHADOW_WORLD=1']
  if backend!='camera':defs+=['WG_'+backend.upper()+'=1']
  if stage=='vert':defs += [k+'=1' for k in ['WG_SURFACE','WG_NORMALS','WG_TRAITS','WG_WIND_EXPOSURE','WG_INTERACTION']]
  if lv=='lv':defs += [k+'=1' for k in ['VRCLV_FORCE_FULL_FEATURES','VRCLV_DISABLE_POINT_LIGHTS','VRCLV_DISABLE_SPOT_LIGHTS','VRCLV_DISABLE_AREA_LIGHTS','_LVMODE_ADDITIVEONLY']]

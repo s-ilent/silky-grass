@@ -14,11 +14,11 @@ except ImportError:
         return decorate
 from PIL import Image,ImageDraw
 from render import arrays,font
-P=Path(__file__).resolve().parents[2]/'Packages/com.silent.world-grass'
+P=Path(__file__).resolve().parents[2]/'Packages/com.silent.silky-grass'
 def load():
     recipes={n:{s:int(w) for s,w in re.findall(r'\("([^"]+)",(\d+)\)',r)} for n,r in re.findall(r'new Mixture\("([^"]+)", (.*)\)',(P/'Editor/GrassMixtureLibrary.cs').read_text())};profiles={}
     for n,args in re.findall(r'Profile\("([^"]+)",([^)]*)\)',(P/'Editor/GrassFlowerLibrary.cs').read_text()):
-        _,h,w,b,_=map(lambda s:float(s.strip().rstrip('f')),args.split(','));meshes=[arrays(l) for l in json.loads((P/'Editor/Flower Library'/(n+'.wgplant')).read_text())['lods']];p=meshes[0][0];profiles[n]=((h*.82,h*1.14),(w*.85,w*1.12),b,meshes,np.linalg.norm(p[:,[0,2]],axis=1).max()*2,p[:,1].max())
+        _,h,w,b,_=map(lambda s:float(s.strip().rstrip('f')),args.split(','));meshes=[arrays(l) for l in json.loads((P/'Editor/Flower Library'/(n+'.sgplant')).read_text())['lods']];p=meshes[0][0];profiles[n]=((h*.82,h*1.14),(w*.85,w*1.12),b,meshes,np.linalg.norm(p[:,[0,2]],axis=1).max()*2,p[:,1].max())
     for n,args,c0,c1 in re.findall(r'^\s*Profile\("([^"]+)",([^)]*?)new Color\(([^)]*)\),new Color\(([^)]*)\)',(P/'Editor/GrassSpeciesLibrary.cs').read_text(),re.M):
         _,h0,h1,w0,w1,b,_=map(lambda s:float(s.strip().rstrip('f')),args.rstrip(',').split(','));color=lambda s:np.array([float(x.rstrip('f')) for x in s.split(',')]);profiles[n]=((h0,h1),(w0,w1),b,None,color(c0),color(c1))
     assert all(n in profiles for r in recipes.values() for n in r);return recipes,profiles

@@ -2,7 +2,7 @@
 import unittest, math, struct
 from pathlib import Path
 from plant_variant import forward_only
-P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+P=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
 
 def sample(uv,st):return tuple(uv[i]*st[i]+st[i+2] for i in range(2))
 def directional(rgb, direction, normal):
@@ -32,7 +32,7 @@ class GroundLight(unittest.TestCase):
     def test_hdr_half(self):
         for v in (0,.25,1,4,20,65504):self.assertEqual(struct.unpack('<e',struct.pack('<e',v))[0],v)
     def test_source_contract(self):
-        e=P/'Editor'; sh=P/'Shaders'; sampler=(e/'GrassGroundLightmap.cs').read_text();baker=(e/'WorldGrassBaker.cs').read_text();field=(e/'GrassSurfaceField.cs').read_text();tri=(e/'GrassTrianglePlacement.cs').read_text();analysis=(e/'GrassSourceAnalysis.cs').read_text()
+        e=P/'Editor'; sh=P/'Shaders'; sampler=(e/'GrassGroundLightmap.cs').read_text();baker=(e/'SilkyGrassBaker.cs').read_text();field=(e/'GrassSurfaceField.cs').read_text();tri=(e/'GrassTrianglePlacement.cs').read_text();analysis=(e/'GrassSourceAnalysis.cs').read_text()
         for s in (baker,field,tri):
             for snippet in ('.uv2','lightmapScaleOffset','lightmapIndex','bakedLight=lm.Sample' if s==tri else 'lm.Sample'):
                 self.assertIn(snippet,s)
@@ -40,7 +40,7 @@ class GroundLight(unittest.TestCase):
         self.assertIn('for(int j=0;j<geometryId;j++)bakedLight.Add(default)',tri)
         self.assertIn('if(!texture)return;',sampler);self.assertIn('TextureFormat.RGBAHalf',sampler)
         self.assertIn('WriteLightmap',analysis);self.assertIn('GetAssetDependencyHash',analysis)
-        for name in ('WorldGrass','WorldGrassCustomPlant','WorldGrassField','WorldGrassTriangles'):
+        for name in ('SilkyGrass','SilkyGrassCustomPlant','SilkyGrassField','SilkyGrassTriangles'):
             s=(sh/(name+'.shader')).read_text();shadow=(sh/(name+'Shadow.cginc')).read_text()
             self.assertIn('#pragma shader_feature_local_vertex _ WG_GROUND_LIGHTMAP',s)
             self.assertIn('o.direct*=directScale',s);self.assertNotIn('GrassLoadGroundLightmap',shadow)

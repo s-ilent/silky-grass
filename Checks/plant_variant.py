@@ -9,10 +9,10 @@ def forward_only(text):
     text=raw_forward_only(text)
     # Strip the opt-in baked-light path, retaining exact legacy branches.
     for tag in ('PROPERTIES','SHARED','BASE','LV'):
-        text=re.sub(r'^[ \t]*// WG_BAKED_LIGHT_'+tag+r'_BEGIN\n.*?^[ \t]*// WG_BAKED_LIGHT_'+tag+r'_END\n','',text,flags=re.M|re.S)
+        text=re.sub(r'^[ \t]*// SG_BAKED_LIGHT_'+tag+r'_BEGIN\n.*?^[ \t]*// SG_BAKED_LIGHT_'+tag+r'_END\n','',text,flags=re.M|re.S)
     for tag in ('VERTEX','INDEX'):
-        text=re.sub(r'^[ \t]*// WG_BAKED_LIGHT_'+tag+r'_BEGIN\n.*?^[ \t]*#else\n(.*?)^[ \t]*#endif\n[ \t]*// WG_BAKED_LIGHT_'+tag+r'_END\n',r'\1',text,flags=re.M|re.S)
-    text=re.sub(r'\n[ \t]*// WG_BAKED_LIGHT_ARGS_BEGIN\n.*?^[ \t]*// WG_BAKED_LIGHT_ARGS_END\n[ \t]*\)',')',text,flags=re.M|re.S)
+        text=re.sub(r'^[ \t]*// SG_BAKED_LIGHT_'+tag+r'_BEGIN\n.*?^[ \t]*#else\n(.*?)^[ \t]*#endif\n[ \t]*// SG_BAKED_LIGHT_'+tag+r'_END\n',r'\1',text,flags=re.M|re.S)
+    text=re.sub(r'\n[ \t]*// SG_BAKED_LIGHT_ARGS_BEGIN\n.*?^[ \t]*// SG_BAKED_LIGHT_ARGS_END\n[ \t]*\)',')',text,flags=re.M|re.S)
     text=re.sub(r'^[ \t]*#pragma shader_feature_local_vertex _ WG_GROUND_LIGHTMAP\n','',text,flags=re.M)
     text=re.sub(r'^.*_SpecularModel\("[^\n]*\n','',text,flags=re.M)
     old='''                // Actual rendering eye for near reflections; fade through the middle/far
@@ -20,8 +20,8 @@ def forward_only(text):
                 float specularFade=1-smoothstep(_Distances.x,_Distances.z,d);
                 o.specular=GrassSpecular(GrassSpecularView(world),lightDir,n,screenDetail,specularFade);
 '''
-    text=re.sub(r'^                // WG_SPECULAR_FILTERED_BEGIN\n.*?^                // WG_SPECULAR_FILTERED_END\n',old,text,flags=re.M|re.S)
-    text=re.sub(r'^// WG_SPECULAR_FILTERED_BEGIN\n.*?^// WG_SPECULAR_FILTERED_END\n','',text,flags=re.M|re.S)
+    text=re.sub(r'^                // SG_SPECULAR_FILTERED_BEGIN\n.*?^                // SG_SPECULAR_FILTERED_END\n',old,text,flags=re.M|re.S)
+    text=re.sub(r'^// SG_SPECULAR_FILTERED_BEGIN\n.*?^// SG_SPECULAR_FILTERED_END\n','',text,flags=re.M|re.S)
     return text
 
 def without_plants(text):

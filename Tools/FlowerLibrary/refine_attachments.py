@@ -100,7 +100,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('library',type=Path);args=parser.parse_args()
     ref=json.loads((CHECKS/'attachment_morphology_sha256.json').read_text())
     for name in NAMES:
-        path=args.library/(name+'.wgplant');d=json.loads(path.read_text());h=hashes(d)
+        path=args.library/(name+'.sgplant');d=json.loads(path.read_text());h=hashes(d)
         if h==ref[name]['after']: continue
         if h!=ref[name]['before']: raise ValueError('Unexpected input: '+name)
         d['lods']=refine_all(d['lods'],name)

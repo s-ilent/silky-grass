@@ -3,7 +3,7 @@ Unity EditMode tests cover the actual bake paths; not a shader compilation test.
 """
 import unittest, random
 from pathlib import Path
-P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+P=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
 class SpeciesPaint(unittest.TestCase):
     def test_absolute_density_and_material_eligibility(self):
         old_total=282;weights=[220,48,5,4,3,2];d=[old_total*w/sum(weights) for w in weights]
@@ -30,7 +30,7 @@ class SpeciesPaint(unittest.TestCase):
                     actual=crop[(z-z0)*w+x-x0] if x0<=x<=x1 and z0<=z<=z1 else initial
                     self.assertEqual(actual,changed.get(z*width+x,initial))
     def test_backends_and_authoring_contracts(self):
-        baker=(P/'Editor/WorldGrassBaker.cs').read_text();field=(P/'Editor/GrassSurfaceField.cs').read_text();tri=(P/'Editor/GrassTrianglePlacement.cs').read_text();shader=(P/'Shaders/GrassField.cginc').read_text()
+        baker=(P/'Editor/SilkyGrassBaker.cs').read_text();field=(P/'Editor/GrassSurfaceField.cs').read_text();tri=(P/'Editor/GrassTrianglePlacement.cs').read_text();shader=(P/'Shaders/GrassField.cginc').read_text()
         self.assertEqual(baker.count('SpeciesMaskRandom(surfacePoint,s.seed)>=placement.SpeciesDensity(profile,surfacePoint)'),2)
         self.assertIn('placement.SpeciesDensity(profiles[pi],center)',tri)
         self.assertIn('placement.SpeciesDensity(profiles[pi],q.p)',field)

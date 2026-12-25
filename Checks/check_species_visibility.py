@@ -5,14 +5,14 @@ import json, math, re, unittest
 from pathlib import Path
 from check_surface_field import windows
 from check_triangle_placement import windows as triangle_windows
-P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+P=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
 D=(12,24,48)
 def scale(v):return max(.25,min(1,math.sqrt(32/max(1,v))))
 def field_vertices(density,verts,distances):
     return sum(w*h*verts[lod] for lod,_,_,w,h in windows(math.sqrt(1/density),distances))
 def tri_tiles(distances):return sum(w*h for lod in range(3) for _,_,w,h in triangle_windows(distances,lod))
 def data():
-    profiles={p.stem:[len(l['positions']) for l in json.loads(p.read_text())['lods']] for p in (P/'Editor/Flower Library').glob('*.wgplant')}
+    profiles={p.stem:[len(l['positions']) for l in json.loads(p.read_text())['lods']] for p in (P/'Editor/Flower Library').glob('*.sgplant')}
     presets={name:{s:int(n) for s,n in re.findall(r'\("([^"]+)",(\d+)\)',body)} for name,body in re.findall(r'new Mixture\("([^"]+)", (.*)\)',(P/'Editor/GrassMixtureLibrary.cs').read_text())}
     return profiles,presets
 class Visibility(unittest.TestCase):
@@ -36,7 +36,7 @@ class Visibility(unittest.TestCase):
         for v in [64,128,256,512,1024]:
             self.assertLess(tri_tiles(tuple(d*scale(v) for d in D)),tri_tiles(D))
     def test_source_contracts(self):
-        b=(P/'Editor/WorldGrassBaker.cs').read_text();policy=(P/'Editor/GrassSpeciesVisibility.cs').read_text();inspector=(P/'Editor/GrassPatchEditor.cs').read_text()
+        b=(P/'Editor/SilkyGrassBaker.cs').read_text();policy=(P/'Editor/GrassSpeciesVisibility.cs').read_text();inspector=(P/'Editor/GrassPatchEditor.cs').read_text()
         self.assertIn('TargetVertices=32f, MinimumScale=.25f',policy)
         self.assertIn('template.MeshFor(lod).vertexCount',policy)
         self.assertIn('GrassGeometryFamily.Ribbon || family==GrassGeometryFamily.FoldedBlade || family==GrassGeometryFamily.Tuft',policy)

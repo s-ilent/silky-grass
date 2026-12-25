@@ -23,7 +23,7 @@ class ShadowPasses(unittest.TestCase):
             self.assertNotIn('GrassAmbient(',inc)
             self.assertNotIn('SHADOW_ATTENUATION(',inc)
             self.assertNotIn('WG_SPECULAR',shader[len(forward_only(shader).split('    CustomEditor')[0]):])
-            self.assertNotIn('WG_GROUND_LIGHTMAP',shader.split('// WG_GENERATED_SHADOW_BEGIN',1)[1])
+            self.assertNotIn('WG_GROUND_LIGHTMAP',shader.split('// SG_GENERATED_SHADOW_BEGIN',1)[1])
             self.assertIn('ReferenceCamera()',inc)
             self.assertIn('o.pos=float4(2,2,2,1)',inc)
             if not name.endswith('Aggregate'):
@@ -32,9 +32,9 @@ class ShadowPasses(unittest.TestCase):
     def test_renderer_uses_authored_shadow_setting(self):
         p=SHADERS.parent
         self.assertIn('public bool castShadows=true;', (p/'Runtime/GrassSettings.cs').read_text())
-        self.assertIn('r.shadowCastingMode=s.castShadows?ShadowCastingMode.On:ShadowCastingMode.Off;', (p/'Editor/WorldGrassBaker.cs').read_text())
+        self.assertIn('r.shadowCastingMode=s.castShadows?ShadowCastingMode.On:ShadowCastingMode.Off;', (p/'Editor/SilkyGrassBaker.cs').read_text())
         self.assertIn('Field("castShadows","Cast realtime shadows"', (p/'Editor/GrassPatchEditor.cs').read_text())
         # Generated LV shaders must resolve the caster include in the package.
         for name in NAMES:
-            self.assertIn('#include "Packages/com.silent.world-grass/Shaders/'+name+'Shadow.cginc"',(SHADERS/(name+'.shader')).read_text())
+            self.assertIn('#include "Packages/com.silent.silky-grass/Shaders/'+name+'Shadow.cginc"',(SHADERS/(name+'.shader')).read_text())
 if __name__=='__main__':unittest.main(verbosity=2)

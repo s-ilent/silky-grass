@@ -1,17 +1,17 @@
 from plant_variant import forward_only
-"""Validate the actual shipped wgplant payloads and grass isolation offline."""
+"""Validate the actual shipped sgplant payloads and grass isolation offline."""
 import hashlib,json,unittest,re
 from pathlib import Path
 import numpy as np
-P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+P=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
 ROOT=P/'Editor/Flower Library'
 EXPECTED={'Field Poppy':[(266, 352), (96, 90), (75, 66)],'Baby Blue Eyes':[(327, 400), (169, 168), (112, 106)],'Common Daisy':[(346, 388), (219, 208), (103, 86)],'Meadow Buttercup':[(269, 314), (141, 128), (108, 94)],'White Clover':[(519,648),(224,244),(130,134)],'Garden Cosmos':[(562,656),(328,300),(208,188)],'English Lavender':[(579,744),(306,336),(168,174)],'Sweet Violet':[(393,480),(169,160),(122,108)],'Red Spider Lily':[(866,950),(466,474),(309,282)],'Woodland Fern':[(805,670),(485,370),(345,260)],'Meadow Foxtail':[(579,688),(264,318),(168,172)],'Cotton Grass':[(693,806),(387,438),(225,262)],'Broadleaf Plantain':[(210, 266), (133, 126), (112, 98)]}
 class FlowerLibrary(unittest.TestCase):
     def test_public_mesh_contract(self):
-        self.assertEqual({p.stem for p in ROOT.glob('*.wgplant')},set(EXPECTED))
+        self.assertEqual({p.stem for p in ROOT.glob('*.sgplant')},set(EXPECTED))
         for name,counts in EXPECTED.items():
             with self.subTest(name=name):
-                d=json.loads((ROOT/(name+'.wgplant')).read_text());self.assertEqual(d['version'],1);self.assertFalse(d['colorsAreSRGB']);self.assertEqual(len(d['lods']),3)
+                d=json.loads((ROOT/(name+'.sgplant')).read_text());self.assertEqual(d['version'],1);self.assertFalse(d['colorsAreSRGB']);self.assertEqual(len(d['lods']),3)
                 for i,l in enumerate(d['lods']):
                     v=np.array([[p[k] for k in 'xyz'] for p in l['positions']]);n=np.array([[p[k] for k in 'xyz'] for p in l['normals']]);c=np.array([[p[k] for k in 'rgba'] for p in l['colors']]);ix=np.array(l['indices']).reshape(-1,3)
                     self.assertEqual((len(v),len(ix)),counts[i]);self.assertTrue(3<=len(v)<=4095);self.assertEqual(v.shape,n.shape);self.assertEqual(c.shape,(len(v),4));self.assertTrue(all(np.isfinite(x).all() for x in (v,n,c)));self.assertTrue(np.allclose(np.linalg.norm(n,axis=1),1,atol=1e-5));self.assertTrue(((c>=0)&(c<=1)).all());self.assertTrue(((ix>=0)&(ix<len(v))).all());self.assertTrue(np.all(np.linalg.norm(np.cross(v[ix[:,1]]-v[ix[:,0]],v[ix[:,2]]-v[ix[:,0]]),axis=1)>1e-12))
@@ -30,11 +30,11 @@ class FlowerLibrary(unittest.TestCase):
     def test_distinct_blooms(self):
         hues={}
         for name in ('Field Poppy','Baby Blue Eyes','Common Daisy','Meadow Buttercup'):
-            l=json.loads((ROOT/(name+'.wgplant')).read_text())['lods'][0];v=np.array([[p[k] for k in 'xyz'] for p in l['positions']]);c=np.array([[p[k] for k in 'rgba'] for p in l['colors']]);h=v[:,1].max();pigment=c[(v[:,1]>h*.82)&(c[:,3]==0),:3];hues[name]=np.mean(pigment,axis=0)
+            l=json.loads((ROOT/(name+'.sgplant')).read_text())['lods'][0];v=np.array([[p[k] for k in 'xyz'] for p in l['positions']]);c=np.array([[p[k] for k in 'rgba'] for p in l['colors']]);h=v[:,1].max();pigment=c[(v[:,1]>h*.82)&(c[:,3]==0),:3];hues[name]=np.mean(pigment,axis=0)
         self.assertGreater(hues['Field Poppy'][0],hues['Field Poppy'][1]*2);self.assertGreater(hues['Baby Blue Eyes'][2],hues['Baby Blue Eyes'][0]);self.assertGreater(hues['Common Daisy'].min(),.3);self.assertLess(hues['Meadow Buttercup'][2],hues['Meadow Buttercup'][0]*.15)
     def test_second_collection_pigmentation(self):
         for name in ['White Clover','Garden Cosmos','English Lavender','Sweet Violet','Red Spider Lily']:
-            for lod in json.loads((ROOT/(name+'.wgplant')).read_text())['lods']:
+            for lod in json.loads((ROOT/(name+'.sgplant')).read_text())['lods']:
                 c=np.array([[p[k] for k in 'rgba'] for p in lod['colors']]);v=np.array([[p[k] for k in 'xyz'] for p in lod['positions']]);pig=c[(v[:,1]>.82*v[:,1].max())&(c[:,3]==0),:3]
                 if name=='White Clover':self.assertGreater(pig.mean(),.25)
                 elif name=='Red Spider Lily':self.assertGreater(pig[:,0].mean(),pig[:,1].mean()*2)
@@ -44,7 +44,7 @@ class FlowerLibrary(unittest.TestCase):
                 else:self.assertGreater(pig[:,0].mean(),pig[:,1].mean()*1.3)
     def test_groundcover_pigmentation_and_budget(self):
         for name in ('Woodland Fern','Meadow Foxtail','Cotton Grass','Broadleaf Plantain'):
-            lods=json.loads((ROOT/(name+'.wgplant')).read_text())['lods'];counts=[len(l['indices'])//3 for l in lods]
+            lods=json.loads((ROOT/(name+'.sgplant')).read_text())['lods'];counts=[len(l['indices'])//3 for l in lods]
             self.assertTrue(counts[0]>counts[1]>counts[2]);self.assertLessEqual(counts[2],300)
             for l in lods:
                 c=np.array([[p[k] for k in 'rgba'] for p in l['colors']]);fol=c[c[:,3]>0,:3].mean(0)
@@ -63,18 +63,18 @@ class FlowerLibrary(unittest.TestCase):
             if m:guids.append(m.group(1))
         self.assertEqual(len(guids),len(set(guids)))
         importer=re.search(r'^guid: ([a-f0-9]{32})$',(P/'Editor/GrassPlantFileImporter.cs.meta').read_text(),re.M).group(1)
-        for name in EXPECTED:self.assertIn('guid: '+importer,(ROOT/(name+'.wgplant.meta')).read_text())
+        for name in EXPECTED:self.assertIn('guid: '+importer,(ROOT/(name+'.sgplant.meta')).read_text())
     def test_hero_plant_simplified_triangle_attributes(self):
         reference=json.loads((Path(__file__).parent/'hero_plant_simplified_sha256.json').read_text())
         reference['English Lavender']=json.loads((Path(__file__).parent/'lavender_refined_sha256.json').read_text())
         for name,hashes in reference.items():
-            for lod,digest in zip(json.loads((ROOT/(name+'.wgplant')).read_text())['lods'],hashes):
+            for lod,digest in zip(json.loads((ROOT/(name+'.sgplant')).read_text())['lods'],hashes):
                 stream=[[lod[k][i] for k in ('positions','normals','colors')] for i in lod['indices']]
                 self.assertEqual(hashlib.sha256(json.dumps(stream,separators=(',',':'),sort_keys=True).encode()).hexdigest(),digest)
     def test_hero_plant_organ_counts_and_carriers(self):
         # Organ counts are independent of the exact indexed attribute hashes.
         for name,expected in {'English Lavender':[81,57,33],'Red Spider Lily':[96,56,46]}.items():
-            for i,lod in enumerate(json.loads((ROOT/(name+'.wgplant')).read_text())['lods']):
+            for i,lod in enumerate(json.loads((ROOT/(name+'.sgplant')).read_text())['lods']):
                 parent=list(range(len(lod['positions'])))
                 def find(x):
                     while parent[x]!=x:
@@ -87,5 +87,5 @@ class FlowerLibrary(unittest.TestCase):
                     self.assertLessEqual(64*len(parent),65535)
                     self.assertGreater(128*len(parent),65535)
     def test_baseline_shader_hashes(self):
-        for name,digest in json.loads((Path(__file__).parent/'grass_preview8_shader_sha256.json').read_text()).items():self.assertEqual(hashlib.sha256(forward_only((P/'Shaders'/name).read_text()).encode()).hexdigest(),digest,name)
+        for name,digest in json.loads((Path(__file__).parent/'grass_preview8_shader_sha256.json').read_text()).items():self.assertEqual(hashlib.sha256(forward_only((P/'Shaders'/name).read_text()).replace("SilkyGrass","WorldGrass").replace("Silky Grass","World Grass").replace("silky-grass","world-grass").replace("SG_","WG_").encode()).hexdigest(),digest,name)
 if __name__=='__main__':unittest.main()

@@ -1,8 +1,8 @@
 """Preview source contracts; actual mesh lifetime and scatter tests run in Unity."""
 import unittest
 from pathlib import Path
-P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
-B=(P/'Editor/WorldGrassBaker.cs').read_text(); I=(P/'Editor/GrassPatchEditor.cs').read_text(); V=(P/'Editor/GrassPlantingPreview.cs').read_text()
+P=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
+B=(P/'Editor/SilkyGrassBaker.cs').read_text(); I=(P/'Editor/GrassPatchEditor.cs').read_text(); V=(P/'Editor/GrassPlantingPreview.cs').read_text()
 class PlantingPreview(unittest.TestCase):
     def test_shared_scatter(self):
         self.assertEqual(B.count('ScatterRoots('),3)

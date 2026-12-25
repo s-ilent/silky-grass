@@ -2,7 +2,7 @@ from plant_variant import without_plants
 """Independent reference and source checks for 0.26 coverage / reflection (not GPU execution)."""
 import math, random, unittest, re, json, hashlib
 from pathlib import Path
-P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+P=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
 R=random.Random(26)
 def without_specular(text):
     # Preserve original branch byte-for-byte, including nested transmission blocks.
@@ -63,15 +63,15 @@ class Specular(unittest.TestCase):
         self.assertAlmostEqual(512*(.016+.034)/2/(128*(.008+.018)/2),7.6923076923)
         self.assertIn('maxBlades=3000000',s)
     def test_shader_contract(self):
-        s=(P/'Shaders/WorldGrass.shader').read_text();l=(P/'Shaders/GrassLighting.cginc').read_text();g=(P/'Editor/GrassMaterialGUI.cs').read_text();b=(P/'Editor/WorldGrassBaker.cs').read_text();i=(P/'Editor/GrassPatchEditor.cs').read_text()
+        s=(P/'Shaders/SilkyGrass.shader').read_text();l=(P/'Shaders/GrassLighting.cginc').read_text();g=(P/'Editor/GrassMaterialGUI.cs').read_text();b=(P/'Editor/SilkyGrassBaker.cs').read_text();i=(P/'Editor/GrassPatchEditor.cs').read_text()
         self.assertIn('half specular:TEXCOORD6',s);self.assertIn('i.tint*lighting+_LightColor0.rgb*i.specular*shadow',s)
         self.assertIn('1-smoothstep(_Distances.x,_Distances.z,d)',s);self.assertIn('clamp(_SpecularRoughness,.4,1)',l)
-        self.assertNotIn('WG_SPECULAR',(P/'Shaders/WorldGrassAggregate.shader').read_text())
+        self.assertNotIn('WG_SPECULAR',(P/'Shaders/SilkyGrassAggregate.shader').read_text())
         self.assertIn('m.SetFloat("_Specular",1);m.EnableKeyword("WG_SPECULAR")',b)
         self.assertIn('"WG_TRANSMISSION","WG_SPECULAR"',g);self.assertIn('Use dense grass defaults',i)
     def test_disabled_shader_source_matches_v25(self):
         expected=json.loads((Path(__file__).parent/'shader_025_sha256.json').read_text())
         for name,sha in expected.items():
             data=without_specular(without_plants((P/'Shaders'/name).read_text()))
-            self.assertEqual(hashlib.sha256(data.encode()).hexdigest(),sha,name)
+            self.assertEqual(hashlib.sha256(data.replace("SilkyGrass","WorldGrass").replace("Silky Grass","World Grass").replace("silky-grass","world-grass").replace("SG_","WG_").encode()).hexdigest(),sha,name)
 if __name__=='__main__':unittest.main(verbosity=2)

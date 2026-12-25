@@ -1,4 +1,4 @@
-// World Grass flower collection: authored organ geometry using Plant Lab's
+// Silky Grass flower collection: authored organ geometry using Plant Lab's
 // upstream TreeGen makeBrush (not stock plant meshes or textured cards).
 // Usage: node generate.mjs /path/to/ProcThreeTree-main output-directory
 import {resolve,join} from 'node:path';
@@ -99,6 +99,6 @@ for(const [name,s] of Object.entries(specs)){
      const nn=V(n.x/sx,n.y/sy,n.z/sx).normalize();Object.assign(n,{x:nn.x,y:nn.y,z:nn.z});
    }
  }
- writeFileSync(join(out,name+'.wgplant'),JSON.stringify({version:1,colorsAreSRGB:false,lods})+'\n');
+ writeFileSync(join(out,name+'.sgplant'),JSON.stringify({version:1,colorsAreSRGB:false,lods})+'\n');
  console.log(name, h.toFixed(3),(2*r).toFixed(3),lods.map(l=>`${l.positions.length}v/${l.indices.length/3}t`).join(' | '));
 }

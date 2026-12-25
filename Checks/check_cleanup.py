@@ -1,7 +1,7 @@
 """Lifecycle reference model + source contracts. Not Unity API execution."""
 import unittest
 from pathlib import Path
-P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass/Editor'
+P=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass/Editor'
 A=(P/'GrassPatch.cs').read_text()
 C=(P/'GrassAssetCleanup.cs').read_text()
 S=(P/'GrassSceneAuthoring.cs').read_text()

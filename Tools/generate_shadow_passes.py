@@ -6,10 +6,10 @@ Forward programs are intentionally kept byte-for-byte intact.
 from pathlib import Path
 import argparse, re, uuid
 
-SHADERS = Path(__file__).resolve().parents[1] / 'Packages/com.silent.world-grass/Shaders'
-NAMES = ('WorldGrass', 'WorldGrassCustomPlant', 'WorldGrassField', 'WorldGrassTriangles', 'WorldGrassAggregate')
-START = '        // WG_GENERATED_SHADOW_BEGIN\n'
-END = '        // WG_GENERATED_SHADOW_END\n'
+SHADERS = Path(__file__).resolve().parents[1] / 'Packages/com.silent.silky-grass/Shaders'
+NAMES = ('SilkyGrass', 'SilkyGrassCustomPlant', 'SilkyGrassField', 'SilkyGrassTriangles', 'SilkyGrassAggregate')
+START = '        // SG_GENERATED_SHADOW_BEGIN\n'
+END = '        // SG_GENERATED_SHADOW_END\n'
 
 def forward_only(source):
     if START not in source: return source
@@ -27,13 +27,13 @@ def outputs(name, shader):
                ('shader_feature_local_vertex' in l or 'multi_compile_instancing' in l or 'instancing_options' in l)
                and not any(k in l for k in excluded)]
     preamble = '\n'.join(l for l in preamble.splitlines() if not any(x in l for x in (
-        '#pragma', 'WG_OPTIONAL_LIGHT_VOLUME_DEFINE', '#include "GrassLighting.cginc"',
+        '#pragma', 'SG_OPTIONAL_LIGHT_VOLUME_DEFINE', '#include "GrassLighting.cginc"',
         '#include "Lighting.cginc"', '#include "AutoLight.cginc"'))) + '\n'
     # Copy every geometry operation and early exit, not a simplified substitute.
     vertex = rest[rest.index('            v2f vert(appdata v)'):]
     marker = '                float3 normal=UnityObjectToWorldNormal(v.normal);' if name.endswith('Aggregate') else '                float3 groundNormal=float3(0,1,0);'
     geometry = vertex.split(marker, 1)[0]
-    geometry = re.sub(r'^                    // WG_BAKED_LIGHT_INDEX_BEGIN\n.*?^                    #else\n(.*?)^                    #endif\n                    // WG_BAKED_LIGHT_INDEX_END\n',r'\1',geometry,flags=re.M|re.S)
+    geometry = re.sub(r'^                    // SG_BAKED_LIGHT_INDEX_BEGIN\n.*?^                    #else\n(.*?)^                    #endif\n                    // SG_BAKED_LIGHT_INDEX_END\n',r'\1',geometry,flags=re.M|re.S)
     if not name.endswith('Aggregate'):
         projection = vertex[vertex.index('                #if !defined(WG_BAKED)\n                    // Project the final world position'):vertex.index('                TRANSFER_SHADOW(o);')]
         geometry += projection
@@ -68,7 +68,7 @@ def outputs(name, shader):
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_shadowcaster
-''' + '\n'.join(pragmas) + '\n            #include "Packages/com.silent.world-grass/Shaders/'+name+'Shadow.cginc"\n            ENDCG\n        }\n' + END
+''' + '\n'.join(pragmas) + '\n            #include "Packages/com.silent.silky-grass/Shaders/'+name+'Shadow.cginc"\n            ENDCG\n        }\n' + END
     insertion = '    }\n    CustomEditor '
     assert base.count(insertion)==1, name
     return base.replace(insertion, block+insertion), include

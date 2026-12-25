@@ -3,8 +3,8 @@ from plant_variant import without_plants
 import unittest, re, hashlib
 from check_specular import without_specular
 from pathlib import Path
-P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
-B=(P/'Editor/WorldGrassBaker.cs').read_text()
+P=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
+B=(P/'Editor/SilkyGrassBaker.cs').read_text()
 A=(P/'Editor/GrassPatch.cs').read_text()
 I=(P/'Editor/GrassPatchEditor.cs').read_text()
 M=(P/'Editor/GrassMaterialGUI.cs').read_text()
@@ -39,7 +39,7 @@ class Authoring(unittest.TestCase):
         self.assertIn('RecipeSettings.paintFromEmpty=fromEmpty;RecipeSettings.paintStamps=stamps',paint)
     def test_shader_public_controls_grouped(self):
         controls=set(re.findall(r'C\("(_\w+)"',M))
-        for name in ['WorldGrass.shader','WorldGrassAggregate.shader']:
+        for name in ['SilkyGrass.shader','SilkyGrassAggregate.shader']:
             src=(P/'Shaders'/name).read_text().split('SubShader',1)[0]
             props={m.group(1) for l in src.splitlines() if 'HideInInspector' not in l for m in [re.search(r'(_\w+)\("',l)] if m}
             self.assertEqual(props-controls,set(),name)
@@ -83,7 +83,7 @@ class Authoring(unittest.TestCase):
         import json
         expected=json.loads((Path(__file__).parent/'shader_023_sha256.json').read_text())
         for name,sha in expected.items():
-            data=without_specular(without_plants((P/'Shaders'/name).read_text())).replace('    CustomEditor "WorldGrass.Editor.GrassMaterialGUI"\n','')
+            data=without_specular(without_plants((P/'Shaders'/name).read_text())).replace('    CustomEditor "SilkyGrass.Editor.GrassMaterialGUI"\n','')
             data=re.sub(r'^.*\b_Transmission\w*\("[^\n]*\n','',data,flags=re.M)
             data=re.sub(r'^\s*#pragma shader_feature_local _ WG_TRANSMISSION\n','',data,flags=re.M)
             data=re.sub(r'^// Adapted from Crispy Foliage[^\n]*\n// Copyright \(c\) 2021 s-ilent[^\n]*\n','',data,flags=re.M)
@@ -92,5 +92,5 @@ class Authoring(unittest.TestCase):
                 return parts[-1] if len(parts)>1 else ''
             data=re.sub(r'^[ \t]*#if defined\(WG_TRANSMISSION\)\n(.*?)^[ \t]*#endif\n',disabled,data,flags=re.M|re.S)
             if name=='GrassLighting.cginc':data=data.replace('\n\n// Legacy SH','\n// Legacy SH',1)
-            self.assertEqual(hashlib.sha256(data.encode()).hexdigest(),sha,name)
+            self.assertEqual(hashlib.sha256(data.replace("SilkyGrass","WorldGrass").replace("Silky Grass","World Grass").replace("silky-grass","world-grass").replace("SG_","WG_").encode()).hexdigest(),sha,name)
 if __name__=='__main__':unittest.main(verbosity=2)

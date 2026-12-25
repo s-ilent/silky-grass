@@ -26,7 +26,7 @@ def main():
     parser.add_argument('library', type=Path)
     args = parser.parse_args()
     for name in NAMES:
-        path = args.library / (name + '.wgplant')
+        path = args.library / (name + '.sgplant')
         data = json.loads(path.read_text())
         original = data['lods']
         data['lods'] = [compact(lod) for lod in original]

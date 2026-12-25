@@ -1,16 +1,16 @@
 """Source contracts only; numeric and Unity API tests live in GrassAuthoringLifecycleTests."""
 import unittest
 from pathlib import Path
-P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+P=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
 A=(P/'Editor/GrassSourceAnalysis.cs').read_text()
-B=(P/'Editor/WorldGrassBaker.cs').read_text()
+B=(P/'Editor/SilkyGrassBaker.cs').read_text()
 W=(P/'Editor/GrassWindExposure.cs').read_text()
 G=(P/'Editor/GrassPatch.cs').read_text()
 I=(P/'Editor/GrassPatchEditor.cs').read_text()
 class SourceAnalysis(unittest.TestCase):
     def test_shared_eligibility(self):
         for name in ['OrderedSources','MaterialTokens','MaterialAllowed','AcceptTriangle']:
-            self.assertIn('WorldGrassBaker.'+name+'(',A)
+            self.assertIn('SilkyGrassBaker.'+name+'(',A)
             self.assertGreaterEqual(B.count(name+'('),2)
         self.assertIn('GrassWindExposure.OccluderFilters(s)',A)
         self.assertIn('foreach(var filter in OccluderFilters(s))',W)

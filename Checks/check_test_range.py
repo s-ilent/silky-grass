@@ -2,15 +2,15 @@ from plant_variant import without_plants
 """Offline serialized sample contracts; not a Unity import or bake test."""
 import json,re,unittest,hashlib,struct
 from pathlib import Path
-P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+P=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
 V=P/'Samples~/TestRange'; R=P/'Samples~/RendererBenchmark'
-B=(R/'WorldGrassBenchmark.cs').read_text()
+B=(R/'SilkyGrassBenchmark.cs').read_text()
 A=(P/'Editor/GrassSceneAuthoring.cs').read_text()
 T=(P/'Tests/Editor/GrassLifecycleTests.cs').read_text()
 AUTHOR='4ad16b87a0f84c498d0d205cb8fc1936';RUNNER='f306e278ada15e84887f9848b29ccc96'
 class TestRange(unittest.TestCase):
     def test_visual_scene(self):
-        f=V/'World Grass Test Range.unity';s=f.read_text()
+        f=V/'Silky Grass Test Range.unity';s=f.read_text()
         for i,n in enumerate(['Density','Species','Slopes and layers','Placement and inheritance','Wind shelter','Interaction - optional SDK','Lighting','LOD and canopy','Large coordinates','Plant geometry'],1):
             self.assertIn(f'm_Name: "{i:02d} {n}"',s)
         self.assertEqual(s.count('guid: '+AUTHOR),51)
@@ -20,9 +20,9 @@ class TestRange(unittest.TestCase):
         self.assertIn('vertexColors: 3',s); self.assertIn('aggregateLOD: 1',s);self.assertIn('bakeWindExposure: 1',s)
     def test_no_example_menus(self):
         self.assertFalse((P/'Editor/GrassTestRange.cs').exists())
-        self.assertFalse((P/'Editor/WorldGrassSamples.cs').exists())
-        for f in (P/'Editor').glob('*.cs'):self.assertNotIn('MenuItem("Tools/World Grass/Examples/',f.read_text())
-        self.assertNotIn('guid: '+RUNNER,(V/'World Grass Test Range.unity').read_text())
+        self.assertFalse((P/'Editor/SilkyGrassSamples.cs').exists())
+        for f in (P/'Editor').glob('*.cs'):self.assertNotIn('MenuItem("Tools/Silky Grass/Examples/',f.read_text())
+        self.assertNotIn('guid: '+RUNNER,(V/'Silky Grass Test Range.unity').read_text())
     def test_benchmark_scenes(self):
         scenes=sorted(R.glob('*.unity'));self.assertEqual(len(scenes),6)
         for f in scenes:
@@ -45,13 +45,13 @@ class TestRange(unittest.TestCase):
     def test_benchmark_metrics(self):
         for key in ['Profiler.GetRuntimeMemorySizeLong','HashSet<UnityEngine.Object>','geometry.csv','renderer_vertex_capacity','gpuFrameTime>0','int mode=(run+repeat)%5-1']:self.assertIn(key,B)
     def test_lifecycle_assembly(self):
-        d=json.loads((P/'Tests/Editor/WorldGrass.Editor.Tests.asmdef').read_text());self.assertEqual(d['includePlatforms'],['Editor']);self.assertIn('TestAssemblies',d['optionalUnityReferences']);self.assertGreaterEqual(T.count('[Test]'),6)
-        for path in ['Editor/AssemblyInfo.cs','Runtime/AssemblyInfo.cs']:self.assertIn('InternalsVisibleTo("WorldGrass.Editor.Tests")',(P/path).read_text())
+        d=json.loads((P/'Tests/Editor/SilkyGrass.Editor.Tests.asmdef').read_text());self.assertEqual(d['includePlatforms'],['Editor']);self.assertIn('TestAssemblies',d['optionalUnityReferences']);self.assertGreaterEqual(T.count('[Test]'),6)
+        for path in ['Editor/AssemblyInfo.cs','Runtime/AssemblyInfo.cs']:self.assertIn('InternalsVisibleTo("SilkyGrass.Editor.Tests")',(P/path).read_text())
         self.assertIn('Guid.NewGuid()',T);self.assertIn('AssetDatabase.DeleteAsset(folder)',T)
         self.assertIn('newAssetPath??EditorUtility.SaveFilePanelInProject',A)
         manifest=json.loads((P/'package.json').read_text());self.assertRegex(manifest['version'],r'^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$')
         for sample in manifest['samples']:self.assertTrue((P/sample['path']).is_dir())
     def test_no_shader_changes(self):
         hashes=json.loads((Path(__file__).parent/'shader_026_sha256.json').read_text())
-        for n,h in hashes.items():self.assertEqual(hashlib.sha256(without_plants((P/'Shaders'/n).read_text()).encode()).hexdigest(),h,n)
+        for n,h in hashes.items():self.assertEqual(hashlib.sha256(without_plants((P/'Shaders'/n).read_text()).replace("SilkyGrass","WorldGrass").replace("Silky Grass","World Grass").replace("silky-grass","world-grass").replace("SG_","WG_").encode()).hexdigest(),h,n)
 if __name__=='__main__':unittest.main(verbosity=2)

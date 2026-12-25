@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw
 from render import render, arrays, font
 
 p=argparse.ArgumentParser(description=__doc__);p.add_argument('output',type=Path);p.add_argument('--baseline',default='b8d76a7');args=p.parse_args()
-path=Path('Packages/com.silent.world-grass/Editor/Flower Library/English Lavender.wgplant')
+path=Path('Packages/com.silent.silky-grass/Editor/Flower Library/English Lavender.sgplant')
 before=json.loads(subprocess.check_output(['git','show',args.baseline+':'+str(path)]))['lods'];after=json.loads(path.read_text())['lods']
 extent=np.concatenate([arrays(l[0])[0] for l in (before,after)])
 canvas=Image.new('RGB',(1200,1080),'#e3e5e0');d=ImageDraw.Draw(canvas)

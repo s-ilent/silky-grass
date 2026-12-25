@@ -6,13 +6,13 @@ import argparse,csv,itertools,subprocess,tempfile,hashlib
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 H=Path(__file__).resolve().parent
-S=H.parents[1]/'Packages/com.silent.world-grass/Shaders'
+S=H.parents[1]/'Packages/com.silent.silky-grass/Shaders'
 p=argparse.ArgumentParser();p.add_argument('--glslang',type=Path,required=True);p.add_argument('--lv',type=Path);p.add_argument('--out',type=Path,required=True);p.add_argument('--custom',action='store_true');a=p.parse_args()
-source=(S/('WorldGrassCustomPlant.shader' if a.custom else 'WorldGrass.shader')).read_text().split('CGPROGRAM',1)[1].split('ENDCG',1)[0]
+source=(S/('SilkyGrassCustomPlant.shader' if a.custom else 'SilkyGrass.shader')).read_text().split('CGPROGRAM',1)[1].split('ENDCG',1)[0]
 source='#define half float\n#define half2 float2\n#define half3 float3\n#define half4 float4\n'+source
 with tempfile.TemporaryDirectory() as tmp:
  tmp=Path(tmp);(tmp/'base.hlsl').write_text(source)
- if a.lv:(tmp/'lv.hlsl').write_text(source.replace('// WG_OPTIONAL_LIGHT_VOLUME_DEFINE','#define WG_LIGHT_VOLUMES 1\n#include "LightVolumes.cginc"'))
+ if a.lv:(tmp/'lv.hlsl').write_text(source.replace('// SG_OPTIONAL_LIGHT_VOLUME_DEFINE','#define SG_LIGHT_VOLUMES 1\n#include "LightVolumes.cginc"'))
  jobs=[]
  for backend in ['camera','native','baked']:
   for mode,precision,features in itertools.product(['custom'] if a.custom else ['ribbon','plant'],['fp32','mixed-relative'] if backend!='baked' else ['fp32'],['minimal','full']):
@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory() as tmp:
    if a.lv and features=='full':jobs.append((backend,mode,precision,features,'lv'))
  def run(job):
   backend,mode,precision,features,lv=job
-  defs=['SHADER_TARGET=45','SHADER_API_VULKAN=1','WG_NATIVE_FP16=1','WG_TEST_SHADOW_WORLD=1']
+  defs=['SHADER_TARGET=45','SHADER_API_VULKAN=1','SG_NATIVE_FP16=1','SG_TEST_SHADOW_WORLD=1']
   if backend!='camera':defs+=['WG_'+backend.upper()+'=1']
   if mode=='plant':defs+=['WG_PLANT=1','WG_TRAITS=1']
   if mode=='custom':defs+=['WG_TRAITS=1']

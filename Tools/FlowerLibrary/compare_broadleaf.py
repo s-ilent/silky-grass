@@ -5,11 +5,11 @@ import numpy as np
 from PIL import Image,ImageDraw
 from render import arrays,render,font
 from refine_broadleaf import NAMES
-LIB=Path('Packages/com.silent.world-grass/Editor/Flower Library')
+LIB=Path('Packages/com.silent.silky-grass/Editor/Flower Library')
 im=Image.new('RGB',(1320,1850),'#e3e5e0');d=ImageDraw.Draw(im)
-d.text((20,12),'World Grass / broadleaf refinement',font=font(28,True),fill='#283c2a');d.text((20,48),'Matched scale · near geometry · foliage close-ups · CPU preview',font=font(17),fill='#46594b')
+d.text((20,12),'Silky Grass / broadleaf refinement',font=font(28,True),fill='#283c2a');d.text((20,48),'Matched scale · near geometry · foliage close-ups · CPU preview',font=font(17),fill='#46594b')
 for row,name in enumerate(NAMES):
-    path=LIB/(name+'.wgplant');old=json.loads(subprocess.check_output(['git','show','baae0de:'+str(path)]))['lods'][0];new=json.loads(path.read_text())['lods'][0];extent=np.concatenate([arrays(l)[0] for l in (old,new)]);y=80+row*350
+    path=LIB/(name+'.sgplant');old=json.loads(subprocess.check_output(['git','show','baae0de:'+str(path)]))['lods'][0];new=json.loads(path.read_text())['lods'][0];extent=np.concatenate([arrays(l)[0] for l in (old,new)]);y=80+row*350
     d.text((18,y),name,font=font(22,True),fill='#283c2a')
     def foliage(l):
         ix=np.array(l['indices']).reshape(-1,3);alpha=np.array([c['a'] for c in l['colors']]);p=arrays(l)[0];f=ix[(alpha[ix]>0).all(1)]; # omit flower stalk above leaf area in crop, not actual geometry

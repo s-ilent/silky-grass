@@ -1,8 +1,8 @@
 """Offline placement mask source/fixture contracts; Unity tests exercise real bake APIs."""
 import unittest,re,math
 from pathlib import Path
-P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
-M=(P/'Editor/GrassPlacementMask.cs').read_text();B=(P/'Editor/WorldGrassBaker.cs').read_text();A=(P/'Editor/GrassSourceAnalysis.cs').read_text();I=(P/'Editor/GrassPatchEditor.cs').read_text()
+P=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
+M=(P/'Editor/GrassPlacementMask.cs').read_text();B=(P/'Editor/SilkyGrassBaker.cs').read_text();A=(P/'Editor/GrassSourceAnalysis.cs').read_text();I=(P/'Editor/GrassPatchEditor.cs').read_text()
 class PlacementMasks(unittest.TestCase):
     def test_density_and_height_independent(self):
         self.assertIn('draw<Density(surfacePoint,mask)',M)
@@ -24,7 +24,7 @@ class PlacementMasks(unittest.TestCase):
         self.assertIn('TryGetGUIDAndLocalFileIdentifier',M)
         self.assertIn('p.exclusionIds=oldExclusions',(P/'Editor/GrassSceneAuthoring.cs').read_text())
     def test_existing_sample_and_no_menu(self):
-        scene=(P/'Samples~/TestRange/World Grass Test Range.unity').read_text()
+        scene=(P/'Samples~/TestRange/Silky Grass Test Range.unity').read_text()
         for name in ['Texture density and height','Vertex colour density and height','Rotated exclusion box']:
             self.assertIn('m_Name: "'+name+'"',scene)
         self.assertIn('maskSource: 1',scene);self.assertIn('maskSource: 2',scene);self.assertIn('  exclusions:',scene)

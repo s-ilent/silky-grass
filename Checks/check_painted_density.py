@@ -2,7 +2,7 @@
 import math, random, unittest
 from collections import defaultdict
 from pathlib import Path
-P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+P=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
 M=(P/'Editor/GrassPaintMask.cs').read_text()
 I=(P/'Editor/GrassPatchEditor.Paint.cs').read_text()
 B=(P/'Editor/GrassPlacementMask.cs').read_text()
@@ -52,7 +52,7 @@ class Brush(unittest.TestCase):
         self.assertIn('brushMode==2?"Erase grass":"Paint grass"),false)',I)
         self.assertIn('|| brushControl!=0)return;',S)
     def test_saved_fixture(self):
-        scene=(P/'Samples~/TestRange/World Grass Test Range.unity').read_text()
+        scene=(P/'Samples~/TestRange/Silky Grass Test Range.unity').read_text()
         self.assertIn('m_Name: "Painted density"',scene)
         self.assertIn('paintStamps:',scene)
         self.assertIn('erase: 1',scene);self.assertIn('erase: 0',scene)

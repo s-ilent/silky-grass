@@ -1,7 +1,7 @@
 """Reference tests for the adapted Crispy Foliage lobe (not a render)."""
 import math, random, unittest
 from pathlib import Path
-P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+P=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
 R=random.Random(251)
 def dot(a,b):return sum(x*y for x,y in zip(a,b))
 def unit():
@@ -35,7 +35,7 @@ class Transmission(unittest.TestCase):
             self.assertEqual(q*(1+(shadow-1)*0),q)
             self.assertAlmostEqual(q*(1+(shadow-1)*1),q*shadow)
     def test_shader_contract(self):
-        for name in ('WorldGrass.shader','WorldGrassAggregate.shader'):
+        for name in ('SilkyGrass.shader','SilkyGrassAggregate.shader'):
             text=(P/'Shaders'/name).read_text()
             self.assertIn('[Toggle(WG_TRANSMISSION)] _Transmission("Transmission",Float)=0',text)
             self.assertIn('#pragma shader_feature_local _ WG_TRANSMISSION',text)
@@ -43,7 +43,7 @@ class Transmission(unittest.TestCase):
             self.assertIn('half shadow=SHADOW_ATTENUATION(i);',text)
             self.assertIn('lerp(1,shadow,saturate(_TransmissionShadowStrength))',text)
             self.assertIn('half4 col=half4(i.tint*(i.ambient+i.direct*SHADOW_ATTENUATION(i)),1);',text)
-        blade=(P/'Shaders/WorldGrass.shader').read_text();canopy=(P/'Shaders/WorldGrassAggregate.shader').read_text()
+        blade=(P/'Shaders/SilkyGrass.shader').read_text();canopy=(P/'Shaders/SilkyGrassAggregate.shader').read_text()
         self.assertIn('detail*(1-FadeBefore(d,_Distances.z))',blade)
         self.assertIn('GrassTransmission(transmissionView,lightDir,normal,0)',canopy)
         light=(P/'Shaders/GrassLighting.cginc').read_text()

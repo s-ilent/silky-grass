@@ -1,9 +1,9 @@
 """Terrain integration source contracts. Unity API execution is covered by EditMode tests."""
 import unittest
 from pathlib import Path
-P=Path(__file__).resolve().parents[1]/'Packages/com.silent.world-grass'
+P=Path(__file__).resolve().parents[1]/'Packages/com.silent.silky-grass'
 def read(f):return (P/f).read_text()
-T=read('Editor/GrassTerrainSource.cs');B=read('Editor/WorldGrassBaker.cs');A=read('Editor/GrassSourceAnalysis.cs');I=read('Editor/GrassPatchEditor.cs')
+T=read('Editor/GrassTerrainSource.cs');B=read('Editor/SilkyGrassBaker.cs');A=read('Editor/GrassSourceAnalysis.cs');I=read('Editor/GrassPatchEditor.cs')
 class TerrainContracts(unittest.TestCase):
     def test_native_heightfield_no_generated_source_mesh(self):
         for api in ('GetHeights(', 'GetHoles(', 'GetInterpolatedHeight(', 'GetInterpolatedNormal(', 'GetAlphamaps('):self.assertIn(api,T)
