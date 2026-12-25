@@ -15,7 +15,7 @@ namespace WorldGrass.Editor
         internal readonly GrassGroundLightmap lightmaps;
         internal GrassSurfaceSampler(GrassSettings settings) { this.settings = settings; lightmaps=new GrassGroundLightmap(settings.surfaceTextureLimit); }
         internal static Color WorkingColor(Color c) => QualitySettings.activeColorSpace == ColorSpace.Linear ? c.linear : c;
-        void Warn(string key, string message) { if (warnings.Add(key)) Debug.LogWarning("World Grass: " + message); }
+        void Warn(string key, string message) { if (warnings.Add(key)) Debug.LogWarning("Silky Grass: " + message); }
         internal sealed class Image
         {
             public int width, height;

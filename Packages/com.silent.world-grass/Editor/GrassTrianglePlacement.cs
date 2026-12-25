@@ -15,7 +15,7 @@ namespace WorldGrass.Editor
         internal const int RecordTexels=4;
         internal const int RegionTiles=256;
         internal const int MaxExactIndex=1<<24;
-        internal static bool IsMaterial(Material m)=>m && m.shader && m.shader.name.StartsWith("World Grass/Opaque Triangle Records",StringComparison.Ordinal);
+        internal static bool IsMaterial(Material m)=>m && m.shader && m.shader.name.StartsWith("Silky Grass/Opaque Triangle Records",StringComparison.Ordinal);
         internal static string Unsupported(GrassSettings s)
         {
             if(s.backends!=GrassBackend.Camera)return "Triangle placement requires the Camera rendering method.";

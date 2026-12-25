@@ -46,7 +46,7 @@ namespace WorldGrass.Interaction
                 fieldA==fieldB||fieldA.width!=fieldB.width||fieldA.height!=fieldB.height||
                 fieldA.width!=fieldA.height||fieldSize<=0||minimumY>=maximumY)
             {
-                Debug.LogError("World Grass: assign two distinct matching square interaction render textures, an update material and valid field bounds.");
+                Debug.LogError("Silky Grass: assign two distinct matching square interaction render textures, an update material and valid field bounds.");
                 return;
             }
             front=fieldA;back=fieldB;rect=GetRect();

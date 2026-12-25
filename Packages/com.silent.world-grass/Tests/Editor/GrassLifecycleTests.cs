@@ -19,10 +19,10 @@ namespace WorldGrass.Editor.Tests
         {
             previous=EditorSceneManager.GetSceneManagerSetup();
             for(int i=0;i<SceneManager.sceneCount;i++)
-                if(SceneManager.GetSceneAt(i).isDirty)Assert.Ignore("Save open scenes before running World Grass lifecycle tests.");
+                if(SceneManager.GetSceneAt(i).isDirty)Assert.Ignore("Save open scenes before running Silky Grass lifecycle tests.");
             if(PrefabStageUtility.GetCurrentPrefabStage()!=null)Assert.Ignore("Exit Prefab Mode before running tests.");
             if(SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null)Assert.Ignore("Requires a graphics device.");
-            string name="World Grass Test "+Guid.NewGuid().ToString("N");
+            string name="Silky Grass Test "+Guid.NewGuid().ToString("N");
             folder=AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets",name));
             scenePath=folder+"/Test.unity";assetPath=folder+"/Grass.asset";
             var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);

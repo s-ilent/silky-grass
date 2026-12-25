@@ -255,7 +255,7 @@ namespace WorldGrass.Editor
             string fieldError=ready && !analysisStale?analysisFieldError:null;
             bool requested=ready && GrassSurfaceField.Requested(analysisSettings,analysis);
             bool triangles=ready && analysisSettings.placementStorage==GrassPlacementStorage.TriangleRecords;
-            EditorGUILayout.LabelField(Label("Estimated placement","Automatic placement uses fields for large landscapes and triangle records if layers overlap. Benchmark overrides are available in Tools > World Grass > Benchmarks."),new GUIContent(!ready?unavailable:triangles?"Triangle records":field!=null?"Surface field":requested?"Procedural (plan pending)":"Explicit roots"));
+            EditorGUILayout.LabelField(Label("Estimated placement","Automatic placement uses fields for large landscapes and triangle records if layers overlap. Benchmark overrides are available in Tools > Silky Grass > Benchmarks."),new GUIContent(!ready?unavailable:triangles?"Triangle records":field!=null?"Surface field":requested?"Procedural (plan pending)":"Explicit roots"));
             if(field!=null)
             {
                 EditorGUILayout.LabelField(Label("Field samples","Surface texels, not individual grass roots. Empty samples also occupy storage."),new GUIContent($"{field.width:N0} × {field.height:N0} · {field.resolution:0.###} m"));
@@ -272,7 +272,7 @@ namespace WorldGrass.Editor
             {
                 EditorGUILayout.LabelField(Label("Placement payload","Unpadded explicit root and attribute texture bytes before thinning. Actual storage depends on accepted roots. Excludes block headers, lookup tables, meshes, materials and CPU copies."),new GUIContent(ready?$"{analysis.placementBytes/1048576.0:N2} MiB":unavailable));
                 if(fieldError!=null)EditorGUILayout.HelpBox(fieldError,MessageType.Warning);
-                if(ready && !analysisStale && !requested && analysis.ExceedsCandidateBudget(analysisSettings))EditorGUILayout.HelpBox("The explicit-root benchmark override may exceed its limit. Reset it in Tools > World Grass > Benchmarks > Placement.",MessageType.Warning);
+                if(ready && !analysisStale && !requested && analysis.ExceedsCandidateBudget(analysisSettings))EditorGUILayout.HelpBox("The explicit-root benchmark override may exceed its limit. Reset it in Tools > Silky Grass > Benchmarks > Placement.",MessageType.Warning);
             }
             using(new EditorGUI.DisabledScope(analysisPending || !IsOpen))
                 if(GUILayout.Button(Label("Recheck sources","Explicitly recalculate the estimate, source fingerprint and enabled planting preview. This can take time on large landscapes."),EditorStyles.miniButton))RequestAnalysis();
@@ -418,7 +418,7 @@ namespace WorldGrass.Editor
             }
             Heading("Distribution");
             if(RecipeSettings.placementStorage!=GrassPlacementStorage.Auto)
-                EditorGUILayout.HelpBox("Benchmark override: "+RecipeSettings.placementStorage+". Reset in Tools > World Grass > Benchmarks > Placement > Automatic.",MessageType.Info);
+                EditorGUILayout.HelpBox("Benchmark override: "+RecipeSettings.placementStorage+". Reset in Tools > Silky Grass > Benchmarks > Placement > Automatic.",MessageType.Info);
             if(RecipeSettings.independentSpeciesDensities)EditorGUILayout.LabelField("Total species density",$"{RecipeSettings.TotalDensity:0.##} / m² (edit in Species)");
             else Field("density","Density (blades/m²)","Legacy total density before clump thinning. Convert in Species to set independent densities.");
             if(GUILayout.Button(Label("Use dense grass defaults","Set density to 512, default blade width to 16–34 mm and density variation to 0.20. Other species and settings are unchanged. Rebuild to apply."),EditorStyles.miniButton))
@@ -761,8 +761,8 @@ namespace WorldGrass.Editor
     }
     internal static class GrassPatchCommands
     {
-        [MenuItem("Tools/World Grass/Create Patch from Selection",false,0)]
-        [MenuItem("GameObject/World Grass/Create Patch from Selection",false,30)]
+        [MenuItem("Tools/Silky Grass/Create Patch from Selection",false,0)]
+        [MenuItem("GameObject/Silky Grass/Create Patch from Selection",false,30)]
         static void Create()
         {
             try
@@ -774,10 +774,10 @@ namespace WorldGrass.Editor
                 if(AssetDatabase.LoadMainAssetAtPath(path))throw new InvalidOperationException("Choose a new asset name, or select the existing patch to edit it.");
                 var patch=GrassPatch.Create(path,selection);Selection.activeObject=patch;EditorGUIUtility.PingObject(patch);
             }
-            catch(Exception ex){EditorUtility.DisplayDialog("World Grass",ex.Message,"OK");}
+            catch(Exception ex){EditorUtility.DisplayDialog("Silky Grass",ex.Message,"OK");}
         }
-        [MenuItem("GameObject/World Grass/Edit Grass Patch",false,31)]
-        [MenuItem("Tools/World Grass/Edit Selected Grass Patch",false,1)]
+        [MenuItem("GameObject/Silky Grass/Edit Grass Patch",false,31)]
+        [MenuItem("Tools/Silky Grass/Edit Selected Grass Patch",false,1)]
         static void Edit()
         {
             var patches=Selection.gameObjects.SelectMany(go=>go.GetComponentsInChildren<MeshFilter>(true)).Select(f=>AssetDatabase.GetAssetPath(f.sharedMesh)).Distinct().Select(AssetDatabase.LoadMainAssetAtPath).OfType<GrassPatch>().ToArray();
@@ -787,7 +787,7 @@ namespace WorldGrass.Editor
                 if(owner){Selection.activeGameObject=owner.gameObject;EditorGUIUtility.PingObject(owner.gameObject);}
                 else{Selection.activeObject=patches[0];EditorGUIUtility.PingObject(patches[0]);}
             }
-            else EditorUtility.DisplayDialog("World Grass","Select a generated grass root or one of its mesh objects.","OK");
+            else EditorUtility.DisplayDialog("Silky Grass","Select a generated grass root or one of its mesh objects.","OK");
         }
     }
 }

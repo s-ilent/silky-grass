@@ -1,5 +1,5 @@
 // Triangle-record placement variant; uses the same blade shading as the surface-field renderer.
-Shader "World Grass/Opaque Triangle Records"
+Shader "Silky Grass/Opaque Triangle Records"
 {
     Properties
     {

@@ -10,14 +10,14 @@ namespace WorldGrass.Editor
     public static class GrassInteractionTools
     {
         const string Folder="Assets/WorldGrassInteraction";
-        [MenuItem("Tools/World Grass/Utilities/Interaction/Create field assets")]
+        [MenuItem("Tools/Silky Grass/Utilities/Interaction/Create field assets")]
         static void CreateFieldAssets()
         {
-            var shader=Shader.Find("World Grass/Interaction Field Update");
+            var shader=Shader.Find("Silky Grass/Interaction Field Update");
             if(!shader||!shader.isSupported||ShaderUtil.ShaderHasError(shader))
-            {Debug.LogError("World Grass: interaction update shader is missing or unsupported.");return;}
+            {Debug.LogError("Silky Grass: interaction update shader is missing or unsupported.");return;}
             if(!SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf))
-            {Debug.LogError("World Grass: signed ARGBHalf render textures are required.");return;}
+            {Debug.LogError("Silky Grass: signed ARGBHalf render textures are required.");return;}
             if(!AssetDatabase.IsValidFolder(Folder))AssetDatabase.CreateFolder("Assets","WorldGrassInteraction");
             var assets=new List<UnityEngine.Object>();
             for(int i=0;i<2;i++)
@@ -30,11 +30,11 @@ namespace WorldGrass.Editor
             var mat=new Material(shader){name="Interaction Update"};
             AssetDatabase.CreateAsset(mat,AssetDatabase.GenerateUniqueAssetPath(Folder+"/Interaction Update.mat"));assets.Add(mat);
             AssetDatabase.SaveAssets();Selection.objects=assets.ToArray();
-            Debug.Log("World Grass: field assets created. Assign the two textures and update material to the imported WorldGrassInteraction UdonSharp sample.");
+            Debug.Log("Silky Grass: field assets created. Assign the two textures and update material to the imported WorldGrassInteraction UdonSharp sample.");
         }
-        [MenuItem("Tools/World Grass/Utilities/Interaction/Enable on selected grass")]
+        [MenuItem("Tools/Silky Grass/Utilities/Interaction/Enable on selected grass")]
         static void Enable()=>SetSelected(true);
-        [MenuItem("Tools/World Grass/Utilities/Interaction/Disable on selected grass")]
+        [MenuItem("Tools/Silky Grass/Utilities/Interaction/Disable on selected grass")]
         static void Disable()=>SetSelected(false);
         static void SetSelected(bool enabled)
         {
@@ -46,12 +46,12 @@ namespace WorldGrass.Editor
             int count=0;
             foreach(var m in materials)
             {
-                if(!m||!m.shader||!m.shader.name.StartsWith("World Grass/Opaque ",StringComparison.Ordinal)||!m.HasProperty("_InteractionInfluence"))continue;
-                Undo.RecordObject(m,"World Grass interaction");
+                if(!m||!m.shader||!m.shader.name.StartsWith("Silky Grass/Opaque ",StringComparison.Ordinal)||!m.HasProperty("_InteractionInfluence"))continue;
+                Undo.RecordObject(m,"Silky Grass interaction");
                 if(enabled)m.EnableKeyword("WG_INTERACTION");else m.DisableKeyword("WG_INTERACTION");
                 EditorUtility.SetDirty(m);count++;
             }
-            AssetDatabase.SaveAssets();Debug.Log($"World Grass: {(enabled?"enabled":"disabled")} interaction on {count} material(s). Refresh optional Light Volumes shaders first if needed.");
+            AssetDatabase.SaveAssets();Debug.Log($"Silky Grass: {(enabled?"enabled":"disabled")} interaction on {count} material(s). Refresh optional Light Volumes shaders first if needed.");
         }
     }
 }

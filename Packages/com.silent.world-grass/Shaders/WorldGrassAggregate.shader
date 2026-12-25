@@ -1,4 +1,4 @@
-Shader "World Grass/Opaque Aggregate"
+Shader "Silky Grass/Opaque Aggregate"
 {
     Properties
     {

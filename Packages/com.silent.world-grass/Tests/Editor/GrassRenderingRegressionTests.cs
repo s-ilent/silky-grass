@@ -11,7 +11,7 @@ using Object = UnityEngine.Object;
 namespace WorldGrass.Editor.Tests
 {
     // GPU rendering regression: Unity 2022.3 D3D11 compiled chained min16float tint expressions into
-    // near-black blades. This renders the real World Grass shader and compares output brightness.
+    // near-black blades. This renders the real Silky Grass shader and compares output brightness.
     public sealed class GrassRenderingRegressionTests
     {
         string folder, scenePath, assetPath;
@@ -25,10 +25,10 @@ namespace WorldGrass.Editor.Tests
         {
             previous = EditorSceneManager.GetSceneManagerSetup();
             for (int i = 0; i < SceneManager.sceneCount; i++)
-                if (SceneManager.GetSceneAt(i).isDirty) Assert.Ignore("Save open scenes before running World Grass rendering tests.");
+                if (SceneManager.GetSceneAt(i).isDirty) Assert.Ignore("Save open scenes before running Silky Grass rendering tests.");
             if (PrefabStageUtility.GetCurrentPrefabStage() != null) Assert.Ignore("Exit Prefab Mode before running tests.");
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) Assert.Ignore("Requires a graphics device.");
-            string name = "World Grass Rendering " + Guid.NewGuid().ToString("N");
+            string name = "Silky Grass Rendering " + Guid.NewGuid().ToString("N");
             folder = AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets", name));
             scenePath = folder + "/Rendering.unity";
             assetPath = folder + "/Grass.asset";
@@ -135,11 +135,11 @@ namespace WorldGrass.Editor.Tests
             }
         }
 
-        [TestCase("World Grass/Opaque Comparative")]
-        [TestCase("World Grass/Opaque Custom Plant")]
-        [TestCase("World Grass/Opaque Surface Field")]
-        [TestCase("World Grass/Opaque Triangle Records")]
-        [TestCase("World Grass/Opaque Aggregate")]
+        [TestCase("Silky Grass/Opaque Comparative")]
+        [TestCase("Silky Grass/Opaque Custom Plant")]
+        [TestCase("Silky Grass/Opaque Surface Field")]
+        [TestCase("Silky Grass/Opaque Triangle Records")]
+        [TestCase("Silky Grass/Opaque Aggregate")]
         public void ShaderHasShadowCaster(string shaderName)
         {
             var shader=Shader.Find(shaderName);
@@ -244,7 +244,7 @@ namespace WorldGrass.Editor.Tests
             authoring.settings.defaultSpeciesWeight=0;authoring.settings.species=new[]{new GrassSpecies{geometry=GrassGeometryFamily.Custom,plantTemplate=template,heightMin=.25f,heightMax=.35f,widthMin=.16f,widthMax=.2f,bend=.02f}};authoring.settings.density=48;
             capture.transform.position=new Vector3(0,3,-3);capture.transform.rotation=Quaternion.Euler(45,0,0);
             Assert.IsTrue(EditorSceneManager.SaveScene(SceneManager.GetActiveScene()));GrassSceneAuthoring.Build(authoring,null,assetPath);patch=GrassSceneAuthoring.OwnedPatch(authoring);
-            Assert.IsTrue(patch.Materials(false).All(m=>m.shader.name=="World Grass/Opaque Custom Plant"));
+            Assert.IsTrue(patch.Materials(false).All(m=>m.shader.name=="Silky Grass/Opaque Custom Plant"));
             int magenta=CountMagentaPixels();Assert.Greater(magenta,16);
             Assert.IsTrue(EditorSceneManager.SaveScene(SceneManager.GetActiveScene()));mesh.colors=Enumerable.Repeat(new Color(0,1,0,0),mesh.vertexCount).ToArray();GrassSceneAuthoring.Build(authoring,null,assetPath);
             Assert.Less(CountMagentaPixels(),magenta*.2);
@@ -292,14 +292,14 @@ namespace WorldGrass.Editor.Tests
             foreach (var m in mats) { m.SetFloat("_MixedPrecision", 1f); m.EnableKeyword("WG_MIXED_PRECISION"); EditorUtility.SetDirty(m); }
             double mixed = RenderCropLuma(out r, out g, out b);
             double mixedRatio = mixed / fp32;
-            Debug.Log($"World Grass rendering regression: FP32 luma={fp32:F4}, mixed luma={mixed:F4}, ratio={mixedRatio:F3}");
+            Debug.Log($"Silky Grass rendering regression: FP32 luma={fp32:F4}, mixed luma={mixed:F4}, ratio={mixedRatio:F3}");
             Assert.That(mixedRatio, Is.InRange(0.9, 1.1),
                 $"WG_MIXED_PRECISION must preserve blade brightness (FP32 {fp32:F4}, mixed {mixed:F4}, ratio {mixedRatio:F3})");
 
             foreach (var m in mats) { m.SetFloat("_RelativeGeometry", 1f); m.EnableKeyword("WG_RELATIVE_GEOMETRY"); EditorUtility.SetDirty(m); }
             double combined = RenderCropLuma(out r, out g, out b);
             double combinedRatio = combined / fp32;
-            Debug.Log($"World Grass rendering regression: mixed+relative luma={combined:F4}, ratio={combinedRatio:F3}");
+            Debug.Log($"Silky Grass rendering regression: mixed+relative luma={combined:F4}, ratio={combinedRatio:F3}");
             Assert.That(combinedRatio, Is.InRange(0.9, 1.1),
                 $"WG_MIXED_PRECISION with camera-relative projection must preserve blade brightness (FP32 {fp32:F4}, combined {combined:F4}, ratio {combinedRatio:F3})");
             Assert.IsTrue(mats.All(m => m.IsKeywordEnabled("WG_MIXED_PRECISION") && m.IsKeywordEnabled("WG_RELATIVE_GEOMETRY")));

@@ -24,10 +24,10 @@ namespace WorldGrass.Editor.Tests
         {
             previous = EditorSceneManager.GetSceneManagerSetup();
             for (int i = 0; i < SceneManager.sceneCount; i++)
-                if (SceneManager.GetSceneAt(i).isDirty) Assert.Ignore("Save open scenes before running World Grass authoring tests.");
+                if (SceneManager.GetSceneAt(i).isDirty) Assert.Ignore("Save open scenes before running Silky Grass authoring tests.");
             if (PrefabStageUtility.GetCurrentPrefabStage() != null) Assert.Ignore("Exit Prefab Mode before running tests.");
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) Assert.Ignore("Requires a graphics device.");
-            string name = "World Grass Authoring " + Guid.NewGuid().ToString("N");
+            string name = "Silky Grass Authoring " + Guid.NewGuid().ToString("N");
             folder = AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets", name));
             scenePath = folder + "/Authoring.unity";
             assetPath = folder + "/Grass.asset";
@@ -443,9 +443,9 @@ namespace WorldGrass.Editor.Tests
                 foreach(var renderer in parent.GetComponentsInChildren<MeshRenderer>(true))
                 {
                     var mesh=renderer.GetComponent<MeshFilter>().sharedMesh;var colors=new List<Vector4>();mesh.GetUVs(7,colors);
-                    bool custom=renderer.sharedMaterial.shader.name=="World Grass/Opaque Custom Plant";
+                    bool custom=renderer.sharedMaterial.shader.name=="Silky Grass/Opaque Custom Plant";
                     Assert.AreEqual(custom?mesh.vertexCount:0,colors.Count);Assert.LessOrEqual(mesh.vertexCount,65535);
-                    if(!custom)Assert.AreEqual("World Grass/Opaque Comparative",renderer.sharedMaterial.shader.name);
+                    if(!custom)Assert.AreEqual("Silky Grass/Opaque Comparative",renderer.sharedMaterial.shader.name);
                 }
                 var nearAndFar=parent.Find("Custom_1").GetComponentsInChildren<MeshFilter>(true);
                 Assert.IsTrue(nearAndFar.Any(f=>f.sharedMesh.vertexCount%87==0));Assert.IsTrue(nearAndFar.Any(f=>f.sharedMesh.vertexCount%3==0));

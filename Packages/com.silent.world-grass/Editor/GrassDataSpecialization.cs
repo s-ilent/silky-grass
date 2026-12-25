@@ -11,7 +11,7 @@ namespace WorldGrass.Editor
     {
         internal const string Keyword="WG_MODERN_DATA";
         static bool IsGrass(Material m) => m && m.shader &&
-            (m.shader.name=="World Grass/Opaque Comparative" || m.shader.name=="World Grass/Opaque Comparative (Light Volumes)" || m.shader.name=="World Grass/Opaque Custom Plant" || m.shader.name=="World Grass/Opaque Custom Plant (Light Volumes)");
+            (m.shader.name=="Silky Grass/Opaque Comparative" || m.shader.name=="Silky Grass/Opaque Comparative (Light Volumes)" || m.shader.name=="Silky Grass/Opaque Custom Plant" || m.shader.name=="Silky Grass/Opaque Custom Plant (Light Volumes)");
         static bool HasPair(Material m,string flag,string a,string b,GraphicsFormat format)
         {
             if(!m.HasProperty(flag)||m.GetFloat(flag)<=.5f)return false;
@@ -48,16 +48,16 @@ namespace WorldGrass.Editor
                 bool use=enable&&CanUse(m);
                 if(enable&&!use)skipped++;
                 if(m.IsKeywordEnabled(Keyword)==use)continue;
-                Undo.RecordObject(m,"World Grass data specialization");
+                Undo.RecordObject(m,"Silky Grass data specialization");
                 if(use)m.EnableKeyword(Keyword);else m.DisableKeyword(Keyword);
                 EditorUtility.SetDirty(m);changed++;
             }
             AssetDatabase.SaveAssets();
-            Debug.Log($"World Grass format specialization: {changed} shared material(s) changed, {skipped} incompatible material(s) kept on the dynamic path.");
+            Debug.Log($"Silky Grass format specialization: {changed} shared material(s) changed, {skipped} incompatible material(s) kept on the dynamic path.");
         }
-        [MenuItem("Tools/World Grass/Utilities/Data Formats/Enable specialization on selection")]
+        [MenuItem("Tools/Silky Grass/Utilities/Data Formats/Enable specialization on selection")]
         static void Enable()=>Apply(true);
-        [MenuItem("Tools/World Grass/Utilities/Data Formats/Disable specialization on selection")]
+        [MenuItem("Tools/Silky Grass/Utilities/Data Formats/Disable specialization on selection")]
         static void Disable()=>Apply(false);
     }
 }

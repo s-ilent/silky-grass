@@ -1,6 +1,6 @@
 # Test infrastructure
 
-The Visual Test Range sample contains a saved `World Grass Test Range.unity` scene with nine stations, source meshes, materials, Grass System components and cameras. Import via Package Manager, open the scene and build the desired systems using the normal inspector. The optional Standalone Renderer Benchmark sample contains six separate saved workload scenes. No example menu or scene generation script is installed. Baked grass assets are not shipped; the fixtures are serialized source scenes. See the sample READMEs for setup and acceptance criteria. desktop-validated the v0.30.1 sample scenes in Unity 2022.3.22f1. The merged appearance preview has not yet been revalidated.
+The Visual Test Range sample contains a saved `Silky Grass Test Range.unity` scene with nine stations, source meshes, materials, Grass System components and cameras. Import via Package Manager, open the scene and build the desired systems using the normal inspector. The optional Standalone Renderer Benchmark sample contains six separate saved workload scenes. No example menu or scene generation script is installed. Baked grass assets are not shipped; the fixtures are serialized source scenes. See the sample READMEs for setup and acceptance criteria. desktop-validated the v0.30.1 sample scenes in Unity 2022.3.22f1. The merged appearance preview has not yet been revalidated.
 
 ## Unity Edit Mode lifecycle tests
 

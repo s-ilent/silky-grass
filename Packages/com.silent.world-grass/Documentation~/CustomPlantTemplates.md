@@ -1,6 +1,6 @@
 # Custom plant template specification (preview 9)
 
-Ordinary ribbon grass still uses `WorldGrass.shader`, with the same shared includes, vertex layout and carrier capacity. Custom templates use `World Grass/Opaque Custom Plant` (or its generated Light Volumes counterpart), with no new grass shader keyword. The legacy built-in families continue to work. Both paths share the placement atlas, surface sampling, wind, masks, brush, interaction and existing distance bands. Custom plants use the same root thinning at distance; authored LOD meshes can have different connectivity. There is no independent per-organ wind, material texture/UV sampling, alpha cutout or custom shader assignment in this version.
+Ordinary ribbon grass still uses `WorldGrass.shader`, with the same shared includes, vertex layout and carrier capacity. Custom templates use `Silky Grass/Opaque Custom Plant` (or its generated Light Volumes counterpart), with no new grass shader keyword. The legacy built-in families continue to work. Both paths share the placement atlas, surface sampling, wind, masks, brush, interaction and existing distance bands. Custom plants use the same root thinning at distance; authored LOD meshes can have different connectivity. There is no independent per-organ wind, material texture/UV sampling, alpha cutout or custom shader assignment in this version.
 
 ## Blender/Unity workflow
 
@@ -21,7 +21,7 @@ Ordinary ribbon grass still uses `WorldGrass.shader`, with the same shared inclu
 | Colour RGB | Authored pigmentation, interpreted as linear/working colour by default; optional sRGB conversion |
 | Colour alpha | Ground-colour inheritance weight, 0 = none, 1 = material's configured ground influence; **not opacity** |
 | Missing colours | Existing species root-to-tip tint and ground inheritance |
-| UVs and materials | Not consumed; opaque material and lighting are provided by World Grass |
+| UVs and materials | Not consumed; opaque material and lighting are provided by Silky Grass |
 
 Height is max Y of LOD 0, spread is twice max horizontal radius. All LODs are normalized against those same dimensions, not against their own bounds; normal transformation accounts for the normalization. The mesh importer cannot infer intended botanical proportions; retain approximately the same silhouette and coverage across LODs. Optional artist-authored motion channels are deferred.
 

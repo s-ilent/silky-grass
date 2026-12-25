@@ -9,7 +9,7 @@ namespace WorldGrass.Editor
     // authoring inspector has no representation or texture-resolution controls.
     internal static class GrassPlacementBenchmark
     {
-        const string Menu="Tools/World Grass/Benchmarks/Placement/";
+        const string Menu="Tools/Silky Grass/Benchmarks/Placement/";
         static Object[] Targets()=>Selection.objects.OfType<GrassPatch>().Where(p=>!p.SceneManaged).Cast<Object>()
             .Concat(Selection.gameObjects.SelectMany(g=>g.GetComponentsInChildren<WorldGrassAuthoring>(true)).Cast<Object>()).Distinct().ToArray();
         static void Set(GrassPlacementStorage mode)
@@ -25,7 +25,7 @@ namespace WorldGrass.Editor
                 EditorUtility.SetDirty(target);
                 if(target is WorldGrassAuthoring authoring)EditorSceneManager.MarkSceneDirty(authoring.gameObject.scene);
             }
-            Debug.Log("World Grass: "+mode+" placement on "+targets.Length+" selected recipe(s). Rebuild Grass to apply.");
+            Debug.Log("Silky Grass: "+mode+" placement on "+targets.Length+" selected recipe(s). Rebuild Grass to apply.");
         }
         [MenuItem(Menu+"Automatic",false,10)] static void Auto()=>Set(GrassPlacementStorage.Auto);
         [MenuItem(Menu+"Surface Field",false,11)] static void Field()=>Set(GrassPlacementStorage.SurfaceField);

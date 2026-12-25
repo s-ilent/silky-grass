@@ -10,7 +10,7 @@ using Object = UnityEngine.Object;
 namespace WorldGrass.Editor
 {
     // Authoring-only asset. Rendered scene objects have no dependency on an authoring behaviour.
-    [CreateAssetMenu(menuName="World Grass/Grass Patch", fileName="Grass Patch")]
+    [CreateAssetMenu(menuName="Silky Grass/Grass Patch", fileName="Grass Patch")]
     public sealed class GrassPatch : ScriptableObject
     {
         [SerializeField] internal GrassSettings settings = new GrassSettings();
@@ -84,7 +84,7 @@ namespace WorldGrass.Editor
         internal static bool IsGrass(MeshFilter f)
         {
             var r=f ? f.GetComponent<MeshRenderer>() : null;
-            return r && r.sharedMaterials.Any(m=>m && m.shader && m.shader.name.StartsWith("World Grass/",StringComparison.Ordinal));
+            return r && r.sharedMaterials.Any(m=>m && m.shader && m.shader.name.StartsWith("Silky Grass/",StringComparison.Ordinal));
         }
         internal static Terrain[] Terrains(IEnumerable<GameObject> objects,bool children=true) => objects.Where(g=>g).SelectMany(g=>children?g.GetComponentsInChildren<Terrain>(false):g.GetComponents<Terrain>()).Where(t=>t.terrainData).Distinct().ToArray();
         internal static MeshFilter[] Filters(IEnumerable<GameObject> objects,bool children=true) => objects.Where(g=>g).SelectMany(g=>children?g.GetComponentsInChildren<MeshFilter>(false):g.GetComponents<MeshFilter>()).Where(f=>f.sharedMesh && f.GetComponent<MeshRenderer>() && !IsGrass(f)).Distinct().ToArray();
@@ -339,7 +339,7 @@ namespace WorldGrass.Editor
                             foreach(var m in patch.Materials(canopy))
                                 if(GrassMaterialGUI.Apply(a.appearance.Get(canopy),m,a.settings.inheritGroundColor))EditorUtility.SetDirty(m);
                     }
-                    catch(Exception ex){Debug.LogWarning("World Grass: appearance could not be restored: "+ex.Message,a);}
+                    catch(Exception ex){Debug.LogWarning("Silky Grass: appearance could not be restored: "+ex.Message,a);}
                 }
             };
         }
@@ -352,7 +352,7 @@ namespace WorldGrass.Editor
                 foreach(var patch in GrassAssetCleanup.Patches())
                 {
                     if(!patch || patch.ScenePath!=path || !patch.PendingSceneSave)continue;
-                    try{patch.RetireAfterSceneSave(current);}catch(Exception ex){patch.cleanupNote="Previous data retained: "+ex.Message;Debug.LogWarning("World Grass: previous bake retained: "+ex.Message,patch);}
+                    try{patch.RetireAfterSceneSave(current);}catch(Exception ex){patch.cleanupNote="Previous data retained: "+ex.Message;Debug.LogWarning("Silky Grass: previous bake retained: "+ex.Message,patch);}
                 }
             };
         }

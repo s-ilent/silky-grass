@@ -50,20 +50,20 @@ namespace WorldGrass.Benchmark
         IEnumerator Start()
         {
             if(!grassRoot||!benchmarkCamera||views==null||views.Length==0)
-            { Debug.LogError("World Grass benchmark: assign the baked grass root, a camera and at least one view.");yield break; }
+            { Debug.LogError("Silky Grass benchmark: assign the baked grass root, a camera and at least one view.");yield break; }
             var backends=new GameObject[Modes.Length];
             for(int i=0;i<Modes.Length;i++)
             {
                 Transform child=grassRoot.Find(Modes[i]);
-                if(!child){Debug.LogError("World Grass benchmark requires a bake with all four backends: missing "+Modes[i]);yield break;}
+                if(!child){Debug.LogError("Silky Grass benchmark requires a bake with all four backends: missing "+Modes[i]);yield break;}
                 backends[i]=child.gameObject;
             }
             if(!grassRoot.gameObject.activeInHierarchy||!benchmarkCamera.isActiveAndEnabled)
-            { Debug.LogError("World Grass benchmark: grass root and camera must be active.");yield break; }
+            { Debug.LogError("Silky Grass benchmark: grass root and camera must be active.");yield break; }
             if(Camera.allCamerasCount!=1 || Camera.allCameras[0]!=benchmarkCamera)
-            { Debug.LogError("World Grass benchmark: enable only the assigned benchmark camera.");yield break; }
+            { Debug.LogError("Silky Grass benchmark: enable only the assigned benchmark camera.");yield break; }
             if(!FrameTimingManager.IsFeatureEnabled())
-            { Debug.LogError("World Grass benchmark: enable Frame Timing Stats or run a Development Player build.");yield break; }
+            { Debug.LogError("Silky Grass benchmark: enable Frame Timing Stats or run a Development Player build.");yield break; }
             // Inspect shared materials before timing, including inactive comparison groups.
             // Record actual shader keywords rather than assuming the inspector float matches them.
             materialProfiles.Clear();
@@ -104,7 +104,7 @@ namespace WorldGrass.Benchmark
                                 lastTimestamp=timing.frameStartTimestamp;
                                 samples.Add(new Sample{view=view,mode=mode,repeat=repeat,frame=f,timing=timing});valid++;
                             }
-                            Debug.Log($"World Grass benchmark: {views[view].name}, {ModeName(mode)}, repeat {repeat+1}: {valid}/{frames} timing records.");
+                            Debug.Log($"Silky Grass benchmark: {views[view].name}, {ModeName(mode)}, repeat {repeat+1}: {valid}/{frames} timing records.");
                         }
                     }
                 }
@@ -178,7 +178,7 @@ namespace WorldGrass.Benchmark
             File.AppendAllLines(Path.Combine(dir,"environment.txt"),materialProfiles);
             File.WriteAllLines(Path.Combine(dir,"geometry.csv"),new[]{"backend,renderer_count,unique_mesh_vertices,renderer_vertex_capacity,renderer_index_capacity,referenced_asset_memory_bytes"});
             File.AppendAllLines(Path.Combine(dir,"geometry.csv"),geometryProfiles);
-            Debug.Log("World Grass benchmark results: "+dir);
+            Debug.Log("Silky Grass benchmark results: "+dir);
         }
     }
 }

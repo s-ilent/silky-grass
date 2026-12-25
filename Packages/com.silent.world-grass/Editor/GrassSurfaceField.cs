@@ -18,7 +18,7 @@ namespace WorldGrass.Editor
         internal const long MaxSamples=16L*1024*1024;
         internal const long MaxSlots=4000000;
         internal const float DefaultResolution=.25f;
-        internal static bool IsMaterial(Material m)=>m && m.shader && m.shader.name.StartsWith("World Grass/Opaque Surface Field",StringComparison.Ordinal);
+        internal static bool IsMaterial(Material m)=>m && m.shader && m.shader.name.StartsWith("Silky Grass/Opaque Surface Field",StringComparison.Ordinal);
         internal static float Resolution(GrassSettings s)=>s.fieldResolution==0?DefaultResolution:s.fieldResolution;
         internal static bool Requested(GrassSettings s,GrassSourceAnalysis a)=>s.placementStorage==GrassPlacementStorage.SurfaceField ||
             (s.placementStorage==GrassPlacementStorage.Auto && a.ExceedsCandidateBudget(s));

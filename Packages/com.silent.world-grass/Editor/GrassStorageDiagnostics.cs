@@ -10,10 +10,10 @@ namespace WorldGrass.Editor
     internal static class GrassStorageDiagnostics
     {
         // Optional small real Unity API smoke test. Never uses an existing grass asset.
-        [MenuItem("Tools/World Grass/Utilities/Test generated asset storage")]
+        [MenuItem("Tools/Silky Grass/Utilities/Test generated asset storage")]
         static void TestStorage()
         {
-            string path=AssetDatabase.GenerateUniqueAssetPath("Assets/World Grass Storage Test.asset");
+            string path=AssetDatabase.GenerateUniqueAssetPath("Assets/Silky Grass Storage Test.asset");
             GrassPatch patch=null;
             var pending=new List<Object>();
             try
@@ -28,8 +28,8 @@ namespace WorldGrass.Editor
                 tex.Apply(false,false);
                 var mesh=new Mesh{name="carrier"};pending.Add(mesh);
                 mesh.vertices=new[]{Vector3.zero,Vector3.right,Vector3.up};mesh.triangles=new[]{0,1,2};
-                var shader=Shader.Find("World Grass/Opaque Comparative");
-                if(!shader)throw new InvalidOperationException("World Grass shader not found.");
+                var shader=Shader.Find("Silky Grass/Opaque Comparative");
+                if(!shader)throw new InvalidOperationException("Silky Grass shader not found.");
                 var material=new Material(shader){name="grass"};pending.Add(material);material.SetTexture("_Roots",tex);
                 patch.StorePending(pending);
                 patch.generated=pending.ToArray();EditorUtility.SetDirty(patch);AssetDatabase.SaveAssetIfDirty(patch);
@@ -42,7 +42,7 @@ namespace WorldGrass.Editor
                     throw new InvalidOperationException("Saved material or mesh payload did not survive import.");
                 if(wide ? storedTexture.GetPixelData<ushort>(0)[0]!=12345 : storedTexture.GetPixels32()[0].r!=57)
                     throw new InvalidOperationException("Saved placement texel did not survive import.");
-                Debug.Log("World Grass: generated asset storage test passed ("+(wide?"RGBA16 UNorm":"RGBA8")+").");
+                Debug.Log("Silky Grass: generated asset storage test passed ("+(wide?"RGBA16 UNorm":"RGBA8")+").");
             }
             catch(Exception ex){Debug.LogException(ex);}
             finally

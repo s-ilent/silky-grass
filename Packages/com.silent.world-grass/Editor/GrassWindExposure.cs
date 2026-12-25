@@ -34,7 +34,7 @@ namespace WorldGrass.Editor
                 if(filter.gameObject.scene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene())
                     throw new InvalidOperationException("Wind occluders must belong to the active scene.");
                 var renderer=filter.GetComponent<MeshRenderer>();
-                if(!renderer||!renderer.enabled||renderer.sharedMaterials.Any(m=>m&&m.shader&&m.shader.name.StartsWith("World Grass/",StringComparison.Ordinal)))continue;
+                if(!renderer||!renderer.enabled||renderer.sharedMaterials.Any(m=>m&&m.shader&&m.shader.name.StartsWith("Silky Grass/",StringComparison.Ordinal)))continue;
                 result.Add(filter);
             }
             return result.ToArray();

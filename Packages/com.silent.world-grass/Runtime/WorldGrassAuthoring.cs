@@ -5,7 +5,7 @@ using WorldGrass.Editor;
 namespace WorldGrass
 {
     // Serialized scene recipe only. No execution methods, Udon or renderer dependency.
-    [AddComponentMenu("World Grass/Grass System")]
+    [AddComponentMenu("Silky Grass/Grass System")]
     [DisallowMultipleComponent]
     public sealed class WorldGrassAuthoring : MonoBehaviour
     {

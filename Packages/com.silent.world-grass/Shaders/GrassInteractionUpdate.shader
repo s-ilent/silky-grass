@@ -1,4 +1,4 @@
-Shader "World Grass/Interaction Field Update"
+Shader "Silky Grass/Interaction Field Update"
 {
     Properties { _MainTex("Previous field",2D)="black"{} }
     SubShader

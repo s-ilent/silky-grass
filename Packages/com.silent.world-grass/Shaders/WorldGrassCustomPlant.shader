@@ -1,4 +1,4 @@
-Shader "World Grass/Opaque Custom Plant"
+Shader "Silky Grass/Opaque Custom Plant"
 {
     Properties
     {

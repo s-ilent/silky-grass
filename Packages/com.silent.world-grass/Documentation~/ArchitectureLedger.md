@@ -1,4 +1,4 @@
-# World Grass — architectural consolidation ledger
+# Silky Grass — architectural consolidation ledger
 
 Baseline: v0.31.0-preview.20, Git `5615dd9`. Initial ledger: 25 December 2026. This is a planning/validation artifact, not a package revision. All entries are open unless otherwise stated. P0 = current user-visible defect or architectural prerequisite; P1 = next consolidation work; P2 = experimental or dependent work. Priorities are proposed, not benchmark results.
 

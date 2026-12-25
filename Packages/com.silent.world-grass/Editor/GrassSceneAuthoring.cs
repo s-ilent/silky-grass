@@ -190,8 +190,8 @@ namespace WorldGrass.Editor
         internal static IEnumerable<GrassPatch> SelectedPatches() => Selection.gameObjects
             .SelectMany(go=>go.GetComponentsInChildren<WorldGrassAuthoring>(true))
             .Select(OwnedPatch).Where(p=>p).Distinct();
-        [MenuItem("GameObject/World Grass/Create Grass System",false,29)]
-        [MenuItem("Tools/World Grass/Create Grass System",false,-1)]
+        [MenuItem("GameObject/Silky Grass/Create Grass System",false,29)]
+        [MenuItem("Tools/Silky Grass/Create Grass System",false,-1)]
         static void Create()
         {
             var scene=SceneManager.GetActiveScene();

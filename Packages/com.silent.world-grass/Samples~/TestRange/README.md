@@ -1,8 +1,8 @@
-# World Grass test range
+# Silky Grass test range
 
 Unity 2022.3, Built-in Render Pipeline. Use a disposable test project, not a production world. No external geometry, textures, Ridge City, VRCSDK or UdonSharp are needed for the core visual cases.
 
-1. Import **Visual Test Range** from World Grass in Package Manager. Open `World Grass Test Range.unity` in the imported sample folder. The scene already has nine numbered station groups, source geometry, Grass System components, lighting and inspection cameras. No generator or setup script is needed.
+1. Import **Visual Test Range** from Silky Grass in Package Manager. Open `Silky Grass Test Range.unity` in the imported sample folder. The scene already has nine numbered station groups, source geometry, Grass System components, lighting and inspection cameras. No generator or setup script is needed.
 2. Expand the desired station and its **Grass systems** group. Select an individual Grass System, then press **Build Grass**. Save the generated data under the imported sample's folder (not in Packages). Save the scene after each bake. Only build the cases you intend to inspect; no baked grass resources are shipped.
 3. Under **Inspection cameras**, select the camera for the case. Use the ordinary Camera component enabled checkbox: turn off the previous camera and enable the desired one. In Scene view, select a station and press F to frame it. Only the first camera starts enabled. Stations are spaced apart to avoid overlapping visible grass, but this scene is not a performance workload.
 4. For lighting, wind, and precision comparisons, configure the generated materials after the first build as indicated below. These live settings are not currently part of the serialized Grass System recipe. For a clean reset, use a fresh disposable test project/import (do not overwrite a modified sample or reference its assets in other scenes).

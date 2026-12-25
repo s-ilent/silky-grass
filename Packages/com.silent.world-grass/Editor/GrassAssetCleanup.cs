@@ -93,7 +93,7 @@ namespace WorldGrass.Editor
                     {
                         // Destroy only verified, owned sub-assets. Never delete their parent asset here.
                         try { if(o && AssetDatabase.IsSubAsset(o) && AssetDatabase.GetAssetPath(o)==path)Object.DestroyImmediate(o,true); }
-                        catch(Exception ex){Debug.LogWarning("World Grass: could not retire "+o.name+": "+ex.Message,patch);}
+                        catch(Exception ex){Debug.LogWarning("Silky Grass: could not retire "+o.name+": "+ex.Message,patch);}
                     }
                 }
                 // Keep any undeleted owned assets for the next attempt. Drop stale/null/foreign bookkeeping only.
@@ -102,7 +102,7 @@ namespace WorldGrass.Editor
                 patch.previousBakes=(patch.previousBakes??Array.Empty<GrassPatch.BakeGeneration>()).Where(g=>g.assets!=null && g.assets.Any(remaining.Contains)).ToArray();
                 EditorUtility.SetDirty(patch);AssetDatabase.SaveAssetIfDirty(patch);
             }
-            catch(Exception ex){patch.cleanupNote="Previous data retained: reference checks could not finish.";Debug.LogWarning("World Grass: cleanup deferred: "+ex.Message,patch);}
+            catch(Exception ex){patch.cleanupNote="Previous data retained: reference checks could not finish.";Debug.LogWarning("Silky Grass: cleanup deferred: "+ex.Message,patch);}
         }
         static bool CanTrash(GrassPatch patch)
         {
@@ -117,10 +117,10 @@ namespace WorldGrass.Editor
             // Do not exclude even the owning scene for a whole-file deletion.
             return !FileReferences(path,null) && !LoadedReferences(references,path,default(Scene));
         }
-        [MenuItem("Tools/World Grass/Clean Unused Grass Data",false,90)]
+        [MenuItem("Tools/Silky Grass/Clean Unused Grass Data",false,90)]
         static void CleanUnused()
         {
-            if(!SafeContext){EditorUtility.DisplayDialog("World Grass","Exit Play Mode or Prefab Mode before cleaning grass data.","OK");return;}
+            if(!SafeContext){EditorUtility.DisplayDialog("Silky Grass","Exit Play Mode or Prefab Mode before cleaning grass data.","OK");return;}
             var candidates=new List<GrassPatch>();
             try
             {
@@ -132,23 +132,23 @@ namespace WorldGrass.Editor
                     var scene=SceneManager.GetSceneByPath(patch.ScenePath);
                     if(patch.PendingSceneSave && scene.isLoaded && !scene.isDirty)
                     {
-                        try{patch.RetireAfterSceneSave(scene);}catch(Exception ex){Debug.LogWarning("World Grass: previous bake retained: "+ex.Message,patch);}
+                        try{patch.RetireAfterSceneSave(scene);}catch(Exception ex){Debug.LogWarning("Silky Grass: previous bake retained: "+ex.Message,patch);}
                     }
                     if(CanTrash(patch))candidates.Add(patch);
                 }
             }
-            catch(Exception ex){EditorUtility.DisplayDialog("World Grass","Cleanup stopped without trashing data: "+ex.Message,"OK");return;}
+            catch(Exception ex){EditorUtility.DisplayDialog("Silky Grass","Cleanup stopped without trashing data: "+ex.Message,"OK");return;}
             finally{EditorUtility.ClearProgressBar();}
-            if(candidates.Count==0){EditorUtility.DisplayDialog("World Grass","No unreferenced scene-generated grass data assets found. Referenced data and standalone Grass Patches are kept.","OK");return;}
+            if(candidates.Count==0){EditorUtility.DisplayDialog("Silky Grass","No unreferenced scene-generated grass data assets found. Referenced data and standalone Grass Patches are kept.","OK");return;}
             string paths=string.Join("\n",candidates.Select(AssetDatabase.GetAssetPath));
             if(!EditorUtility.DisplayDialog("Trash unused grass data?","These scene-generated data assets have no detected project or loaded-scene references. Standalone patches and source assets are not affected. This is not a Unity Undo operation.\n\n"+paths,"Move to Trash","Cancel"))return;
             int removed=0;
             foreach(var patch in candidates)
             {
                 try{if(CanTrash(patch) && AssetDatabase.MoveAssetToTrash(AssetDatabase.GetAssetPath(patch)))removed++;}
-                catch(Exception ex){Debug.LogWarning("World Grass: data retained: "+ex.Message,patch);}
+                catch(Exception ex){Debug.LogWarning("Silky Grass: data retained: "+ex.Message,patch);}
             }
-            EditorUtility.DisplayDialog("World Grass",$"Moved {removed} of {candidates.Count} unused grass data assets to Trash. Any data that could not be checked or removed was kept.","OK");
+            EditorUtility.DisplayDialog("Silky Grass",$"Moved {removed} of {candidates.Count} unused grass data assets to Trash. Any data that could not be checked or removed was kept.","OK");
         }
     }
 }

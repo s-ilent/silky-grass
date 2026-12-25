@@ -53,7 +53,7 @@ namespace WorldGrass.Editor.Tests
             // Support both the explicit validation fixture directory and the Package Manager import path.
             const string fixture = "Assets/WorldGrassSamples";
             var package = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(GrassPatch).Assembly);
-            string imported = "Assets/Samples/World Grass/" + (package != null ? package.version : "0.31.0-preview.11");
+            string imported = "Assets/Samples/Silky Grass/" + (package != null ? package.version : "0.31.0-preview.11");
             TestRangeFolder = AssetDatabase.IsValidFolder(fixture + "/TestRange") ? fixture + "/TestRange" : imported + "/Visual Test Range";
             BenchmarkFolder = AssetDatabase.IsValidFolder(fixture + "/RendererBenchmark") ? fixture + "/RendererBenchmark" : imported + "/Standalone Renderer Benchmark (not for VRChat)";
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -132,7 +132,7 @@ namespace WorldGrass.Editor.Tests
         [Test]
         public void TestRangeSceneResolvesAllSerializedReferences()
         {
-            string path = TestRangeFolder + "/World Grass Test Range.unity";
+            string path = TestRangeFolder + "/Silky Grass Test Range.unity";
             if (!AssetDatabase.IsValidFolder(TestRangeFolder)) Assert.Ignore("Import the Visual Test Range package sample first.");
             Assert.IsTrue(System.IO.File.Exists(path), "Test Range scene is missing: " + path);
             var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
@@ -156,7 +156,7 @@ namespace WorldGrass.Editor.Tests
             Assert.AreEqual(1,systems.Count(a=>a.settings.maskSource==GrassMaskSource.Texture && a.settings.placementMask));
             Assert.AreEqual(1,systems.Count(a=>a.settings.maskSource==GrassMaskSource.VertexColors));
             Assert.AreEqual(1,systems.Count(a=>a.exclusions.Length>0 && a.exclusions.All(g=>g && g.GetComponent<BoxCollider>())));
-            Debug.Log($"World Grass baseline: Test Range opened with {systems.Length} systems, {cameras.Length} cameras, {variants} species-configured systems.");
+            Debug.Log($"Silky Grass baseline: Test Range opened with {systems.Length} systems, {cameras.Length} cameras, {variants} species-configured systems.");
         }
 
         [Test]
@@ -200,7 +200,7 @@ namespace WorldGrass.Editor.Tests
                 Assert.AreEqual(1, cameras.Length, path + ": expected one benchmark camera");
                 Assert.AreEqual(cameras[0], benchCamera, path + ": runner camera does not match scene camera");
                 Assert.IsTrue(cameras[0].enabled && cameras[0].gameObject.activeInHierarchy, path + ": benchmark camera is not enabled");
-                Debug.Log($"World Grass baseline: {System.IO.Path.GetFileName(path)} resolved: {system.surfaces.Length} surfaces, {views.Length} views.");
+                Debug.Log($"Silky Grass baseline: {System.IO.Path.GetFileName(path)} resolved: {system.surfaces.Length} surfaces, {views.Length} views.");
             }
         }
 
@@ -217,7 +217,7 @@ namespace WorldGrass.Editor.Tests
             try { method.Invoke(null, null); }
             finally { Application.logMessageReceived -= Capture; }
             Assert.IsEmpty(log, "Storage smoke test logged an error: " + string.Join("; ", log));
-            var leftover = AssetDatabase.FindAssets("World Grass Storage Test");
+            var leftover = AssetDatabase.FindAssets("Silky Grass Storage Test");
             Assert.IsEmpty(leftover, "Storage smoke test left a temporary asset behind");
         }
     }

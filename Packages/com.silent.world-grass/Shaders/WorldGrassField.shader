@@ -1,5 +1,5 @@
 // Dedicated landscape variant of WorldGrass.shader. Keep common shading in the shared includes.
-Shader "World Grass/Opaque Surface Field"
+Shader "Silky Grass/Opaque Surface Field"
 {
     Properties
     {

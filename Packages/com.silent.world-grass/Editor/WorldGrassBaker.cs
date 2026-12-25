@@ -308,7 +308,7 @@ namespace WorldGrass.Editor
                     if(s.adaptiveCarrierCapacity)
                     {
                         var legacy=GrassCapacityPlanner.Choose(lists,rootCounts,Capacity,lod,s.splitPartialBlocks,false,MaxCarrierVertices,VerticesPerRoot(lod));
-                        Debug.Log($"World Grass {label} LOD {lod}: carrier slots {GrassCapacityPlanner.Slots(legacy):N0} -> {GrassCapacityPlanner.Slots(plan):N0}; draws {GrassCapacityPlanner.Draws(legacy,MaxCarrierVertices,VerticesPerRoot(lod))} -> {GrassCapacityPlanner.Draws(plan,MaxCarrierVertices,VerticesPerRoot(lod))}.",parent);
+                        Debug.Log($"Silky Grass {label} LOD {lod}: carrier slots {GrassCapacityPlanner.Slots(legacy):N0} -> {GrassCapacityPlanner.Slots(plan):N0}; draws {GrassCapacityPlanner.Draws(legacy,MaxCarrierVertices,VerticesPerRoot(lod))} -> {GrassCapacityPlanner.Draws(plan,MaxCarrierVertices,VerticesPerRoot(lod))}.",parent);
                     }
                     // Optional regional subdivision: all blocks still belong to exactly one
                     // carrier group. Camera lists remain omnidirectional and conservative.
@@ -359,7 +359,7 @@ namespace WorldGrass.Editor
                             if(score>=bestScore)continue;
                             bestScore=score;splitGroups=groups;splitLists=children;splitPlans=plans;
                         }
-                        if(splitGroups!=null)Debug.Log($"World Grass {label} LOD {lod}: directional view proxy {baseScore:F0} -> {bestScore:F0} slots (not GPU timings); total carrier slots {baseSlots:N0} -> {splitPlans.Sum(p=>GrassCapacityPlanner.Slots(p)):N0}, draws {baseDraws} -> {splitPlans.Sum(p=>GrassCapacityPlanner.Draws(p,MaxCarrierVertices,vpb))}.",parent);
+                        if(splitGroups!=null)Debug.Log($"Silky Grass {label} LOD {lod}: directional view proxy {baseScore:F0} -> {bestScore:F0} slots (not GPU timings); total carrier slots {baseSlots:N0} -> {splitPlans.Sum(p=>GrassCapacityPlanner.Slots(p)):N0}, draws {baseDraws} -> {splitPlans.Sum(p=>GrassCapacityPlanner.Draws(p,MaxCarrierVertices,vpb))}.",parent);
                     }
                     if(splitGroups==null)
                         foreach(var bucket in plan)Emit(bucket,lists,bounds,label);
@@ -385,7 +385,7 @@ namespace WorldGrass.Editor
                         int capacity=bucket.max*stride,peak=bucket.peak;
                         bool Include(int id)=>bucket.Contains(GrassCapacityPlanner.Required(rootCounts[id],stride));
                         var data=GrassCameraLookup.Encode(selected,Include,s.compactCameraLists,out int storedEntries,out long logicalEntries);
-                        if(s.compactCameraLists)Debug.Log($"World Grass {carrierLabel} LOD {lod} capacity {capacity}: {logicalEntries:N0} logical references, {storedEntries:N0} stream references (singleton IDs inline; identical lists shared).",parent);
+                        if(s.compactCameraLists)Debug.Log($"Silky Grass {carrierLabel} LOD {lod} capacity {capacity}: {logicalEntries:N0} logical references, {storedEntries:N0} stream references (singleton IDs inline; identical lists shared).",parent);
                         var lookup=FloatTexture(data,carrierLabel+"_lookup"+lod+"_c"+capacity);lookupTexels+=lookup.width*(long)lookup.height;
                         int slots=capacity>>(2*lod),maxBlocks=MaxCarrierVertices/(VerticesPerRoot(lod)*slots);
                         // Exact union over every cell, using the same ordered filtering as Encode.
@@ -449,7 +449,7 @@ namespace WorldGrass.Editor
                         Renderer(parent,$"Canopy {region.Key} {i}",mesh,mat,pivot);renderers++;vertices+=mesh.vertexCount;triangles+=(int)mesh.GetIndexCount(0)/3;
                     }
                 }
-                Debug.Log($"World Grass aggregate: {aggregate.patches.Count:N0} footprints, {aggregate.representedRoots:N0} source roots, {vertices:N0} vertices, {triangles:N0} triangles, {renderers:N0} renderers. Counts before culling.",parent);
+                Debug.Log($"Silky Grass aggregate: {aggregate.patches.Count:N0} footprints, {aggregate.representedRoots:N0} source roots, {vertices:N0} vertices, {triangles:N0} triangles, {renderers:N0} renderers. Counts before culling.",parent);
             }
             public void Baked(Transform parent,List<Block> familyBlocks)
             {
@@ -741,7 +741,7 @@ namespace WorldGrass.Editor
                 }
             }
             var tiles=ScatterRoots(filters,b,sampler,placement,wind,rng,maskRandom,progress,1d,0,out _,terrains);
-            if(wind!=null)Debug.Log($"World Grass wind exposure: {wind.TriangleCount:N0} occluder triangles, {wind.SampleCount:N0} shared directional samples.");
+            if(wind!=null)Debug.Log($"Silky Grass wind exposure: {wind.TriangleCount:N0} occluder triangles, {wind.SampleCount:N0} shared directional samples.");
             if(b.total==0)throw new InvalidOperationException("No grass roots. Check selection, material filter, slopes, placement mask, painted density and exclusions.");
             progress?.Invoke("Organising planted roots",.5f);
             int first=0;
@@ -776,7 +776,7 @@ namespace WorldGrass.Editor
                     var go=b.Group(mode.ToString(),b.root.transform);
                     long oldV=b.carrierVertices,oldI=b.carrierIndices,oldR=b.rendererCount,oldL=b.lookupTexels,oldS=b.submittedSlots;
                     build(go.transform);go.SetActive(active);active=false;
-                    Debug.Log($"World Grass {mode}: {b.rendererCount-oldR:N0} renderers; {b.carrierVertices-oldV:N0} unique mesh vertices; {b.carrierIndices-oldI:N0} indices; {b.lookupTexels-oldL:N0} camera lookup texels; {b.submittedSlots-oldS:N0} total renderer vertex capacity (before culling/instancing)",go);
+                    Debug.Log($"Silky Grass {mode}: {b.rendererCount-oldR:N0} renderers; {b.carrierVertices-oldV:N0} unique mesh vertices; {b.carrierIndices-oldI:N0} indices; {b.lookupTexels-oldL:N0} camera lookup texels; {b.submittedSlots-oldS:N0} total renderer vertex capacity (before culling/instancing)",go);
                 }
                 void Families(Transform parent,Action<Transform,List<Block>,string> emit)
                 {
@@ -800,19 +800,19 @@ namespace WorldGrass.Editor
                 patch.Commit(b.root,b.pending,previous,b.total,b.blocks.Count,(int)b.rendererCount,sourceAnalysis.fingerprint);committed=true;
                 patch.RememberAppearance();
                 if(!patch.SceneManaged)AssetDatabase.SaveAssetIfDirty(patch);
-                Debug.Log($"World Grass: {b.total:N0} roots, {b.blocks.Count:N0} blocks, raw root payload {b.total*8/1048576.0:F2} MiB ({(b.wideRoots?"RGBA16 UNorm":"2x RGBA8")}), assets {AssetDatabase.GetAssetPath(patch)}",b.root);
+                Debug.Log($"Silky Grass: {b.total:N0} roots, {b.blocks.Count:N0} blocks, raw root payload {b.total*8/1048576.0:F2} MiB ({(b.wideRoots?"RGBA16 UNorm":"2x RGBA8")}), assets {AssetDatabase.GetAssetPath(patch)}",b.root);
                 int normalTraitBytes=b.packedNormalTraits?4:
                     (b.traits?(b.traits.graphicsFormat==GraphicsFormat.R8G8_UNorm?2:4):0)+
                     (b.normals?(b.normals.graphicsFormat==GraphicsFormat.R8G8_UNorm?2:4):0);
                 int surfaceExposureBytes=b.packedSurfaceExposure?8:(b.surface?4:0)+(b.exposure?4:0);
                 int extra=normalTraitBytes+surfaceExposureBytes+(b.bakedLight?8:0);
-                Debug.Log($"World Grass packed attributes: normal/traits {b.packedNormalTraits}, surface/exposure {b.packedSurfaceExposure}.",b.root);
-                if(b.useTraits)Debug.Log("World Grass species counts: "+string.Join(", ",b.blocks.SelectMany(x=>x.roots).GroupBy(r=>r.species).OrderBy(g=>g.Key).Select(g=>$"{profiles[g.Key].name}: {g.Count():N0}")),b.root);
-                Debug.Log($"World Grass optional root data: {extra} additional bytes/root, {b.total*extra/1048576.0:F2} MiB raw; color space {QualitySettings.activeColorSpace}.",b.root);return b.root;
+                Debug.Log($"Silky Grass packed attributes: normal/traits {b.packedNormalTraits}, surface/exposure {b.packedSurfaceExposure}.",b.root);
+                if(b.useTraits)Debug.Log("Silky Grass species counts: "+string.Join(", ",b.blocks.SelectMany(x=>x.roots).GroupBy(r=>r.species).OrderBy(g=>g.Key).Select(g=>$"{profiles[g.Key].name}: {g.Count():N0}")),b.root);
+                Debug.Log($"Silky Grass optional root data: {extra} additional bytes/root, {b.total*extra/1048576.0:F2} MiB raw; color space {QualitySettings.activeColorSpace}.",b.root);return b.root;
             }
             catch
             {
-                if(committed){Debug.LogWarning("World Grass: bake committed, but a later diagnostic failed.",b.root);return b.root;}
+                if(committed){Debug.LogWarning("Silky Grass: bake committed, but a later diagnostic failed.",b.root);return b.root;}
                 if(b.root)Object.DestroyImmediate(b.root);
                 var retained=new HashSet<Object>(patch.AllGenerated);
                 foreach(var o in b.pending)if(o && !retained.Contains(o))
@@ -824,7 +824,7 @@ namespace WorldGrass.Editor
                     // Pending objects are newly allocated; never touch the container or a foreign asset.
                     if(!string.IsNullOrEmpty(patchPath) && objectPath==patchPath && o!=patch && !AssetDatabase.IsMainAsset(o))Object.DestroyImmediate(o,true);
                     else if(string.IsNullOrEmpty(objectPath) && !EditorUtility.IsPersistent(o))Object.DestroyImmediate(o);
-                    else Debug.LogWarning("World Grass: unexpected persistent object retained during rollback: "+o.name,patch);
+                    else Debug.LogWarning("Silky Grass: unexpected persistent object retained during rollback: "+o.name,patch);
                 }
                 AssetDatabase.SaveAssets();throw;
             }
@@ -914,12 +914,12 @@ namespace WorldGrass.Editor
                 int estimated=(int)Math.Min(int.MaxValue,Math.Round(field.expectedRoots));
                 patch.Commit(b.root,b.pending,previous,estimated,field.occupied,(int)b.rendererCount,analysis.fingerprint);committed=true;
                 patch.RememberAppearance();if(!patch.SceneManaged)AssetDatabase.SaveAssetIfDirty(patch);
-                Debug.Log($"World Grass field: {field.occupied:N0}/{plan.Samples:N0} occupied samples; ~{field.expectedRoots:N0} world roots (procedural); {(plan.Bytes(s)+field.PaintBytes+field.LightmapBytes)/1048576.0:F2} MiB field data; {totalSlots:N0} camera candidate slots; {b.rendererCount:N0} renderers.",b.root);
+                Debug.Log($"Silky Grass field: {field.occupied:N0}/{plan.Samples:N0} occupied samples; ~{field.expectedRoots:N0} world roots (procedural); {(plan.Bytes(s)+field.PaintBytes+field.LightmapBytes)/1048576.0:F2} MiB field data; {totalSlots:N0} camera candidate slots; {b.rendererCount:N0} renderers.",b.root);
                 return b.root;
             }
             catch
             {
-                if(committed){Debug.LogWarning("World Grass: field bake committed, but a later diagnostic failed.",b.root);return b.root;}
+                if(committed){Debug.LogWarning("Silky Grass: field bake committed, but a later diagnostic failed.",b.root);return b.root;}
                 Rollback(b,patch);throw;
             }
         }
@@ -1005,12 +1005,12 @@ namespace WorldGrass.Editor
                 GrassMaterialGUI.CopyLiveSettings(patch,b.pending.OfType<Material>());
                 patch.Commit(b.root,b.pending,previous,(int)Math.Min(int.MaxValue,Math.Round(triangles.expectedRoots)),packed.triangleCount,(int)b.rendererCount,analysis.fingerprint);committed=true;
                 patch.RememberAppearance();if(!patch.SceneManaged)AssetDatabase.SaveAssetIfDirty(patch);
-                Debug.Log($"World Grass triangles: {packed.triangleCount:N0} stored surface records / {triangles.ProfileRecordCount:N0} profile records; {triangles.workCount:N0} work blocks; ~{triangles.expectedRoots:N0} world roots (procedural); {bytes/1048576.0:F2} MiB placement atlases; {totalSlots:N0} total allocated camera slots across regions; {b.rendererCount:N0} renderers.",b.root);
+                Debug.Log($"Silky Grass triangles: {packed.triangleCount:N0} stored surface records / {triangles.ProfileRecordCount:N0} profile records; {triangles.workCount:N0} work blocks; ~{triangles.expectedRoots:N0} world roots (procedural); {bytes/1048576.0:F2} MiB placement atlases; {totalSlots:N0} total allocated camera slots across regions; {b.rendererCount:N0} renderers.",b.root);
                 return b.root;
             }
             catch
             {
-                if(committed){Debug.LogWarning("World Grass: triangle bake committed, but a later diagnostic failed.",b.root);return b.root;}
+                if(committed){Debug.LogWarning("Silky Grass: triangle bake committed, but a later diagnostic failed.",b.root);return b.root;}
                 Rollback(b,patch);throw;
             }
         }
@@ -1023,7 +1023,7 @@ namespace WorldGrass.Editor
                 string objectPath=AssetDatabase.GetAssetPath(o),patchPath=AssetDatabase.GetAssetPath(patch);
                 if(!string.IsNullOrEmpty(patchPath) && objectPath==patchPath && o!=patch && !AssetDatabase.IsMainAsset(o))Object.DestroyImmediate(o,true);
                 else if(string.IsNullOrEmpty(objectPath) && !EditorUtility.IsPersistent(o))Object.DestroyImmediate(o);
-                else Debug.LogWarning("World Grass: unexpected persistent object retained during rollback: "+o.name,patch);
+                else Debug.LogWarning("Silky Grass: unexpected persistent object retained during rollback: "+o.name,patch);
             }
             AssetDatabase.SaveAssets();
         }
