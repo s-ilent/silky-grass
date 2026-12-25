@@ -147,7 +147,7 @@ class TrianglePlacement(unittest.TestCase):
         self.assertIn('b.PairTexture(bucket.works',baker);self.assertIn('b.FloatTexture(packed.records',baker)
         self.assertIn('id=ProfileRecordCount',tri);self.assertIn('if(geometryId<0)',tri)
         self.assertIn('sharedBytes<legacyBytes',tri);self.assertIn('new Vector4(-packed.speciesOffset',baker)
-        self.assertIn('bool shared=_FieldLattice.x<0',shader);self.assertIn('triId*0x9e3779b9u ^ rank*0x85ebca6bu ^ profileSeed',shader)
+        self.assertIn('bool sharedLayout=_FieldLattice.x<0',shader);self.assertNotRegex(shader,r'\bbool\s+shared\b');self.assertIn('triId*0x9e3779b9u ^ rank*0x85ebca6bu ^ profileSeed',shader)
         self.assertIn('bakedLightIndex=geometryId',shader)
         self.assertNotIn('new List<Root>',tri);self.assertIn('GrassPlacementStorage.TriangleRecords',baker)
         self.assertIn('catch(GrassSurfaceField.OverlappingSurfacesException)',baker)

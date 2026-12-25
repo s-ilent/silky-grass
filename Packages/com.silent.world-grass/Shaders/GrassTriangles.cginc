@@ -64,8 +64,8 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     rank=(uint)work.y+(within%perBlock)*stride;
     uint atlasWidth=(uint)_TriAtlas.x;
     uint count=0,phase=0,profileSeed=0;
-    bool shared=_FieldLattice.x<0;
-    UNITY_BRANCH if(shared)
+    bool sharedLayout=_FieldLattice.x<0;
+    UNITY_BRANCH if(sharedLayout)
     {
         float4 desc=TriLoad(_TriRecords,atlasWidth,(uint)(-_FieldLattice.x)+triId);
         geometryId=(uint)desc.x;count=(uint)desc.y;
@@ -74,13 +74,13 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     }
     uint baseIndex=geometryId*4u;
     float4 a=TriLoad(_TriRecords,atlasWidth,baseIndex),e=TriLoad(_TriRecords,atlasWidth,baseIndex+1u);
-    UNITY_BRANCH if(!shared)
+    UNITY_BRANCH if(!sharedLayout)
     {
         phase=(uint)e.w;
         if(rank<phase || rank-phase>=(uint)a.w)return false;
     }
     float4 f=TriLoad(_TriRecords,atlasWidth,baseIndex+2u);
-    if(!shared)profileSeed=(uint)f.w;
+    if(!sharedLayout)profileSeed=(uint)f.w;
     uint seed=(uint)_FieldLattice.y|((uint)_FieldLattice.z<<16);
     id=Hash(triId*0x9e3779b9u ^ rank*0x85ebca6bu ^ profileSeed ^ seed);
     float2 bary=float2(Rand(id^0x85ebca6bu),Rand(id^0xc2b2ae35u));
