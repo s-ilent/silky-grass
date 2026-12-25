@@ -95,3 +95,7 @@ Baseline: v0.31.0-preview.20, Git `5615dd9`. Initial ledger: 25 December 2026. T
 4. Test ground handoff (SG-05/13) before investing in another aggregate geometry system; consolidate shader and authoring maintenance (SG-14/15/17).
 
 Keep each ID stable. When an item is resolved, record the commit, test evidence, actual measurements, unresolved limitations and whether the acceptance gate passed. Do not mark work closed based solely on offline source checks.
+
+### Preview.32 — triangle addressing
+
+- SG-08/09/16: replaced general division/remainder for power-of-two triangle atlas addressing and per-LOD work-block slots with bit operations, reusing one coordinate for each aligned four-texel record. No changes to allocation, storage or plant identity. Fresh v13 DXC/RGA comparison on preview.31 across RDNA 3/3.5/4: all 54 baseline/candidate native compilations passed; on gfx1100, weighted nonmemory cost for base forward 7,884 → 7,152, specular + lightmap 9,782 → 9,084, and basic shadow 6,162 → 5,432. Image operation counts unchanged, no spills. See `Validation/PREVIEW_32.md` and benchmark CSV. All 33 offline checks pass; Unity and real GPU timing remain open. No new settings or menus.

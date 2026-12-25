@@ -30,6 +30,53 @@ def bary(ident):
     return u,v
 
 class TrianglePlacement(unittest.TestCase):
+    def test_power_of_two_atlas_address_equivalence(self):
+        rng=random.Random(20261225)
+        for shift in range(11):
+            width=1<<shift
+            indices=[0,1,width-1,width,width+1,(1<<24)-1]
+            indices.extend(rng.randrange(1<<24) for _ in range(1000))
+            for index in indices:
+                self.assertEqual((index & (width-1),index >> shift),(index%width,index//width))
+            if width>=4:
+                for base in (0,width-4,width,(1<<24)-4,*[4*rng.randrange(1<<22) for _ in range(1000)]):
+                    for texel in range(4):
+                        self.assertEqual(((base & (width-1))+texel,base >> shift),((base+texel)%width,(base+texel)//width))
+
+    def test_work_block_address_equivalence(self):
+        rng=random.Random(271828)
+        for capacity in (16,64,256):
+            for lod in (0,1,2):
+                stride=1<<(2*lod);per_block=capacity//stride
+                shift=capacity.bit_length()-1-2*lod
+                self.assertEqual(per_block,1<<shift)
+                for peak in (1,2,3,7,16,31,128,257,4096,65535):
+                    per_tile=peak*per_block
+                    indices=[0,per_block-1,per_block,per_tile-1,per_tile,per_tile+1,(1<<24)-1]
+                    indices.extend(rng.randrange(1<<24) for _ in range(500))
+                    for index in indices:
+                        old_tile,within=divmod(index,per_tile)
+                        old_block,rank=divmod(within,per_block)
+                        linear_block=index>>shift
+                        tile=linear_block//peak
+                        block=linear_block-tile*peak
+                        new_rank=(index & (per_block-1))*stride
+                        self.assertEqual((tile,block,new_rank),(old_tile,old_block,rank*stride))
+
+    def test_atlas_baker_invariants(self):
+        baker=(P/'Editor/SilkyGrassBaker.cs').read_text()
+        tri=(P/'Editor/GrassTrianglePlacement.cs').read_text()
+        shader=(P/'Shaders/GrassTriangles.cginc').read_text()
+        self.assertIn('AtlasWidth=1024',baker)
+        for method in ('FloatTexture','PairTexture'):
+            body=baker.split('public Texture2D '+method+'(',1)[1].split('public Texture2D ',1)[0]
+            self.assertIn('Mathf.Min(AtlasWidth,Mathf.NextPowerOfTwo(Mathf.Max(1,data.Length)))',body)
+        self.assertIn('capacity=remain>128?256:remain>32?64:16',tri)
+        self.assertIn('i & (width-1u)',shader)
+        self.assertIn('index>>blockShift',shader)
+        self.assertIn('linearBlock-tileSlot*peak',shader)
+        self.assertIn('recordCoord+int2(3,0)',shader)
+
     def test_nested_aligned_blocks_without_duplicates(self):
         for count in [1,2,3,15,16,17,31,32,33,64,65,127,128,129,255,256,257,1000,10000]:
             for phase in range(16):

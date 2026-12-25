@@ -16,7 +16,8 @@ float _FieldWindResponse;
 float4 _FieldBloom;
 float4 TriLoad(Texture2D<float4> tex,uint width,uint i)
 {
-    return tex.Load(int3(i%width,i/width,0));
+    // The baker has always allocated power-of-two atlas widths (1..1024).
+    return tex.Load(int3(i & (width-1u), i >> (uint)firstbithigh(width), 0));
 }
 float TriClump(float2 p,uint seed)
 {
@@ -45,9 +46,11 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     float outer=_Distances[lod];
     if(dot(delta,delta)>(outer+tile*1.415)*(outer+tile*1.415))return false;
     uint index=slot+(uint)_TriWindow.w;
-    uint stride=1u<<(2u*lod),perBlock=(uint)_TriControl.x/stride;
-    uint peak=(uint)_TriAtlas.w,perTile=peak*perBlock;
-    uint tileSlot=index/perTile,within=index%perTile,width=(uint)abs(_TriWindow.z);
+    uint lodShift=2u*lod;
+    uint stride=1u<<lodShift,blockShift=(uint)firstbithigh((uint)_TriControl.x)-lodShift;
+    uint perBlock=1u<<blockShift,peak=(uint)_TriAtlas.w;
+    uint linearBlock=index>>blockShift;
+    uint tileSlot=linearBlock/peak,width=(uint)abs(_TriWindow.z);
     int2 cell=int2(tileSlot%width,tileSlot/width);
     if(_TriWindow.z>0)cell+=(int2)floor(local/tile)+(int2)_TriWindow.xy;
     if(any(cell<0)||any(cell>=(int2)_TriGrid.zw))return false;
@@ -56,12 +59,12 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     float2 nearest=max(max(low,-high),0);
     if(dot(nearest,nearest)>outer*outer)return false;
     if(lod>0u){float inner=_Distances[lod-1u];float2 farthest=max(abs(low),abs(high));if(dot(farthest,farthest)<inner*inner)return false;}
-    uint blockSlot=within/perBlock;
+    uint blockSlot=linearBlock-tileSlot*peak;
     float4 header=TriLoad(_TriHeaders,(uint)_TriAtlas.y,(uint)cell.y*(uint)_TriGrid.z+(uint)cell.x);
     if(blockSlot>=(uint)header.y)return false;
     float4 work=TriLoad(_TriWork,(uint)_TriAtlas.z,(uint)header.x+blockSlot);
     uint triId=(uint)work.x,geometryId=triId;
-    rank=(uint)work.y+(within%perBlock)*stride;
+    rank=(uint)work.y+(index & (perBlock-1u))*stride;
     uint atlasWidth=(uint)_TriAtlas.x;
     uint count=0,phase=0,profileSeed=0;
     bool sharedLayout=_FieldLattice.x<0;
@@ -73,13 +76,16 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
         if(rank<phase || rank-phase>=count)return false;
     }
     uint baseIndex=geometryId*4u;
-    float4 a=TriLoad(_TriRecords,atlasWidth,baseIndex),e=TriLoad(_TriRecords,atlasWidth,baseIndex+1u);
+    // Four-texel records are aligned; a nonempty record atlas is at least
+    // four texels wide, so the record cannot cross an atlas row.
+    int2 recordCoord=int2(baseIndex & (atlasWidth-1u), baseIndex >> (uint)firstbithigh(atlasWidth));
+    float4 a=_TriRecords.Load(int3(recordCoord,0)),e=_TriRecords.Load(int3(recordCoord+int2(1,0),0));
     UNITY_BRANCH if(!sharedLayout)
     {
         phase=(uint)e.w;
         if(rank<phase || rank-phase>=(uint)a.w)return false;
     }
-    float4 f=TriLoad(_TriRecords,atlasWidth,baseIndex+2u);
+    float4 f=_TriRecords.Load(int3(recordCoord+int2(2,0),0));
     if(!sharedLayout)profileSeed=(uint)f.w;
     uint seed=(uint)_FieldLattice.y|((uint)_FieldLattice.z<<16);
     id=Hash(triId*0x9e3779b9u ^ rank*0x85ebca6bu ^ profileSeed ^ seed);
@@ -100,7 +106,7 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     #if defined(WG_GROUND_LIGHTMAP)
     bakedLightIndex=geometryId;
     #endif
-    float4 attr=TriLoad(_TriRecords,(uint)_TriAtlas.x,baseIndex+3u);
+    float4 attr=_TriRecords.Load(int3(recordCoord+int2(3,0),0));
     uint2 packed=(uint2)attr.xy;
     h=lerp(_FieldLattice.w,_HeightMax,lerp(Rand(id^0x165667b1u),clump,_FieldClump.x))*((packed.y&255u)*(1.0/255.0));
     angle=Rand(id);float orientation=(packed.y>>8)*(1.0/256.0);

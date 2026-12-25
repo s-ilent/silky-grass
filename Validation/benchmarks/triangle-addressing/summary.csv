@@ -1,0 +1,55 @@
+variant,backend,stage,mode,target,status,wave,vgpr,sgpr,scratch,lines,nonmem_weight,total_weight,texture,sample_requests,valu,trans,salu,unknown,vgpr_wave_ceiling
+preview31,triangles,vert,base,gfx1100,ok,64,41,106,0,1871,7884,13044,7,0,1191,35,129,"{""buffer_store_b128"": 4}",16
+preview31,triangles,vert,base,gfx1151,ok,64,38,106,0,1893,7726,12886,7,0,1094,35,244,"{""buffer_store_b128"": 4}",
+preview31,triangles,vert,base,gfx1201,ok,64,37,102,0,1963,7715,12875,7,0,1084,36,257,"{""buffer_store_b128"": 4}",
+preview31,triangles,vert,both,gfx1100,ok,64,47,90,0,2323,9782,15602,8,0,1470,44,205,"{""buffer_store_b128"": 5}",16
+preview31,triangles,vert,both,gfx1151,ok,64,47,90,0,2346,9590,15410,8,0,1358,44,335,"{""buffer_store_b128"": 5}",
+preview31,triangles,vert,both,gfx1201,ok,64,47,98,0,2432,9554,15294,8,0,1345,45,348,"{""buffer_store_b128"": 5}",
+preview31,triangles,vert,full,gfx1100,ok,64,53,90,0,2479,10625,17025,9,1,1573,52,218,"{""buffer_store_b128"": 6, ""s_sendmsg"": 1}",12
+preview31,triangles,vert,full,gfx1151,ok,64,52,90,0,2506,10431,16831,9,1,1453,52,358,"{""buffer_store_b128"": 6, ""s_sendmsg"": 1}",
+preview31,triangles,vert,full,gfx1201,ok,64,50,102,0,2598,10387,16687,9,1,1440,53,371,"{""buffer_store_b128"": 6, ""s_sendmsg"": 1}",
+preview31,triangles,vert,plant,gfx1100,ok,64,49,90,0,2286,9577,16677,8,0,1449,43,198,"{""buffer_store_b128"": 5, ""s_sendmsg"": 1}",12
+preview31,triangles,vert,plant,gfx1151,ok,64,47,94,0,2308,9385,16485,8,0,1338,43,326,"{""buffer_store_b128"": 5}",
+preview31,triangles,vert,plant,gfx1201,ok,64,47,98,0,2381,9350,16350,8,0,1325,44,339,"{""buffer_store_b128"": 5}",
+preview31,triangles,shadow,base,gfx1100,ok,64,30,86,0,1469,6162,11182,7,0,859,29,125,"{""buffer_store_b128"": 1}",16
+preview31,triangles,shadow,base,gfx1151,ok,64,28,90,0,1497,6007,11027,7,0,765,29,236,"{""buffer_store_b128"": 1}",
+preview31,triangles,shadow,base,gfx1201,ok,64,27,90,0,1550,5994,10974,7,0,755,30,245,"{""buffer_store_b128"": 1}",
+preview31,triangles,shadow,plant,gfx1100,ok,64,30,81,0,1402,5861,11181,7,0,820,26,117,"{""buffer_store_b128"": 1}",16
+preview31,triangles,shadow,plant,gfx1151,ok,64,28,83,0,1430,5706,11026,7,0,727,26,226,"{""buffer_store_b128"": 1}",
+preview31,triangles,shadow,plant,gfx1201,ok,64,27,87,0,1473,5696,10956,7,0,717,27,235,"{""buffer_store_b128"": 1}",
+atlas-only,triangles,vert,base,gfx1100,ok,64,40,106,0,1719,7246,12406,7,0,1088,32,136,"{""buffer_store_b128"": 4}",16
+atlas-only,triangles,vert,base,gfx1151,ok,64,39,106,0,1739,7149,12309,7,0,1004,32,232,"{""buffer_store_b128"": 4}",
+atlas-only,triangles,vert,base,gfx1201,ok,64,38,102,0,1798,7152,12312,7,0,997,32,245,"{""buffer_store_b128"": 4}",
+atlas-only,triangles,vert,both,gfx1100,ok,64,47,90,0,2179,9176,14996,8,0,1367,41,212,"{""buffer_store_b128"": 5}",16
+atlas-only,triangles,vert,both,gfx1151,ok,64,47,90,0,2191,9013,14833,8,0,1268,41,323,"{""buffer_store_b128"": 5}",
+atlas-only,triangles,vert,both,gfx1201,ok,64,47,98,0,2271,8991,14731,8,0,1258,41,336,"{""buffer_store_b128"": 5}",
+atlas-only,triangles,vert,full,gfx1100,ok,64,53,90,0,2336,10019,16419,9,1,1470,49,225,"{""buffer_store_b128"": 6, ""s_sendmsg"": 1}",12
+atlas-only,triangles,vert,full,gfx1151,ok,64,52,90,0,2351,9854,16254,9,1,1363,49,346,"{""buffer_store_b128"": 6, ""s_sendmsg"": 1}",
+atlas-only,triangles,vert,full,gfx1201,ok,64,50,102,0,2437,9824,16124,9,1,1353,49,359,"{""buffer_store_b128"": 6, ""s_sendmsg"": 1}",
+atlas-only,triangles,vert,plant,gfx1100,ok,64,49,90,0,2141,8971,16071,8,0,1346,40,205,"{""buffer_store_b128"": 5, ""s_sendmsg"": 1}",12
+atlas-only,triangles,vert,plant,gfx1151,ok,64,47,94,0,2153,8808,15908,8,0,1248,40,314,"{""buffer_store_b128"": 5}",
+atlas-only,triangles,vert,plant,gfx1201,ok,64,47,98,0,2220,8787,15787,8,0,1238,40,327,"{""buffer_store_b128"": 5}",
+atlas-only,triangles,shadow,base,gfx1100,ok,64,29,86,0,1319,5524,10544,7,0,756,26,132,"{""buffer_store_b128"": 1}",16
+atlas-only,triangles,shadow,base,gfx1151,ok,64,28,86,0,1338,5430,10450,7,0,675,26,224,"{""buffer_store_b128"": 1}",
+atlas-only,triangles,shadow,base,gfx1201,ok,64,28,86,0,1387,5431,10411,7,0,668,26,233,"{""buffer_store_b128"": 1}",
+atlas-only,triangles,shadow,plant,gfx1100,ok,64,29,81,0,1247,5223,10543,7,0,717,23,124,"{""buffer_store_b128"": 1}",16
+atlas-only,triangles,shadow,plant,gfx1151,ok,64,28,82,0,1269,5129,10449,7,0,637,23,214,"{""buffer_store_b128"": 1}",
+atlas-only,triangles,shadow,plant,gfx1201,ok,64,28,87,0,1315,5133,10393,7,0,630,23,223,"{""buffer_store_b128"": 1}",
+atlas-and-block,triangles,vert,base,gfx1100,ok,64,40,106,0,1697,7152,12312,7,0,1074,31,135,"{""buffer_store_b128"": 4}",16
+atlas-and-block,triangles,vert,base,gfx1151,ok,64,39,106,0,1715,7034,12194,7,0,982,31,241,"{""buffer_store_b128"": 4}",
+atlas-and-block,triangles,vert,base,gfx1201,ok,64,38,102,0,1781,7033,12193,7,0,974,31,254,"{""buffer_store_b128"": 4}",
+atlas-and-block,triangles,vert,both,gfx1100,ok,64,47,90,0,2155,9084,14904,8,0,1353,40,212,"{""buffer_store_b128"": 5}",16
+atlas-and-block,triangles,vert,both,gfx1151,ok,64,47,90,0,2168,8898,14718,8,0,1246,40,332,"{""buffer_store_b128"": 5}",
+atlas-and-block,triangles,vert,both,gfx1201,ok,64,47,98,0,2254,8872,14612,8,0,1235,40,345,"{""buffer_store_b128"": 5}",
+atlas-and-block,triangles,vert,full,gfx1100,ok,64,53,90,0,2312,9927,16327,9,1,1456,48,225,"{""buffer_store_b128"": 6, ""s_sendmsg"": 1}",12
+atlas-and-block,triangles,vert,full,gfx1151,ok,64,52,90,0,2329,9739,16139,9,1,1341,48,355,"{""buffer_store_b128"": 6, ""s_sendmsg"": 1}",
+atlas-and-block,triangles,vert,full,gfx1201,ok,64,50,102,0,2420,9705,16005,9,1,1330,48,368,"{""buffer_store_b128"": 6, ""s_sendmsg"": 1}",
+atlas-and-block,triangles,vert,plant,gfx1100,ok,64,49,90,0,2117,8879,15979,8,0,1332,39,205,"{""buffer_store_b128"": 5, ""s_sendmsg"": 1}",12
+atlas-and-block,triangles,vert,plant,gfx1151,ok,64,47,94,0,2130,8693,15793,8,0,1226,39,323,"{""buffer_store_b128"": 5}",
+atlas-and-block,triangles,vert,plant,gfx1201,ok,64,47,98,0,2203,8668,15668,8,0,1215,39,336,"{""buffer_store_b128"": 5}",
+atlas-and-block,triangles,shadow,base,gfx1100,ok,64,29,86,0,1295,5432,10452,7,0,742,25,132,"{""buffer_store_b128"": 1}",16
+atlas-and-block,triangles,shadow,base,gfx1151,ok,64,28,86,0,1314,5315,10335,7,0,653,25,233,"{""buffer_store_b128"": 1}",
+atlas-and-block,triangles,shadow,base,gfx1201,ok,64,28,86,0,1365,5312,10292,7,0,645,25,242,"{""buffer_store_b128"": 1}",
+atlas-and-block,triangles,shadow,plant,gfx1100,ok,64,29,81,0,1223,5131,10451,7,0,703,22,124,"{""buffer_store_b128"": 1}",16
+atlas-and-block,triangles,shadow,plant,gfx1151,ok,64,28,82,0,1245,5014,10334,7,0,615,22,223,"{""buffer_store_b128"": 1}",
+atlas-and-block,triangles,shadow,plant,gfx1201,ok,64,28,87,0,1294,5014,10274,7,0,607,22,232,"{""buffer_store_b128"": 1}",
