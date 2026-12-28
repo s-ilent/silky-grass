@@ -99,22 +99,6 @@ float GrassVegetationSpecular(float3 v, float3 l, float3 n, float3 ground,
 #if defined(WG_GROUND_LIGHTMAP)
 Texture2D<float4> _GroundLightmap;
 float _GroundLightmapWidth;
-// A lightmap evaluated against the planting normal measures irradiance on
-// the upper surface, not isotropic illumination of both leaf faces. Approximate
-// an upper-hemisphere diffuse source with a small lower-hemisphere bounce floor.
-// Orient the two-sided normal to the visible face; smooth the sign at silhouettes
-// to avoid abrupt lighting flips in vertex-sampled shading. Preserve the normal
-// ground match as individual blades become unresolved from above. Above the
-// planting plane, allow two-sided diffuse fill instead of halving the
-// irradiance of upright leaves. Retain the original response below the plane.
-float GrassBakedHemisphere(float3 groundNormal, float3 bladeNormal, float3 viewDir, float detail)
-{
-    float faceSign=clamp(dot(bladeNormal,viewDir)*8,-1,1);
-    float upper=saturate(.5+.5*dot(groundNormal,bladeNormal)*faceSign);
-    float aggregateUpper=1-saturate(-dot(groundNormal,viewDir)*8);
-    upper=saturate(upper+.5*aggregateUpper);
-    return lerp(.15,1,lerp(aggregateUpper,upper,saturate(detail)));
-}
 float4 GrassLoadGroundLightmap(int2 cell)
 {
     // Full replacement Light Volumes need no inherited sample. Additive mode
@@ -144,7 +128,7 @@ float3 GrassAmbient(float3 root, float height, float3 groundNormal,
                     float3 bladeNormal, float detail, float ao
                     // SG_BAKED_LIGHT_ARGS_BEGIN
                     #if defined(WG_GROUND_LIGHTMAP)
-                    ,float4 bakedLight,float3 bakedView,out float directScale
+                    ,float4 bakedLight,out float directScale
                     #endif
                     // SG_BAKED_LIGHT_ARGS_END
                     )
@@ -152,7 +136,7 @@ float3 GrassAmbient(float3 root, float height, float3 groundNormal,
     float3 probe = max(0, ShadeSH9(half4(groundNormal,1)));
     // SG_BAKED_LIGHT_BASE_BEGIN
     #if defined(WG_GROUND_LIGHTMAP)
-    if(bakedLight.a>.5)probe=bakedLight.rgb*GrassBakedHemisphere(groundNormal,bladeNormal,bakedView,detail);
+    if(bakedLight.a>.5)probe=bakedLight.rgb;
     // Subtractive maps already include diffuse from the mixed main light.
     // Keep view-dependent specular separate: it is not stored in a lightmap.
     directScale=bakedLight.a>1.5?0:1;
