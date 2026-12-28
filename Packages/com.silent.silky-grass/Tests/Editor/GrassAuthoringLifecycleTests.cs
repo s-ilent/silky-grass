@@ -265,6 +265,74 @@ namespace SilkyGrass.Editor.Tests
             Verify(patch);Save();Reload();Verify(GrassSceneAuthoring.OwnedPatch(authoring));
         }
         [Test]
+        public void SurfaceCompressionPaddingPreservesOccupiedTexelsAndAOClassification()
+        {
+            const int w=5,h=6;
+            var geom=new ushort[w*h*4];var c=new Color32[w*h];
+            int a=0,b=5*w+4; // two occupied samples in different BC blocks
+            geom[a*4+3]=255;geom[b*4+3]=1;
+            c[a]=new Color32(31,92,11,255);c[b]=new Color32(90,41,50,255);
+            Assert.IsTrue(GrassSurfaceField.OpaqueSurface(geom,c));
+            var padded=GrassSurfaceField.SurfaceBlockPixels(w,h,geom,c);
+            Assert.AreEqual(64,padded.Length);
+            Assert.AreEqual(c[a],padded[3*8+3]);Assert.AreEqual(c[b],padded[7*8+7]);
+            Assert.AreEqual(c[b],padded[5*8+4]);
+            Assert.IsTrue(padded.All(v=>v.a==255));
+            c[b].a=254;Assert.IsFalse(GrassSurfaceField.OpaqueSurface(geom,c));
+            padded=GrassSurfaceField.SurfaceBlockPixels(w,h,geom,c);
+            Assert.AreEqual(c[b],padded[7*8+7]);
+            Assert.AreEqual(32,GrassSurfaceField.SurfaceBlockBytes(w,h,TextureFormat.DXT1));
+            Assert.AreEqual(64,GrassSurfaceField.SurfaceBlockBytes(w,h,TextureFormat.BC7));
+            Assert.IsNull(GrassSurfaceField.CompressSurface(1,1,new ushort[]{0,0,0,255},new[]{c[a]}));
+        }
+        [TestCase(false,TextureFormat.DXT1)]
+        [TestCase(true,TextureFormat.BC7)]
+        public void FieldCompressedSurfaceSurvivesReload(bool ao,TextureFormat format)
+        {
+            var s=authoring.settings;s.placementStorage=GrassPlacementStorage.SurfaceField;s.fieldResolution=.25f;
+            s.inheritGroundColor=true;s.sampleAlbedoTexture=false;s.vertexColorsAreSRGB=false;
+            s.vertexColors=ao?GrassVertexColorMode.AlbedoAndAmbientOcclusionAlpha:GrassVertexColorMode.Albedo;
+            if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
+            if(!GrassSurfaceField.CanCompressSurface(format))Assert.Ignore("Requires "+format+" sampling");
+            var ground=authoring.surfaces[0];ground.transform.localScale=new Vector3(1.25f,1,1.5f);
+            var mesh=ground.GetComponent<MeshFilter>().sharedMesh;
+            var left=new Color(.25f,.35f,.2f,ao ? .35f : 1);var right=new Color(.65f,.55f,.4f,ao ? .85f : 1);
+            mesh.colors=new[]{left,right,left,right};EditorUtility.SetDirty(mesh);
+            var groundMaterial=ground.GetComponent<MeshRenderer>().sharedMaterial;groundMaterial.color=Color.white;EditorUtility.SetDirty(groundMaterial);
+            AssetDatabase.SaveAssets();Save();var patch=Bake();
+            void Verify(GrassPatch p)
+            {
+                var tex=p.generated.OfType<Texture2D>().Single(t=>t.name=="fieldSurface");
+                Assert.AreEqual(format,tex.format);
+                Assert.AreEqual(UnityEngine.Experimental.Rendering.GraphicsFormatUtility.GetGraphicsFormat(format,false),tex.graphicsFormat);
+                Assert.AreEqual(8,tex.width);Assert.AreEqual(8,tex.height);Assert.AreEqual(1,tex.mipmapCount);
+                Assert.AreEqual(FilterMode.Point,tex.filterMode);Assert.AreEqual(TextureWrapMode.Clamp,tex.wrapMode);
+                Assert.IsFalse(GrassStorageDiagnostics.SerializedReadable(tex));
+                foreach(var m in p.Materials(false))
+                {
+                    Assert.IsTrue(m.IsKeywordEnabled("WG_SURFACE"));Assert.AreEqual(tex,m.GetTexture("_FieldColor"));
+                    Assert.AreEqual(5,m.GetVector("_FieldSize").x);Assert.AreEqual(6,m.GetVector("_FieldSize").y);
+                }
+                // Sample the actual uploaded BC texture, not its uncompressed staging data.
+                var previous=RenderTexture.active;bool srgb=GL.sRGBWrite;
+                var rt=RenderTexture.GetTemporary(8,8,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear);
+                var read=new Texture2D(8,8,TextureFormat.RGBA32,false,true);
+                try
+                {
+                    GL.sRGBWrite=false;Graphics.Blit(tex,rt);RenderTexture.active=rt;
+                    read.ReadPixels(new Rect(0,0,8,8),0,0,false);read.Apply(false,false);
+                    for(int z=0;z<6;z++)for(int x=0;x<5;x++)
+                    {
+                        var actual=read.GetPixel(x,z);var expected=Color.Lerp(left,right,(x+.5f)/5);
+                        Assert.AreEqual(expected.r,actual.r,.08f);Assert.AreEqual(expected.g,actual.g,.08f);Assert.AreEqual(expected.b,actual.b,.08f);
+                        Assert.AreEqual(expected.a,actual.a,ao ? .08f : 1f/255);
+                    }
+                }
+                finally{RenderTexture.active=previous;GL.sRGBWrite=srgb;RenderTexture.ReleaseTemporary(rt);Object.DestroyImmediate(read);}
+            }
+            Verify(patch);Save();Reload();Verify(GrassSceneAuthoring.OwnedPatch(authoring));
+        }
+        [Test]
         public void FieldDifferentMaterialMixturesRetainLookup()
         {
             var s=authoring.settings;s.placementStorage=GrassPlacementStorage.SurfaceField;s.inheritGroundColor=false;

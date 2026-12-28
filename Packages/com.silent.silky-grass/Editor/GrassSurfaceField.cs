@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using Object=UnityEngine.Object;
@@ -210,6 +211,82 @@ namespace SilkyGrass.Editor
                 if(!flat && !sameAttr && !sameColor)break;
             }
             return (first,first>=0&&flat,first>=0&&sameAttr,first>=0&&sameColor);
+        }
+        // Only occupied cells contribute AO. BC1 must never encode meaningful
+        // alpha (including constant AO below one); BC7 retains the fourth channel.
+        internal static bool OpaqueSurface(ushort[] geom,Color32[] color)
+        {
+            for(int i=0;i<color.Length;i++)if((geom[i*4+3]&255)!=0 && color[i].a!=255)return false;
+            return true;
+        }
+        internal static int BlockExtent(int n)=>(n+3)&~3;
+        internal static long SurfaceBlockBytes(int width,int height,TextureFormat format)=>
+            (long)(BlockExtent(width)/4)*(BlockExtent(height)/4)*(format==TextureFormat.DXT1?8:16);
+        internal static bool CanCompressSurface(TextureFormat format)=>
+            SystemInfo.SupportsTextureFormat(format) && SystemInfo.IsFormatSupported(GraphicsFormatUtility.GetGraphicsFormat(format,false),FormatUsage.Sample);
+        // The shader uses integer Load at the original field cell coordinates.
+        // Align only the colour image, never the placement grid. Empty cells and
+        // padding cannot shade grass, but they influence BC endpoints: extend
+        // the nearest occupied colour within each 4x4 block instead of black.
+        internal static Color32[] SurfaceBlockPixels(int width,int height,ushort[] geom,Color32[] color)
+        {
+            int w=BlockExtent(width),h=BlockExtent(height);
+            var pixels=new Color32[checked(w*h)];
+            for(int z=0;z<h;z+=4)for(int x=0;x<w;x+=4)
+            {
+                int mask=0;
+                for(int dz=0;dz<4 && z+dz<height;dz++)for(int dx=0;dx<4 && x+dx<width;dx++)
+                {
+                    int i=(z+dz)*width+x+dx;
+                    if((geom[i*4+3]&255)==0)continue;
+                    mask|=1<<(dz*4+dx);pixels[(z+dz)*w+x+dx]=color[i];
+                }
+                if(mask==65535)continue;
+                for(int k=0;k<16;k++)
+                {
+                    if((mask&(1<<k))!=0)continue;
+                    int at=(z+k/4)*w+x+k%4;
+                    if(mask==0){pixels[at]=new Color32(0,0,0,255);continue;}
+                    int nearest=0,best=7;
+                    for(int j=0;j<16;j++)if((mask&(1<<j))!=0)
+                    {
+                        int d=Math.Abs(k%4-j%4)+Math.Abs(k/4-j/4);
+                        if(d<best){best=d;nearest=j;}
+                    }
+                    pixels[at]=pixels[(z+nearest/4)*w+x+nearest%4];
+                }
+            }
+            return pixels;
+        }
+        // Compress only the shading payload; integer placement/normal/paint and
+        // lightmap-address data must retain their existing exact representation.
+        internal static Texture2D CompressSurface(int width,int height,ushort[] geom,Color32[] color)
+        {
+            var format=OpaqueSurface(geom,color)?TextureFormat.DXT1:TextureFormat.BC7;
+            if(format==TextureFormat.DXT1 && !CanCompressSurface(format))format=TextureFormat.BC7;
+            int w=BlockExtent(width),h=BlockExtent(height);
+            long bytes=SurfaceBlockBytes(width,height,format);
+            if(w>SystemInfo.maxTextureSize || h>SystemInfo.maxTextureSize || bytes>=(long)width*height*4 || !CanCompressSurface(format))return null;
+            Texture2D tex=null;
+            bool accepted=false;
+            try
+            {
+                tex=new Texture2D(w,h,TextureFormat.RGBA32,false,true);
+                tex.SetPixels32(SurfaceBlockPixels(width,height,geom,color));tex.Apply(false,false);
+                EditorUtility.CompressTexture(tex,format,TextureCompressionQuality.Best);
+                // Do not accept an unsupported/no-op conversion, gamma change,
+                // unexpected mip chain or any layout other than the requested BC.
+                if(tex.format!=format || tex.graphicsFormat!=GraphicsFormatUtility.GetGraphicsFormat(format,false) ||
+                   tex.width!=w || tex.height!=h || tex.mipmapCount!=1 || tex.GetRawTextureData<byte>().Length!=bytes)
+                    throw new InvalidOperationException("Unexpected compressed surface texture format or payload.");
+                tex.Apply(false,false);accepted=true;return tex;
+            }
+            catch(Exception ex)
+            {
+                Debug.LogWarning("Silky Grass: surface colour compression failed; retaining RGBA32. "+ex.Message);
+                return null;
+            }
+            finally{if(!accepted && tex)Object.DestroyImmediate(tex);}
         }
         // Each material class has a normalised species distribution. A shared field
         // stores only the class index, never one full surface texture per species.
@@ -448,7 +525,18 @@ namespace SilkyGrass.Editor
                     lm=sampler.lightmaps.Texture(plan.width,plan.height,bakedLight,"fieldLightmapAddress",reuseLightmapNormals);pending.Add(lm);
                 }
             }
-            return new[]{geom,UniformAttributes?null:Attr(attributes,"fieldAttributes"),colors==null||UniformColor?null:Attr(colors,"fieldSurface"),ids,weights,lm};
+            Texture2D surface=null;
+            if(colors!=null && !UniformColor)
+            {
+                progress?.Invoke("Compressing inherited surface colour / AO",.78f);
+                surface=CompressSurface(plan.width,plan.height,geometry,colors);
+                if(surface)
+                {
+                    Save(surface,"fieldSurface");BaseTextureBytes+=SurfaceBlockBytes(plan.width,plan.height,surface.format);
+                }
+                else surface=Attr(colors,"fieldSurface");
+            }
+            return new[]{geom,UniformAttributes?null:Attr(attributes,"fieldAttributes"),surface,ids,weights,lm};
         }
     }
 }

@@ -273,7 +273,7 @@ namespace SilkyGrass.Editor
             if(field!=null)
             {
                 EditorGUILayout.LabelField(Label("Field samples","Surface texels, not individual grass roots. Empty samples also occupy storage."),new GUIContent($"{field.width:N0} × {field.height:N0} · {field.resolution:0.###} m"));
-                EditorGUILayout.LabelField(Label("Uncompacted field estimate","Base texture estimate before constant-channel and mixture compaction; excludes species paint, lightmap references, geometry, materials and CPU copies. Actual texture payload is reported by the baker."),new GUIContent($"{field.Bytes(analysisSettings)/1048576.0:N2} MiB"));
+                EditorGUILayout.LabelField(Label("Uncompacted field estimate","Base texture estimate before constant-channel/mixture compaction and BC colour compression; excludes species paint, lightmap references, geometry, materials and CPU copies. Actual texture payload is reported by the baker."),new GUIContent($"{field.Bytes(analysisSettings)/1048576.0:N2} MiB"));
                 EditorGUILayout.LabelField(Label("Reference camera slots","Reference single-mixture lattice across all distance bands; compact fields may use fixed local windows. Actual mixed-species slots depend on material eligibility and species weights."),new GUIContent($"{field.Slots:N0}"));
                 EditorGUILayout.HelpBox("Procedural field: roots are reconstructed on demand. Placement edges and masks are sampled at the field spacing. Automatic placement can use triangle records for stacked surfaces.",MessageType.Info);
             }
