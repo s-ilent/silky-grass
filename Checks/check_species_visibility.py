@@ -42,7 +42,7 @@ class Visibility(unittest.TestCase):
         self.assertIn('GrassGeometryFamily.Ribbon || family==GrassGeometryFamily.FoldedBlade || family==GrassGeometryFamily.Tuft',policy)
         self.assertIn('GrassSurfaceField.Windows(distances,spacing)',b)
         self.assertIn('GrassSpeciesVisibility.Uniform(entry.distances)',b)
-        self.assertIn('GrassTrianglePlacement.Windows(distances)',b)
+        self.assertIn('var windows=bucket.windows',b)
         self.assertIn('GrassSpeciesVisibility.Uniform(distances)',b)
         self.assertIn('GrassSpeciesVisibility.Uniform(Distances)',b)
         self.assertIn('bounds.min.x-visibility.z',b)

@@ -13,6 +13,7 @@ namespace SilkyGrass.Editor
     {
         readonly Dictionary<Texture2D,Image> images=new Dictionary<Texture2D,Image>();
         readonly HashSet<int> unavailable=new HashSet<int>();
+        readonly HashSet<Renderer> missingUV=new HashSet<Renderer>();
         readonly int limit;
         bool? subtractive;
         internal GrassGroundLightmap(int limit)
@@ -85,9 +86,11 @@ namespace SilkyGrass.Editor
             }
             finally {RenderTexture.active=old;GL.sRGBWrite=oldSRGB;if(read)Object.DestroyImmediate(read);if(rt)RenderTexture.ReleaseTemporary(rt);}
         }
-        internal Source Get(int index,Vector4 st,bool hasUV)
+        internal Source Get(int index,Vector4 st,bool hasUV,Renderer renderer=null)
         {
             var data=Find(index);
+            if(!hasUV && data!=null && data.lightmapColor && renderer && missingUV.Add(renderer))
+                Debug.LogWarning("Silky Grass: "+renderer.name+" has a baked lightmap but no complete UV2 channel. Grass uses ambient fallback for this mesh; provide valid lightmap UVs.",renderer);
             if(!hasUV || data==null || !data.lightmapColor || !NativeHDR(data.lightmapColor) || !SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf) || !SystemInfo.SupportsTextureFormat(TextureFormat.RGBAHalf))return default;
             // Do not guess RGBM/dLDR encoding or custom Bakery directional modes.
             if(unavailable.Contains(index))return default;

@@ -26,7 +26,7 @@ class InspectorRefinement(unittest.TestCase):
         self.assertIn('for(int group=0;group<Groups.Length;group++)',draw)
         self.assertIn('EditorGUILayout.LabelField(Headings[group],EditorStyles.boldLabel)',draw)
         self.assertIn('EditorGUILayout.LabelField("Other",EditorStyles.boldLabel)',draw)
-        self.assertIn('GrassMaterialGUI.Draw((MaterialEditor)materialEditor,MaterialEditor.GetMaterialProperties(mats),true)',I)
+        self.assertIn('GrassMaterialGUI.Draw((MaterialEditor)materialEditor,MaterialEditor.GetMaterialProperties(mats),true,inheritGroundColor)',I)
         self.assertNotIn('materialTab',I)
     def test_feature_toggles_do_not_remove_control_rows(self):
         draw=M.split('internal static void Draw(',1)[1].split('internal static void CopyTransmission',1)[0]

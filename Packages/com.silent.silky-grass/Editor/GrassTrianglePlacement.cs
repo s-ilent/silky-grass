@@ -149,7 +149,7 @@ namespace SilkyGrass.Editor
             {
                 var mesh=f.sharedMesh;var vertices=mesh.vertices;var matrix=f.transform.localToWorldMatrix;
                 for(int i=0;i<vertices.Length;i++)vertices[i]=matrix.MultiplyPoint3x4(vertices[i]);
-                var lmUV=mesh.uv2;var renderer=f.GetComponent<MeshRenderer>();var lm=sampler.lightmaps.Get(renderer.lightmapIndex,renderer.lightmapScaleOffset,lmUV.Length==vertices.Length);
+                var lmUV=mesh.uv2;var renderer=f.GetComponent<MeshRenderer>();var lm=sampler.lightmaps.Get(renderer.lightmapIndex,renderer.lightmapScaleOffset,lmUV.Length==vertices.Length,renderer);
                 var normals=mesh.normals;var uv=mesh.uv;var vc=mesh.colors;
                 bool hasUV=uv.Length==vertices.Length,hasVC=vc.Length==vertices.Length,hasN=normals.Length==vertices.Length;
                 if(s.inheritSurfaceNormal&&hasN){var nm=matrix.inverse.transpose;for(int i=0;i<normals.Length;i++)normals[i]=nm.MultiplyVector(normals[i]).normalized;}

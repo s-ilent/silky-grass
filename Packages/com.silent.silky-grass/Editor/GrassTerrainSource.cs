@@ -73,7 +73,9 @@ namespace SilkyGrass.Editor
         {
             if(alpha==null || i>=alpha.GetLength(2))return 0;
             int w=alpha.GetLength(1),h=alpha.GetLength(0);
-            float x=Mathf.Clamp(uv.x*w-.5f,0,w-1),z=Mathf.Clamp(uv.y*h-.5f,0,h-1);
+            // Built-in TerrainSplatmapCommon samples the first and last control
+            // texel centres at the terrain edges (uv*(size-1)+.5 in texture space).
+            float x=Mathf.Clamp01(uv.x)*(w-1),z=Mathf.Clamp01(uv.y)*(h-1);
             int x0=Mathf.FloorToInt(x),z0=Mathf.FloorToInt(z),x1=Mathf.Min(x0+1,w-1),z1=Mathf.Min(z0+1,h-1);
             return Mathf.Lerp(Mathf.Lerp(alpha[z0,x0,i],alpha[z0,x1,i],x-x0),Mathf.Lerp(alpha[z1,x0,i],alpha[z1,x1,i],x-x0),z-z0);
         }

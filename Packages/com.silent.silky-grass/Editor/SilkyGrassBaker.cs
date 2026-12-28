@@ -554,7 +554,7 @@ namespace SilkyGrass.Editor
                 progress?.Invoke($"Planting surface {sourceIndex+1} of {filters.Length+(terrains?.Length??0)}: {f.name}",.1f+.4f*sourceIndex++/Mathf.Max(1,filters.Length+(terrains?.Length??0)));
                 var mesh=f.sharedMesh;if(!mesh.isReadable)throw new InvalidOperationException("Mesh "+mesh.name+" is not readable. Enable Read/Write in its model importer.");var verts=mesh.vertices;var matrix=f.transform.localToWorldMatrix;var mats=f.GetComponent<MeshRenderer>().sharedMaterials;
                 for(int i=0;i<verts.Length;i++)verts[i]=matrix.MultiplyPoint3x4(verts[i]);
-                var lmUV=mesh.uv2;var renderer=f.GetComponent<MeshRenderer>();var lm=candidateLimit==0?sampler.lightmaps.Get(renderer.lightmapIndex,renderer.lightmapScaleOffset,lmUV.Length==verts.Length):default;
+                var lmUV=mesh.uv2;var renderer=f.GetComponent<MeshRenderer>();var lm=candidateLimit==0?sampler.lightmaps.Get(renderer.lightmapIndex,renderer.lightmapScaleOffset,lmUV.Length==verts.Length,renderer):default;
                 var uv=mesh.uv;var colors=mesh.colors;var normals=mesh.normals;
                 bool hasUV=uv.Length==verts.Length,hasColors=colors.Length==verts.Length,hasNormals=normals.Length==verts.Length;
                 var normalMatrix=matrix.inverse.transpose;
