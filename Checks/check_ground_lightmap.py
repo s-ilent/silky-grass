@@ -1,4 +1,5 @@
 """Reference math and integration contracts for optional ground lightmap inheritance."""
+import random
 import unittest, math, struct
 from pathlib import Path
 from plant_variant import forward_only
@@ -58,6 +59,18 @@ class GroundLight(unittest.TestCase):
         for a,b in zip(base,(2.6,3.3,4.15)):self.assertAlmostEqual(a,b)
     def test_hdr_half(self):
         for v in (0,.25,1,4,20,65504):self.assertEqual(struct.unpack('<e',struct.pack('<e',v))[0],v)
+    def test_atlas_address_equivalence(self):
+        # Root and triangle atlases use power-of-two widths; the field uses
+        # arbitrary rectangular dimensions. All addresses identify the same texel.
+        rng=random.Random(938)
+        for shift in range(11):
+            w=1<<shift
+            for i in (0,w-1,w,w+1,16777215,*[rng.randrange(1<<24) for _ in range(1000)]):
+                self.assertEqual((i&(w-1),i>>shift),(i%w,i//w))
+        for w in (1,3,17,256,257,2404,8192):
+            for _ in range(1000):
+                x=rng.randrange(w);y=rng.randrange(8192);i=y*w+x
+                self.assertEqual((x,y),(i%w,i//w))
     def test_source_contract(self):
         e=P/'Editor'; sh=P/'Shaders'; sampler=(e/'GrassGroundLightmap.cs').read_text();baker=(e/'SilkyGrassBaker.cs').read_text();field=(e/'GrassSurfaceField.cs').read_text();tri=(e/'GrassTrianglePlacement.cs').read_text();analysis=(e/'GrassSourceAnalysis.cs').read_text()
         for s in (baker,field,tri):
@@ -74,5 +87,8 @@ class GroundLight(unittest.TestCase):
             self.assertNotIn('WG_GROUND_LIGHTMAP',forward_only(s))
         self.assertIn('if(bakedLight.a>.5)probe=bakedLight.rgb*GrassBakedHemisphere', (sh/'GrassLighting.cginc').read_text())
         self.assertIn('bakedLightIndex=geometryId',(sh/'GrassTriangles.cginc').read_text())
-        self.assertIn('bakedLightIndex=(uint)cell.y*(uint)_FieldSize.x+(uint)cell.x',(sh/'GrassField.cginc').read_text())
+        self.assertIn('bakedLightCell=cell',(sh/'GrassField.cginc').read_text())
+        self.assertIn('GrassLoadGroundLightmap(bakedLightCell)',(sh/'SilkyGrassField.shader').read_text())
+        self.assertIn('index & (width-1u),index >> (uint)firstbithigh(width)',(sh/'GrassLighting.cginc').read_text())
+        self.assertIn('return _GroundLightmap.Load(int3(cell,0))',(sh/'GrassLighting.cginc').read_text())
 if __name__=='__main__':unittest.main(verbosity=2)

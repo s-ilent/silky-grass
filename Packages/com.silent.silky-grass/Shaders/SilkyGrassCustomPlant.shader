@@ -11,7 +11,6 @@ Shader "Silky Grass/Opaque Custom Plant"
         _SpecularStrength("Specular strength",Range(0,1))=.8
         _SpecularRoughness("Specular roughness",Range(.4,1))=.48
         _SpecularFiltering("Distant highlight filtering",Range(0,1))=1
-        [HideInInspector] _SpecularModel("Specular comparison model",Float)=1
         [Toggle(WG_TRANSMISSION)] _Transmission("Transmission",Float)=0
         _TransmissionStrength("Transmission strength",Range(0,1))=.5
         _TransmissionColor("Transmission colour",Color)=(1,.85,.45,1)
@@ -403,7 +402,7 @@ Shader "Silky Grass/Opaque Custom Plant"
                 // width/distance for filtering. No change to geometry or coverage.
                 float specularFade=1-smoothstep(_Distances.x,_Distances.z,d);
                 o.specular=GrassVegetationSpecular(GrassSpecularView(world),lightDir,n,groundNormal,
-                    projected,screenDetail,d,specularFade,surface.a,t);
+                    projected,d,specularFade,surface.a,t);
                 // SG_SPECULAR_FILTERED_END
                 #endif
                 // SG_BAKED_LIGHT_VERTEX_BEGIN

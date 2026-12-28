@@ -253,7 +253,7 @@ namespace SilkyGrass.Editor.Tests
         [TestCase(GrassPlacementStorage.ExplicitRoots)]
         [TestCase(GrassPlacementStorage.SurfaceField)]
         [TestCase(GrassPlacementStorage.TriangleRecords)]
-        public void SpecularComparisonModesRender(GrassPlacementStorage storage)
+        public void FilteredSpecularRenders(GrassPlacementStorage storage)
         {
             authoring.settings.placementStorage=storage;
             Object.FindObjectOfType<Light>().transform.rotation=Quaternion.Euler(8f,-35f,0f);
@@ -264,20 +264,15 @@ namespace SilkyGrass.Editor.Tests
             Assert.IsNotEmpty(materials);
             foreach(var m in materials)
             {
-                Assert.IsTrue(m.HasProperty("_SpecularModel"));
-                Assert.AreEqual(1f,m.GetFloat("_SpecularModel"));
+                Assert.IsFalse(m.HasProperty("_SpecularModel"));
                 m.SetFloat("_Specular",1f);m.EnableKeyword("WG_SPECULAR");
                 m.SetFloat("_SpecularFiltering",1f);
             }
-            foreach(float mode in new[]{0f,1f,2f})
-            {
-                foreach(var m in materials)m.SetFloat("_SpecularModel",mode);
-                double r,g,b;
-                var luma=RenderCropLuma(out r,out g,out b);
-                Assert.Greater(luma,.01,"Unexpected dark output for mode "+mode);
-                Assert.AreEqual(0,CountMagentaPixels(),"Possible shader compilation failure for mode "+mode);
-                Assert.IsTrue(materials.All(m=>!ShaderUtil.ShaderHasError(m.shader)));
-            }
+            double r,g,b;
+            var luma=RenderCropLuma(out r,out g,out b);
+            Assert.Greater(luma,.01,"Unexpected dark filtered specular output");
+            Assert.AreEqual(0,CountMagentaPixels(),"Possible shader compilation failure");
+            Assert.IsTrue(materials.All(m=>!ShaderUtil.ShaderHasError(m.shader)));
         }
 
         [Test]

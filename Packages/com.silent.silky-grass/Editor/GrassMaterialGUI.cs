@@ -37,7 +37,6 @@ namespace SilkyGrass.Editor
                 C("_SpecularStrength","Strength","Scale dielectric reflection. Filtered highlights respect root darkening and baked ambient occlusion. Zero removes the highlight."),
                 C("_SpecularRoughness","Roughness","Lower values give brighter, tighter highlights. The minimum is limited to 0.4 to avoid very sharp vertex-sampled highlights."),
                 C("_SpecularFiltering","Highlight filtering","Broaden highlights and converge blade normals towards the planting surface as blades become subpixel or distant. Highlights also fade before the far LOD."),
-                C("_SpecularModel","Specular comparison model","Internal benchmark selector."),
                 C("_Transmission","Transmission","Add light scattered through thin blades when viewed towards the main light. Grass stays opaque."),
                 C("_TransmissionStrength","Strength","Amount of transmitted main-light illumination, in addition to diffuse light."),
                 C("_TransmissionColor","Colour","Tint the transmitted light. Multiplies the blade colour and the main light colour."),

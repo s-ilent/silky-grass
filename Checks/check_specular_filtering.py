@@ -29,15 +29,13 @@ class Filtering(unittest.TestCase):
     def test_normal_sign_and_finite(self):
         for _ in range(12000):
             v,l,n,g=unit(),unit(),unit(),unit();px=R.uniform(0,10);d=R.uniform(0,48);r=R.uniform(.4,1)
-            for mode in (1,2):
+            for mode in (1,):
                 a=filtered(v,l,n,g,px,d,mode,r);b=filtered(v,l,[-x for x in n],g,px,d,mode,r)
                 self.assertTrue(math.isfinite(a) and a>=0)
                 self.assertAlmostEqual(a,b,places=12)
     def test_unresolved_normal_convergence(self):
         v=[.6,.8,0];l=[-.6,.8,0];g=[0,1,0]
         vals=[filtered(v,l,unit(),g,.5,18) for _ in range(1000)]
-        self.assertAlmostEqual(max(vals)-min(vals),0,places=12)
-        vals=[filtered(v,l,unit(),g,8,0,2) for _ in range(1000)]
         self.assertAlmostEqual(max(vals)-min(vals),0,places=12)
     def test_peak_and_occlusion(self):
         n=[0,1,0];v=n;l=n
@@ -54,10 +52,13 @@ class Filtering(unittest.TestCase):
         for name,digest in json.loads((Path(__file__).parent/'specular_preview21_sha256.json').read_text()).items():
             s=(P/'Shaders'/name).read_text();self.assertEqual(hashlib.sha256(forward_only(s).replace("SilkyGrass","WorldGrass").replace("Silky Grass","World Grass").replace("silky-grass","world-grass").replace("SG_","WG_").encode()).hexdigest(),digest,name)
             if name.endswith('.shader'):
-                self.assertIn('_SpecularModel("Specular comparison model",Float)=1',s)
+                self.assertNotIn('_SpecularModel',s)
                 self.assertEqual(s.count('GrassVegetationSpecular('),1)
                 self.assertNotIn('GrassVegetationSpecular',(P/'Shaders'/(name[:-7]+'Shadow.cginc')).read_text())
                 self.assertEqual(s.count('#pragma shader_feature_local _ WG_SPECULAR'),1)
-        self.assertIn('UNITY_BRANCH if (_SpecularModel < .5)',(P/'Shaders/GrassLighting.cginc').read_text())
+        lighting=(P/'Shaders/GrassLighting.cginc').read_text()
+        self.assertNotIn('_SpecularModel',lighting)
+        self.assertIn('max(variance,.22)',lighting)
+        self.assertNotIn('legacyScreenDetail',lighting)
         self.assertFalse((P/'Editor/GrassSpecularBenchmark.cs').exists())
 if __name__=='__main__':unittest.main(verbosity=2)

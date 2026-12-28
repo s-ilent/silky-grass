@@ -61,16 +61,11 @@ float GrassSpecular(float3 v, float3 l, float3 n, float screenDetail, float dist
     return D*V*F*NoL*saturate(_SpecularStrength)*saturate(distanceFade);
 }
 // SG_SPECULAR_FILTERED_BEGIN
-// A/B/C benchmark selector, uniform per material. No additional keyword variants.
-float _SpecularModel;
+// Production filtered vegetation response. Retire the unused A/B/C branches.
 float GrassVegetationSpecular(float3 v, float3 l, float3 n, float3 ground,
-                             float projectedWidth, float legacyScreenDetail,
+                             float projectedWidth,
                              float distanceToRoot, float fade, float ao, float bladeT)
 {
-    // The original lobe is deliberately retained as an exact comparison path.
-    UNITY_BRANCH if (_SpecularModel < .5)
-        return GrassSpecular(v,l,n,legacyScreenDetail,fade);
-
     // Independent of the density LOD toggle. Use the existing stereo-stable
     // nominal projected width; no derivatives or extra texture fetches.
     float unresolved=1-smoothstep(1,4,projectedWidth);
@@ -83,16 +78,13 @@ float GrassVegetationSpecular(float3 v, float3 l, float3 n, float3 ground,
     n=(nv<0 || (nv==0 && dot(n,l)<0)) ? -n : n;
     ground=(gv<0 || (gv==0 && dot(ground,l)<0)) ? -ground : ground;
     float retain=lerp(1,(1-variance)*smoothstep(0,.2,abs(nv)),filter);
-    // C: purely terrain-aligned broad sheen, to isolate aggregate response.
-    // B: detailed near normals converge to a common local ground normal.
-    bool aggregate=_SpecularModel>1.5;
-    retain=aggregate?0:retain;
+    // Detailed near normals converge to a common local ground normal.
     float3 blended=lerp(ground,n,retain);
     blended*=rsqrt(max(dot(blended,blended),1e-8));
     // Perceptual roughness is broadened by unresolved variation, with a small
     // baseline broadening for vertex-sampled highlights. The original control
     // still scales the amount of filtering inside GrassSpecular.
-    float roughnessVariance=max(variance,aggregate?.65:.22);
+    float roughnessVariance=max(variance,.22);
     // Specular occlusion follows the root darkening and inherited AO rather
     // than tinting dielectric reflection by diffuse albedo.
     float root=1-saturate(bladeT);
@@ -120,7 +112,7 @@ float GrassBakedHemisphere(float3 groundNormal, float3 bladeNormal, float3 viewD
     float aggregateUpper=1-saturate(-dot(groundNormal,viewDir)*8);
     return lerp(.15,1,lerp(aggregateUpper,upper,saturate(detail)));
 }
-float4 GrassLoadGroundLightmap(uint index)
+float4 GrassLoadGroundLightmap(int2 cell)
 {
     // Full replacement Light Volumes need no inherited sample. Additive mode
     // deliberately uses the baked base, and partial replacement blends from it.
@@ -131,8 +123,14 @@ float4 GrassLoadGroundLightmap(uint index)
     if(_LVMode<=.5 && _LVInfluence>=1 && LightVolumesEnabled()>0)return 0;
     #endif
     #endif
+    return _GroundLightmap.Load(int3(cell,0));
+}
+float4 GrassLoadGroundLightmap(uint index)
+{
+    // Explicit roots and triangle geometry use power-of-two atlas widths.
+    // Surface fields instead pass the original (potentially non-power-of-two) cell.
     uint width=(uint)_GroundLightmapWidth;
-    return _GroundLightmap.Load(int3(index%width,index/width,0));
+    return GrassLoadGroundLightmap(int2(index & (width-1u),index >> (uint)firstbithigh(width)));
 }
 #endif
 // SG_BAKED_LIGHT_SHARED_END
