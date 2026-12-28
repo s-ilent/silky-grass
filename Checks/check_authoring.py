@@ -54,8 +54,8 @@ class Authoring(unittest.TestCase):
         self.assertIn('GlobalObjectId.GetGlobalObjectIdSlow',A)
     def test_commit_order_and_rollback(self):
         commit=A.split('internal void Commit',1)[1].split('internal bool OutputIsCurrent',1)[0]
-        self.assertLess(commit.index('StorePending(pending)'),commit.index('AssetDatabase.SaveAssets()'))
-        self.assertLess(commit.index('AssetDatabase.SaveAssets()'),commit.index('DestroyImmediate(previous)'))
+        self.assertLess(commit.index('StorePending(pending,false)'),commit.index('AssetDatabase.SaveAssetIfDirty(this)'))
+        self.assertLess(commit.index('AssetDatabase.SaveAssetIfDirty(this)'),commit.index('DestroyImmediate(previous)'))
         self.assertIn('retired=oldRetired',commit)
         self.assertNotIn('RemoveObjectFromAsset',commit)
         self.assertIn('if(committed)',B)

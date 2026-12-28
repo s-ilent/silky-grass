@@ -10,6 +10,9 @@ using Object = UnityEngine.Object;
 namespace SilkyGrass.Editor
 {
     // Authoring-only asset. Rendered scene objects have no dependency on an authoring behaviour.
+    // The main asset owns large generated mesh and texture subassets. Avoid
+    // expanding their byte streams to YAML in Force Text projects.
+    [PreferBinarySerialization]
     [CreateAssetMenu(menuName="Silky Grass/Grass Patch", fileName="Grass Patch")]
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "WorldGrass.Editor", "WorldGrass.Editor", "GrassPatch")]
     public sealed class GrassPatch : ScriptableObject
@@ -207,11 +210,11 @@ namespace SilkyGrass.Editor
                     output.transform.SetParent(owner.transform,true);
                     foreach(var entry in sharedBounds)FitCarrierBounds(entry.transform,entry.bounds);
                 }
-                StorePending(pending);
+                StorePending(pending,false);
                 RememberCurrent();
                 retired=(retired??Array.Empty<Object>()).Concat(old??Array.Empty<Object>()).Distinct().ToArray();
                 generated=pending.ToArray();bakedRecipe=Recipe;bakedSourceFingerprint=sourceFingerprint;bakedHierarchy=HierarchySignature(output);bakedInheritGroundColor=settings.inheritGroundColor;rootCount=roots;blockCount=blocks;rendererCount=renderers;
-                EditorUtility.SetDirty(this);AssetDatabase.SaveAssets();
+                EditorUtility.SetDirty(this);AssetDatabase.SaveAssetIfDirty(this);
             }
             catch
             {
@@ -228,7 +231,7 @@ namespace SilkyGrass.Editor
         // AddObjectToAsset changes the in-memory asset. The import database can still
         // report the old main/sub-asset classification until that file is saved.
         // Do not destroy an otherwise valid bake based on a pre-save IsSubAsset result.
-        internal void StorePending(List<Object> pending)
+        internal void StorePending(List<Object> pending,bool saveReadability=true)
         {
             string path=AssetDatabase.GetAssetPath(this);
             if(string.IsNullOrEmpty(path) || !path.StartsWith("Assets/",StringComparison.Ordinal) ||
@@ -284,7 +287,7 @@ namespace SilkyGrass.Editor
                     EditorUtility.SetDirty(texture);changed=true;
                 }
             }
-            if(changed){EditorUtility.SetDirty(this);AssetDatabase.SaveAssetIfDirty(this);}
+            if(changed){EditorUtility.SetDirty(this);if(saveReadability)AssetDatabase.SaveAssetIfDirty(this);}
             if(unsupported)Debug.LogWarning("Silky Grass: this Unity version does not expose the generated texture readability flag. Those textures remain readable.",this);
         }
         void RememberCurrent()

@@ -816,6 +816,7 @@ namespace SilkyGrass.Editor
         }
         internal static GameObject BakePatch(IEnumerable<MeshFilter> sources,GrassSettings s,GrassPatch patch,Action<string,float> progress=null,IEnumerable<Terrain> terrainSources=null)
         {
+            var bakeClock=System.Diagnostics.Stopwatch.StartNew();
             progress?.Invoke("Checking settings and scene",0);
             var previous=patch.FindOutput();
             var profiles=ValidateProfiles(s);
@@ -830,7 +831,12 @@ namespace SilkyGrass.Editor
             var filters=OrderedSources(sources);var terrains=OrderedTerrains(terrainSources);
             if(terrains.Any(t=>t.gameObject.scene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene()))throw new InvalidOperationException("All terrains must be in the active scene.");
             if(filters.Any(f=>f.gameObject.scene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene()))throw new InvalidOperationException("All sources must be in the active scene.");
-            var sourceAnalysis=GrassSourceAnalysis.Capture(filters,s,terrains);
+            double setupSeconds=bakeClock.Elapsed.TotalSeconds;
+            progress?.Invoke("Analysing planting surfaces",.08f);
+            var terrainSnapshots=GrassSurfaceField.Unsupported(s)==null && s.placementStorage!=GrassPlacementStorage.ExplicitRoots && s.placementStorage!=GrassPlacementStorage.TriangleRecords
+                ?new Dictionary<Terrain,GrassTerrainSource>():null;
+            var sourceAnalysis=GrassSourceAnalysis.Capture(filters,s,terrains,terrainSnapshots);
+            double analysisSeconds=bakeClock.Elapsed.TotalSeconds-setupSeconds;
             if(s.placementStorage==GrassPlacementStorage.TriangleRecords || (s.placementStorage==GrassPlacementStorage.Auto && GrassSurfaceField.Unsupported(s)!=null && GrassTrianglePlacement.Unsupported(s)==null))
                 return BakeTriangles(b,filters,terrains,patch,previous,sourceAnalysis,sampler,placement,progress);
             if(GrassSurfaceField.Requested(s,sourceAnalysis))
@@ -838,19 +844,22 @@ namespace SilkyGrass.Editor
                 // Prefer fields for ordinary lawns regardless of candidate count.
                 // If a single-valued field cannot represent stacked geometry, use
                 // procedural triangles, never the oversized explicit-root path.
-                try{return BakeField(b,filters,terrains,patch,previous,sourceAnalysis,sampler,placement,progress);}
+                try{return BakeField(b,filters,terrains,patch,previous,sourceAnalysis,sampler,placement,progress,bakeClock,setupSeconds,analysisSeconds,terrainSnapshots);}
                 catch(GrassSurfaceField.OverlappingSurfacesException) when(s.placementStorage==GrassPlacementStorage.Auto)
                 {
+                    terrainSnapshots?.Clear();
                     return BakeTriangles(b,filters,terrains,patch,previous,sourceAnalysis,sampler,placement,progress);
                 }
                 catch(GrassSurfaceField.FieldExtentException) when(s.placementStorage==GrassPlacementStorage.Auto)
                 {
+                    terrainSnapshots?.Clear();
                     return BakeTriangles(b,filters,terrains,patch,previous,sourceAnalysis,sampler,placement,progress);
                 }
                 catch(GrassSurfaceField.EmptyFieldException) when(s.placementStorage==GrassPlacementStorage.Auto)
                 {
                     // Sub-texel verges or painted islands may contain eligible triangle area
                     // even if they miss every field sample. Try the geometry representation.
+                    terrainSnapshots?.Clear();
                     return BakeTriangles(b,filters,terrains,patch,previous,sourceAnalysis,sampler,placement,progress);
                 }
             }
@@ -944,18 +953,25 @@ namespace SilkyGrass.Editor
                 AssetDatabase.SaveAssets();throw;
             }
         }
-        static GameObject BakeField(Baker b,MeshFilter[] filters,Terrain[] terrains,GrassPatch patch,GameObject previous,GrassSourceAnalysis analysis,GrassSurfaceSampler sampler,GrassPlacementMask placement,Action<string,float> progress)
+        static GameObject BakeField(Baker b,MeshFilter[] filters,Terrain[] terrains,GrassPatch patch,GameObject previous,GrassSourceAnalysis analysis,GrassSurfaceSampler sampler,GrassPlacementMask placement,Action<string,float> progress,System.Diagnostics.Stopwatch bakeClock,double setupSeconds,double analysisSeconds,Dictionary<Terrain,GrassTerrainSource> terrainSnapshots)
         {
+            double begin=bakeClock.Elapsed.TotalSeconds;
             var s=b.s;var plan=GrassSurfaceField.MakePlan(s,analysis);
             if(s.useLightVolumes)GrassLightVolumes.Generate(false,true);
             var fieldShader=GrassLightVolumes.GetFieldShader(s.useLightVolumes);
             var field=new GrassSurfaceField(plan,s,sampler,placement,progress);
-            progress?.Invoke("Rasterizing compact surface field",.2f);field.Fill(filters,terrains);
+            double fieldSetupSeconds=bakeClock.Elapsed.TotalSeconds-begin;
+            double rasterBegin=bakeClock.Elapsed.TotalSeconds;
+            progress?.Invoke("Rasterizing compact surface field",.2f);field.Fill(filters,terrains,terrainSnapshots);terrainSnapshots?.Clear();
+            double rasterSeconds=bakeClock.Elapsed.TotalSeconds-rasterBegin;
             bool committed=false;
             try
             {
                 b.root=new GameObject(patch.name);b.root.SetActive(false);
+                double packBegin=bakeClock.Elapsed.TotalSeconds;
                 progress?.Invoke("Packing surface field textures",.6f);var textures=field.Textures(b.pending);
+                double packSeconds=bakeClock.Elapsed.TotalSeconds-packBegin;
+                double rendererBegin=bakeClock.Elapsed.TotalSeconds;
                 var group=b.Group("Surface Field",b.root.transform);
                 var bounds=plan.bounds;bounds.Expand(new Vector3(2*(b.HeightMax+2*b.WidthMax+plan.resolution+.1f),2*(b.HeightMax+Mathf.Abs(s.rootOffset)+plan.resolution*plan.gradient+.1f),2*(b.HeightMax+2*b.WidthMax+plan.resolution+.1f)));
                 // World-space carrier bounds cover only the represented field. The same
@@ -1023,13 +1039,25 @@ namespace SilkyGrass.Editor
                     }
                 }
                 b.pending.Remove(prototype);Object.DestroyImmediate(prototype);
+                double rendererSeconds=bakeClock.Elapsed.TotalSeconds-rendererBegin;
+                double saveBegin=bakeClock.Elapsed.TotalSeconds;
                 progress?.Invoke("Saving generated surface field",.95f);
                 GrassMaterialGUI.CopyLiveSettings(patch,b.pending.OfType<Material>());
                 int estimated=(int)Math.Min(int.MaxValue,Math.Round(field.expectedRoots));
                 patch.Commit(b.root,b.pending,previous,estimated,field.occupied,(int)b.rendererCount,analysis.fingerprint);committed=true;
                 patch.RememberBuildAnalysis(analysis,s,plan);
                 patch.RememberAppearance();if(!patch.SceneManaged)AssetDatabase.SaveAssetIfDirty(patch);
+                Debug.Log($"Silky Grass bake timing: {bakeClock.Elapsed.TotalSeconds:F2}s total; setup {setupSeconds:F2}s, source analysis {analysisSeconds:F2}s, field setup {fieldSetupSeconds:F2}s, raster {rasterSeconds:F2}s, texture packing {packSeconds:F2}s, carriers {rendererSeconds:F2}s, save {bakeClock.Elapsed.TotalSeconds-saveBegin:F2}s. Grid {plan.width}x{plan.height} at {plan.resolution:0.###}m.",b.root);
                 Debug.Log($"Silky Grass field: {field.occupied:N0}/{plan.Samples:N0} occupied samples; ~{field.expectedRoots:N0} world roots (procedural); {(field.BaseTextureBytes+field.PaintBytes+field.LightmapBytes)/1048576.0:F2} MiB field data; {totalSlots:N0} camera candidate slots; {b.rendererCount:N0} renderers.",b.root);
+                long carrierBytes=0;
+                foreach(var mesh in b.pending.OfType<Mesh>())
+                {
+                    for(int stream=0;stream<mesh.vertexBufferCount;stream++)carrierBytes+=(long)mesh.vertexCount*mesh.GetVertexBufferStride(stream);
+                    for(int sub=0;sub<mesh.subMeshCount;sub++)carrierBytes+=(long)mesh.GetIndexCount(sub)*(mesh.indexFormat==IndexFormat.UInt16?2:4);
+                }
+                string path=AssetDatabase.GetAssetPath(patch);
+                string editorSize=System.IO.File.Exists(path)?$"{new System.IO.FileInfo(path).Length/1048576.0:F2} MiB":"unavailable";
+                Debug.Log($"Silky Grass storage: {carrierBytes/1048576.0:F2} MiB current carrier vertex/index payload; editor asset {editorSize}; {patch.retired?.Count(o=>o!=null)??0} retired subassets pending safe cleanup. Editor asset size is not the VRChat bundle size.",b.root);
                 return b.root;
             }
             catch

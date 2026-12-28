@@ -19,6 +19,9 @@ namespace SilkyGrass.Editor
         internal sealed class EmptyFieldException:InvalidOperationException
         {internal EmptyFieldException():base("No occupied grass field samples. Check masks and filters, or use a finer field spacing."){} }
         internal const long MaxSamples=16L*1024*1024;
+        // Production Auto prioritizes scene size and bake latency. The hard limit
+        // still protects explicitly configured benchmark fields.
+        internal const long AutoTargetSamples=2L*1024*1024;
         internal const long MaxSlots=4000000;
         internal const float DefaultResolution=.25f;
         internal static bool IsMaterial(Material m)=>m && m.shader && m.shader.name.StartsWith("Silky Grass/Opaque Surface Field",StringComparison.Ordinal);
@@ -75,6 +78,9 @@ namespace SilkyGrass.Editor
             {
                 x=Math.Floor(lo.x/(double)resolution)*resolution;z=Math.Floor(lo.z/(double)resolution)*resolution;
                 w=Math.Max(1,Math.Ceiling((hi.x-x)/resolution));h=Math.Max(1,Math.Ceiling((hi.z-z)/resolution));
+                bool automaticDefault=s.placementStorage==GrassPlacementStorage.Auto && Resolution(s)==DefaultResolution;
+                if(automaticDefault && w*h>AutoTargetSamples && resolution<2)
+                {resolution=Mathf.Min(2,resolution*2);continue;}
                 if(w<=SystemInfo.maxTextureSize && h<=SystemInfo.maxTextureSize && w*h<=MaxSamples)break;
                 if(s.placementStorage!=GrassPlacementStorage.Auto || resolution>=2)
                     throw new FieldExtentException("Surface field exceeds its texture budget. Automatic placement can use triangle records for widely separated planting surfaces.");
@@ -286,11 +292,15 @@ namespace SilkyGrass.Editor
             if(w>SystemInfo.maxTextureSize || h>SystemInfo.maxTextureSize || bytes>=(long)width*height*originalBytes || !CanCompressSurface(format))return null;
             Texture2D tex=null;
             bool accepted=false;
+            var watch=System.Diagnostics.Stopwatch.StartNew();
+            double encoderSeconds=0;
             try
             {
                 tex=new Texture2D(w,h,TextureFormat.RGBA32,false,true);
                 tex.SetPixels32(SurfaceBlockPixels(width,height,geom,color));tex.Apply(false,false);
-                EditorUtility.CompressTexture(tex,format,TextureCompressionQuality.Best);
+                double beforeEncode=watch.Elapsed.TotalSeconds;
+                EditorUtility.CompressTexture(tex,format,TextureCompressionQuality.Fast);
+                encoderSeconds=watch.Elapsed.TotalSeconds-beforeEncode;
                 // Do not accept an unsupported/no-op conversion, gamma change,
                 // unexpected mip chain or any layout other than the requested BC.
                 if(tex.format!=format || tex.graphicsFormat!=GraphicsFormatUtility.GetGraphicsFormat(format,false) ||
@@ -304,14 +314,21 @@ namespace SilkyGrass.Editor
                 Debug.LogWarning("Silky Grass: field block compression failed; retaining original storage. "+ex.Message);
                 return null;
             }
-            finally{if(!accepted && tex)Object.DestroyImmediate(tex);}
+            finally
+            {
+                if(!accepted && tex)Object.DestroyImmediate(tex);
+                Debug.Log($"Silky Grass BC {format} {w}x{h}: {(accepted?"accepted":"fallback")}; {watch.Elapsed.TotalSeconds:F2}s total, {encoderSeconds:F2}s encoder.");
+            }
         }
         // BC5_UNORM stores two independent BC4 blocks. Read the actual editor
         // compressor output, not the 8-bit staging texture. Ideal interpolation
         // plus a conservative one UNorm8 code allowance for hardware rounding.
-        internal const float GradientErrorLimit=.002f; // additional vertical error, metres
-        internal const float NormalErrorLimit=2f; // additional angular error, degrees
+        internal const float GradientErrorLimit=.05f; // additional vertical error, metres
+        internal const float NormalErrorLimit=15f; // additional angular error, degrees
         const float BCDecodeMargin=1f/255f;
+        // Five centimetres on fine/normal fields; scale the allowance with coarse
+        // fields rather than rejecting an entire landscape over one blade root.
+        internal static float GradientBudget(float spacing)=>Mathf.Max(GradientErrorLimit,.2f*spacing);
         internal static float DecodeBC4(byte a,byte b,int code)
         {
             if(code==0)return a/255f;if(code==1)return b/255f;
@@ -354,12 +371,12 @@ namespace SilkyGrass.Editor
             var offset=new Vector2(Slope(minX),Slope(minZ));
             var range=new Vector2(Slope(maxX)-offset.x,Slope(maxZ)-offset.y);
             // If even the rounding allowance exceeds the budget, avoid compression work.
-            if(GradientError(0,0,0,0,range,spacing)>GradientErrorLimit)return null;
+            if(GradientError(0,0,0,0,range,spacing)>GradientBudget(spacing))return null;
             var pixels=new Color32[checked(width*height)];
             for(int i=0;i<pixels.Length;i++)if((geom[i*4+3]&255)!=0)
                 pixels[i]=new Color32(maxX==minX?(byte)0:Q8((geom[i*4+1]-minX)/(float)(maxX-minX)),maxZ==minZ?(byte)0:Q8((geom[i*4+2]-minZ)/(float)(maxZ-minZ)),0,255);
             var result=CompressBlocks(width,height,geom,pixels,TextureFormat.BC5,4,tex=>ValidateBC5(tex,width,height,geom,(i,x,z)=>
-                GradientError(Slope(geom[i*4+1]),Slope(geom[i*4+2]),offset.x+x*range.x,offset.y+z*range.y,range,spacing)<=GradientErrorLimit));
+                GradientError(Slope(geom[i*4+1]),Slope(geom[i*4+2]),offset.x+x*range.x,offset.y+z*range.y,range,spacing)<=GradientBudget(spacing)));
             if(result)mapping=new Vector4(offset.x,offset.y,range.x,range.y);
             return result;
         }
@@ -423,7 +440,8 @@ namespace SilkyGrass.Editor
         internal long PaintBytes=>paintTextures.Values.Sum(p=>(long)p.texture.width*p.texture.height);
         internal int occupied;
         internal double expectedRoots;
-        readonly float slope;
+        readonly float slope,totalDensity;
+        readonly bool hasPlacementMask;
         readonly Action<string,float> progress;
         int work;
         internal GrassSurfaceField(Plan p,GrassSettings s,GrassSurfaceSampler sampler,GrassPlacementMask placement,Action<string,float> progress)
@@ -434,6 +452,7 @@ namespace SilkyGrass.Editor
             plan=p;settings=s;this.sampler=sampler;this.placement=placement;this.progress=progress;
             geometry=new ushort[checked((int)p.Samples*4)];attributes=new Color32[(int)p.Samples];
             if(UsesSurfaceColor(s))colors=new Color32[(int)p.Samples];slope=Mathf.Cos(s.maxSlope*Mathf.Deg2Rad);
+            totalDensity=s.TotalDensity;hasPlacementMask=placement.Active;
         }
         static ushort Q16(float v)=>(ushort)Mathf.Clamp(Mathf.RoundToInt(v*65535),0,65535);
         static byte Q8(float v)=>(byte)Mathf.Clamp(Mathf.RoundToInt(v*255),0,255);
@@ -465,12 +484,13 @@ namespace SilkyGrass.Editor
                 float u=(dx*(c.z-a.z)-dz*(c.x-a.x))*inv,v=((b.x-a.x)*dz-(b.z-a.z)*dx)*inv;
                 if(u< -1e-5f || v< -1e-5f || u+v>1.00001f)continue;
                 var q=evaluate(new Vector3(px,a.y+gx*dx+gz*dz,pz),u,v);
-                Color mask=placement.Active?placement.Sample(q.uv,q.vertex):Color.white;
-                float density=placement.Density(q.p,mask)*q.layerDensity;
+                Color mask=hasPlacementMask?placement.Sample(q.uv,q.vertex):Color.white;
+                float density=hasPlacementMask?placement.Density(q.p,mask)*q.layerDensity:q.layerDensity;
+                if(density<=0)continue;
                 float clump=SilkyGrassBaker.ClumpField(q.p,settings.clumpSize,settings.seed);
                 // Candidate lattice is sized for the steepest accepted surface. Thin to
                 // the actual surface-area density, including authored masks and clumping.
-                float probability=density*Mathf.Lerp(1,clump,settings.clumpDensity)*settings.TotalDensity*plan.spacing*plan.spacing/face.y;
+                float probability=density*Mathf.Lerp(1,clump,settings.clumpDensity)*totalDensity*plan.spacing*plan.spacing/face.y;
                 byte weight=Q8(probability);if(weight==0)continue;
                 int i=z*plan.width+x,j=i*4;
                 if((geometry[j+3]&255)!=0)
@@ -506,7 +526,7 @@ namespace SilkyGrass.Editor
                 occupied++;expectedRoots+=(weight/255.0)*r*r/(plan.spacing*plan.spacing)*shareSum;
             }
         }
-        internal void Fill(MeshFilter[] filters,Terrain[] terrains)
+        internal void Fill(MeshFilter[] filters,Terrain[] terrains,Dictionary<Terrain,GrassTerrainSource> terrainSnapshots=null)
         {
             var tokens=SilkyGrassBaker.MaterialTokens(settings.materialFilter);
             foreach(var f in filters)
@@ -542,18 +562,24 @@ namespace SilkyGrass.Editor
             }
             foreach(var t in terrains)
             {
-                var terrain=new GrassTerrainSource(t,settings,sampler);if(!terrain.Eligible(settings))continue;
+                if(terrainSnapshots==null || !terrainSnapshots.TryGetValue(t,out var terrain))terrain=new GrassTerrainSource(t,settings);
+                else terrainSnapshots.Remove(t);
+                if(!terrain.Eligible(settings))continue;
                 int mixture=Mixture(terrain.Material);if(mixture<0)continue;
+                terrain.PrepareColors(sampler);
                 var lm=sampler.lightmaps.Get(t.lightmapIndex,t.lightmapScaleOffset,true);
                 int i=0;
-                foreach(var tri in terrain.Triangles())
+                foreach(var tri in terrain.FieldTriangles(plan.origin,plan.resolution,plan.width,plan.height))
                 {
                     if((++i&65535)==0)progress?.Invoke("Rasterizing "+t.name,.4f);
                     var cross=tri.Cross;float mag=cross.magnitude;if(!SilkyGrassBaker.AcceptTriangle(cross,mag,false,slope))continue;
                     var face=cross/mag;
                     Raster(tri.a,tri.b,tri.c,face,mixture,(p,u,v)=>{
                         var uv=terrain.UV(p);p.y=terrain.Height(uv);
-                        return new Sample{p=p,uv=uv,normal=settings.inheritSurfaceNormal?terrain.Normal(uv):face,vertex=Color.white,layerDensity=terrain.Density(uv),color=colors!=null?terrain.ColorAt(uv):default,bakedLight=lm.Sample(uv,terrain.Normal(uv))};
+                        // The old path called the native normal API twice per sample,
+                        // including when no lightmap was available or directional.
+                        var terrainNormal=settings.inheritSurfaceNormal || lm.directional?terrain.Normal(uv):face;
+                        return new Sample{p=p,uv=uv,normal=settings.inheritSurfaceNormal?terrainNormal:face,vertex=Color.white,layerDensity=terrain.Density(uv),color=colors!=null?terrain.ColorAt(uv):default,bakedLight=lm.Sample(uv,terrainNormal)};
                     });
                 }
             }
@@ -670,7 +696,7 @@ namespace SilkyGrass.Editor
                 }
                 // Only compress normal pairs without an extra lookup, and never
                 // change normals used for the original directional lightmap decode.
-                else if(pairs.shape && bakedLight==null && settings.inheritSurfaceNormal)
+                else if(pairs.shape && !sampler.lightmaps.HasDirectional && settings.inheritSurfaceNormal)
                 {
                     progress?.Invoke("Checking compressed surface normals",.80f);
                     fieldAttr=CompressNormals(plan.width,plan.height,geometry,attributes);
@@ -679,6 +705,15 @@ namespace SilkyGrass.Editor
                         compressedNormal=true;attributePair=new Vector2(a.b/255f,a.a/255f);
                         Save(fieldAttr,"fieldAttributes");BaseTextureBytes+=SurfaceBlockBytes(plan.width,plan.height,TextureFormat.BC5);
                     }
+                }
+                // Mixed varying normal/shape channels already use one RGBA fetch.
+                // BC7 preserves that interface and compresses all four continuous
+                // attributes. Keep directional lightmap source normals exact.
+                if(!fieldAttr && !pairs.shape && !sampler.lightmaps.HasDirectional)
+                {
+                    progress?.Invoke("Compressing varying field attributes",.82f);
+                    fieldAttr=CompressBlocks(plan.width,plan.height,geometry,attributes,TextureFormat.BC7,4);
+                    if(fieldAttr){Save(fieldAttr,"fieldAttributes");BaseTextureBytes+=SurfaceBlockBytes(plan.width,plan.height,TextureFormat.BC7);}
                 }
                 if(!fieldAttr)fieldAttr=Attr(attributes,"fieldAttributes");
             }

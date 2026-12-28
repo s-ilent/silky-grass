@@ -21,8 +21,12 @@ namespace SilkyGrass.Editor
         readonly TerrainLayer[] layers;
         readonly bool[] allowed;
         readonly bool filterLayers;
-        readonly GrassSurfaceSampler.Image[] images;
+        GrassSurfaceSampler.Image[] images;
+        Vector2[] tiles,offsets;
+        Vector4[] remapMin,remapMax;
+        readonly Color fallbackColor;
         readonly GrassSettings settings;
+        internal long SnapshotBytes=>heights.LongLength*4+holes.LongLength+(alpha?.LongLength??0)*4;
         internal Material Material => terrain.materialTemplate;
         internal Bounds Bounds => new Bounds(origin+size*.5f,size);
         internal struct Triangle
@@ -33,6 +37,7 @@ namespace SilkyGrass.Editor
         internal GrassTerrainSource(Terrain terrain,GrassSettings s,GrassSurfaceSampler sampler=null,bool readColorLayers=true)
         {
             this.terrain=terrain;settings=s;data=terrain.terrainData;origin=terrain.GetPosition();size=data.size;
+            fallbackColor=GrassSurfaceSampler.WorkingColor(s.rootColor);
             cells=data.heightmapResolution-1;
             if(cells<1 || !(size.x>0 && size.z>0))throw new InvalidOperationException("Invalid terrain heightfield: "+terrain.name);
             dx=size.x/cells;dz=size.z/cells;
@@ -45,8 +50,17 @@ namespace SilkyGrass.Editor
             allowed=layers.Select(l=>l && SilkyGrassBaker.Matches(s.terrainLayerFilter,l.name)).ToArray();
             if(layers.Length>0 && (filterLayers || (readColorLayers && s.inheritGroundColor && s.sampleAlbedoTexture)))
                 alpha=data.GetAlphamaps(0,0,data.alphamapWidth,data.alphamapHeight);
-            if(sampler!=null && s.inheritGroundColor && s.sampleAlbedoTexture)
-                images=layers.Select(l=>l && l.diffuseTexture?sampler.Snapshot(l.diffuseTexture):null).ToArray();
+            PrepareColors(sampler);
+        }
+        // Reuse the height/hole/splat snapshot from source analysis. Texture
+        // readback is still deferred until the field actually uses this source.
+        internal void PrepareColors(GrassSurfaceSampler sampler)
+        {
+            if(images!=null || sampler==null || !settings.inheritGroundColor || !settings.sampleAlbedoTexture)return;
+            images=layers.Select(l=>l && l.diffuseTexture?sampler.Snapshot(l.diffuseTexture):null).ToArray();
+            tiles=new Vector2[layers.Length];offsets=new Vector2[layers.Length];remapMin=new Vector4[layers.Length];remapMax=new Vector4[layers.Length];
+            for(int i=0;i<layers.Length;i++)if(layers[i] && images[i]!=null)
+            {var l=layers[i];tiles[i]=l.tileSize;offsets[i]=l.tileOffset;remapMin[i]=l.diffuseRemapMin;remapMax[i]=l.diffuseRemapMax;}
         }
         internal bool Eligible(GrassSettings s) => SilkyGrassBaker.MaterialAllowed(SilkyGrassBaker.MaterialTokens(s.materialFilter),Material) &&
             (s.defaultSpeciesWeight>0 || (s.species??Array.Empty<GrassSpecies>()).Any(p=>p!=null && p.weight>0 && SilkyGrassBaker.Matches(p.materialFilter,Material?Material.name:""))) &&
@@ -61,6 +75,31 @@ namespace SilkyGrass.Editor
         internal IEnumerable<Triangle> Triangles()
         {
             for(int z=0;z<cells;z++)for(int x=0;x<cells;x++)
+            {
+                if(!Solid(x,z))continue;
+                Cell(x,z,out var a,out var b);yield return a;yield return b;
+            }
+        }
+        // A field samples texel centres only. Avoid constructing heightmap triangles
+        // whose XZ cell contains none of them. Test the same centre/bounds math
+        // as Raster, including cells touching shared edges; retain row-major order.
+        internal static int[] FieldAxis(float origin,float step,int cells,float gridOrigin,float resolution,int count)
+        {
+            var result=new List<int>();
+            for(int i=0;i<cells;i++)
+            {
+                float lo=origin+i*step,hi=origin+(i+1)*step;
+                int first=Mathf.Max(0,Mathf.CeilToInt((lo-gridOrigin)/resolution-.5f));
+                int last=Mathf.Min(count-1,Mathf.FloorToInt((hi-gridOrigin)/resolution-.5f));
+                if(first<=last)result.Add(i);
+            }
+            return result.ToArray();
+        }
+        internal IEnumerable<Triangle> FieldTriangles(Vector2 gridOrigin,float resolution,int width,int height)
+        {
+            var xs=FieldAxis(origin.x,dx,cells,gridOrigin.x,resolution,width);
+            var zs=FieldAxis(origin.z,dz,cells,gridOrigin.y,resolution,height);
+            foreach(int z in zs)foreach(int x in xs)
             {
                 if(!Solid(x,z))continue;
                 Cell(x,z,out var a,out var b);yield return a;yield return b;
@@ -87,28 +126,40 @@ namespace SilkyGrass.Editor
         }
         internal Color32 ColorAt(Vector2 uv)
         {
-            Color fallback=GrassSurfaceSampler.WorkingColor(settings.rootColor);
+            Color fallback=fallbackColor;
             if(images==null)return (Color32)new Color(fallback.r,fallback.g,fallback.b,1);
             Color color=Color.clear;float total=0;
             for(int i=0;i<layers.Length;i++)
             {
                 float w=Weight(uv,i);if(w<=0)continue;
-                var l=layers[i];Color c=fallback;
-                if(l && images[i]!=null)
+                Color c=fallback;
+                if(images[i]!=null)
                 {
-                    var tile=l.tileSize;var offset=l.tileOffset;
+                    var tile=tiles[i];var offset=offsets[i];
                     c=images[i].Sample(new Vector2((uv.x*size.x+offset.x)/Mathf.Max(.0001f,tile.x),(uv.y*size.z+offset.y)/Mathf.Max(.0001f,tile.y)));
-                    var lo=l.diffuseRemapMin;var hi=l.diffuseRemapMax;
+                    var lo=remapMin[i];var hi=remapMax[i];
                     c=new Color(Mathf.LerpUnclamped(lo.x,hi.x,c.r),Mathf.LerpUnclamped(lo.y,hi.y,c.g),Mathf.LerpUnclamped(lo.z,hi.z,c.b),1);
                 }
                 color+=c*w;total+=w;
             }
             if(total>0)color/=total;else color=fallback;color.a=1;return (Color32)color;
         }
+        static void WriteFloats(BinaryWriter w,Array values)
+        {
+            // BinaryWriter writes little-endian IEEE float32. Bulk copy gives
+            // identical fingerprint bytes on the supported little-endian editor.
+            if(!BitConverter.IsLittleEndian){foreach(float value in values)w.Write(value);return;}
+            int bytes=Buffer.ByteLength(values);var chunk=new byte[Math.Min(65536,Math.Max(1,bytes))];
+            for(int at=0;at<bytes;at+=chunk.Length)
+            {int n=Math.Min(chunk.Length,bytes-at);Buffer.BlockCopy(values,at,chunk,0,n);w.Write(chunk,0,n);}
+        }
         internal void WriteFingerprint(BinaryWriter w,Action<BinaryWriter,Texture2D> writeTexture)
         {
             w.Write(origin.x);w.Write(origin.y);w.Write(origin.z);w.Write(size.x);w.Write(size.y);w.Write(size.z);w.Write(cells);
-            foreach(float h in heights)w.Write(h);w.Write(holes.GetLength(0));w.Write(holes.GetLength(1));foreach(bool solid in holes)w.Write(solid);
+            WriteFloats(w,heights);w.Write(holes.GetLength(0));w.Write(holes.GetLength(1));
+            var holeBytes=new byte[Math.Min(65536,Math.Max(1,holes.Length))];int used=0;
+            foreach(bool solid in holes){holeBytes[used++]=solid?(byte)1:(byte)0;if(used==holeBytes.Length){w.Write(holeBytes,0,used);used=0;}}
+            if(used>0)w.Write(holeBytes,0,used);
             w.Write(Material?Material.name:"");w.Write(settings.terrainLayerFilter??"");
             w.Write(layers.Length);
             foreach(var l in layers)
@@ -119,7 +170,7 @@ namespace SilkyGrass.Editor
                 for(int i=0;i<4;i++){w.Write(l.diffuseRemapMin[i]);w.Write(l.diffuseRemapMax[i]);}
                 w.Write(l.diffuseTexture!=null);if(l.diffuseTexture)writeTexture(w,l.diffuseTexture);
             }
-            w.Write(alpha!=null);if(alpha!=null){for(int i=0;i<3;i++)w.Write(alpha.GetLength(i));foreach(float a in alpha)w.Write(a);}
+            w.Write(alpha!=null);if(alpha!=null){for(int i=0;i<3;i++)w.Write(alpha.GetLength(i));WriteFloats(w,alpha);}
         }
         // Traverse only grid cells touched by the ray, not a million-triangle BVH.
         internal bool Hit(Ray ray,float slope,ref float limit,ref Vector3 normal)

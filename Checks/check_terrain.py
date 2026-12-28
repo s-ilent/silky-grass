@@ -13,12 +13,12 @@ class TerrainContracts(unittest.TestCase):
     def test_shared_bake_preview_and_estimates(self):
         self.assertIn('terrain.Triangles()',A);self.assertIn('terrain.Triangles()',B)
         self.assertIn('terrain.Eligible(s)',A);self.assertIn('terrain.Eligible(s)',B)
-        self.assertIn('GrassSourceAnalysis.Capture(filters,s,terrains)',B)
+        self.assertIn('GrassSourceAnalysis.Capture(filters,s,terrains,terrainSnapshots)',B)
         self.assertIn('OrderedTerrains(terrains)',B)
         self.assertIn('terrain.Density(texUV)',B)
         self.assertIn('terrain.ColorAt(texUV)',B)
     def test_fingerprints_and_editor(self):
-        for token in ('foreach(float h in heights)', 'foreach(bool solid in holes)', 'foreach(float a in alpha)', 'writeTexture(w,l.diffuseTexture)'):self.assertIn(token,T)
+        for token in ('WriteFloats(w,heights)', 'foreach(bool solid in holes)', 'WriteFloats(w,alpha)', 'writeTexture(w,l.diffuseTexture)'):self.assertIn(token,T)
         for event in ('heightmapChanged','textureChanged'):
             self.assertIn('TerrainCallbacks.'+event+'+=',I);self.assertIn('TerrainCallbacks.'+event+'-=',I)
         self.assertIn('GrassPatch.Terrains',read('Editor/GrassSceneAuthoring.cs'))

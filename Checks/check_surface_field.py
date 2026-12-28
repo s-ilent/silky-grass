@@ -38,11 +38,11 @@ def root(x,z,seed,spacing):
 
 class FieldReference(unittest.TestCase):
     def test_reported_landscape_budget(self):
-        area=361196.3; density=512; dim=math.ceil(math.sqrt(area)/.25)
+        area=361196.3; density=512; dim=math.ceil(math.sqrt(area)/.5)
         samples=dim**2; payload=samples*16/2**20
         self.assertGreater(area*density,184_000_000)
-        self.assertLess(payload,89)
-        self.assertLess(samples,16*1024*1024)
+        self.assertLess(payload,23)
+        self.assertLess(samples,2*1024*1024)
         for up in (1,math.cos(math.radians(50))):
             spacing=math.sqrt(up/density)
             slots=sum(w*h for _,_,_,w,h in windows(spacing,(12,24,48)))

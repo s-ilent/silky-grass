@@ -19,13 +19,13 @@ class Storage(unittest.TestCase):
         self.assertLess(s.index('if(!Stored(o))'),s.index('FindProperty("m_IsReadable")'))
         self.assertIn('pending.OfType<Texture2D>()',s)
         self.assertIn('readable.boolValue=false;',s)
-        self.assertIn('if(changed){EditorUtility.SetDirty(this);AssetDatabase.SaveAssetIfDirty(this);}',s)
+        self.assertIn('if(changed){EditorUtility.SetDirty(this);if(saveReadability)AssetDatabase.SaveAssetIfDirty(this);}',s)
         self.assertIn('AsyncGPUReadback.Request(texture,0)',D)
         self.assertIn('SerializedReadable(storedTexture)',D)
     def test_commit_keeps_old_generation_until_store(self):
         s=A.split('internal void Commit(',1)[1].split('internal void StorePending(',1)[0]
-        self.assertLess(s.index('StorePending(pending)'),s.index('RememberCurrent()'))
-        self.assertLess(s.index('AssetDatabase.SaveAssets()'),s.index('Object.DestroyImmediate(previous)'))
+        self.assertLess(s.index('StorePending(pending,false)'),s.index('RememberCurrent()'))
+        self.assertLess(s.index('AssetDatabase.SaveAssetIfDirty(this)'),s.index('Object.DestroyImmediate(previous)'))
         self.assertIn('SetGeneration(oldGeneration);retired=oldRetired;previousBakes=oldHistory',s)
     def test_preflight_and_rollback(self):
         self.assertIn('!seen.Add(o) || EditorUtility.IsPersistent(o)',A)

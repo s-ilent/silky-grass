@@ -22,6 +22,7 @@ namespace SilkyGrass.Editor
         // Wide addresses retain 16-bit UVs and a source-surface normal when needed.
         internal bool NeedsWide(bool reuseSurfaceNormals=false)=>atlases.Count>15 || atlases.Any(a=>(a.direction && !reuseSurfaceNormals) || Math.Max(a.color.width,a.color.height)>8192 || a.direction && Math.Max(a.direction.width,a.direction.height)>8192);
         internal int BytesPerReference=>NeedsWide()?8:4;
+        internal bool HasDirectional=>atlases.Any(a=>a.direction);
         internal bool Directional(int slot)=>slot>0 && atlases[slot-1].direction;
         // A field whose stored surface normals agree with the source normals
         // can reuse them for directional decoding instead of storing them again.

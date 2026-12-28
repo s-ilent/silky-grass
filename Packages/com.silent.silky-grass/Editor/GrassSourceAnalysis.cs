@@ -100,7 +100,7 @@ namespace SilkyGrass.Editor
             }
             w.Write(digest);
         }
-        internal static GrassSourceAnalysis Capture(IEnumerable<MeshFilter> sources, GrassSettings s, IEnumerable<Terrain> terrains=null)
+        internal static GrassSourceAnalysis Capture(IEnumerable<MeshFilter> sources, GrassSettings s, IEnumerable<Terrain> terrains=null,Dictionary<Terrain,GrassTerrainSource> terrainSnapshots=null)
         {
             if(s==null || !(s.TotalDensity>0) || float.IsInfinity(s.TotalDensity) || !(s.maxSlope>=0 && s.maxSlope<=89))
                 throw new InvalidOperationException("Enter valid density and slope settings.");
@@ -111,6 +111,8 @@ namespace SilkyGrass.Editor
             var result=new GrassSourceAnalysis{meshes=filters.Length,terrains=orderedTerrains.Length};
             var tokens=SilkyGrassBaker.MaterialTokens(s.materialFilter);
             var textures=new Dictionary<Texture2D,string>();
+            long cachedTerrainBytes=0;
+            const long TerrainSnapshotBudget=256L*1024*1024;
             float slope=Mathf.Cos(s.maxSlope*Mathf.Deg2Rad);
             bool subtractive=GrassGroundLightmap.IsSubtractive();
             using(var hash=SHA256.Create())
@@ -163,7 +165,11 @@ namespace SilkyGrass.Editor
                     w.Write("Terrain sources 1");w.Write(orderedTerrains.Length);
                     foreach(var t in orderedTerrains)
                     {
-                        var terrain=new GrassTerrainSource(t,s);terrain.WriteFingerprint(w,WriteTexture);
+                        var terrain=new GrassTerrainSource(t,s);
+                        // Bound temporary managed memory for multi-terrain worlds.
+                        if(terrainSnapshots!=null && cachedTerrainBytes+terrain.SnapshotBytes<=TerrainSnapshotBudget)
+                        {terrainSnapshots.Add(t,terrain);cachedTerrainBytes+=terrain.SnapshotBytes;}
+                        terrain.WriteFingerprint(w,WriteTexture);
                         WriteLightmap(w,t.lightmapIndex,t.lightmapScaleOffset,subtractive);
                         if(!terrain.Eligible(s))continue;
                         foreach(var tri in terrain.Triangles())

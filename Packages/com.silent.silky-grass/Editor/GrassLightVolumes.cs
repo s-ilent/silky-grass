@@ -39,8 +39,8 @@ namespace SilkyGrass.Editor
 
         static PackageInfo FindPackage(string name) => PackageInfo.GetAllRegisteredPackages().FirstOrDefault(p=>p.name==name);
 
-        public static void Generate()=>Generate(Existing(2),Existing(3),Existing(4));
-        internal static void Generate(bool custom,bool field=false,bool triangles=false)
+        public static void Generate()=>Generate(Existing(2),Existing(3),Existing(4),true);
+        internal static void Generate(bool custom,bool field=false,bool triangles=false,bool force=false)
         {
             var lv = FindPackage(VolumePackage);
             if (lv==null || !lv.version.StartsWith("3.",StringComparison.Ordinal) ||
@@ -83,8 +83,12 @@ namespace SilkyGrass.Editor
                     string error=AssetDatabase.MoveAsset(legacy,path);
                     if(!string.IsNullOrEmpty(error))throw new InvalidOperationException(error);
                 }
-                if (!File.Exists(path) || File.ReadAllText(path)!=contents[i]) File.WriteAllText(path,contents[i]);
-                AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport);
+                bool changed=!File.Exists(path) || File.ReadAllText(path)!=contents[i];
+                if(changed)File.WriteAllText(path,contents[i]);
+                // Ordinary bakes must not reimport every already-generated variant.
+                // Explicit refresh remains available, and missing assets are recovered.
+                if(force || changed || !AssetDatabase.LoadAssetAtPath<Shader>(path))
+                    AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport);
             }
             foreach (int i in indices) GetShaderAt(i,true);
         }

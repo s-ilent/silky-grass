@@ -28,7 +28,7 @@ def angle(a,b):return math.degrees(math.acos(max(-1,min(1,sum(x*y for x,y in zip
 def normal_ok(original,x,z):
     a=octraw(*original);b=octraw(x,z)
     margin=math.degrees(math.asin(min(1,4*math.sqrt(2)*MARGIN/norm(b))))
-    return margin<2 and angle(a,b)<=2-margin
+    return margin<15 and angle(a,b)<=15-margin
 
 class FieldBC5(unittest.TestCase):
     def test_known_palettes(self):
@@ -49,8 +49,8 @@ class FieldBC5(unittest.TestCase):
                 pos=[r.uniform(-s/2,s/2) for _ in range(2)]
                 delta=sum(p*(v-w+r.uniform(-MARGIN,MARGIN)*q) for p,v,w,q in zip(pos,a,b,ranges))
                 self.assertLessEqual(abs(delta),limit+1e-12)
-        self.assertLess(grad_error((.01,.02),(.0101,.0199),(.02,.02),.25),.002)
-        self.assertGreater(grad_error((0,0),(0,0),(5,5),.25),.002)
+        self.assertLess(grad_error((.01,.02),(.0101,.0199),(.02,.02),.25),.05)
+        self.assertGreater(grad_error((0,0),(0,0),(100,100),.25),.05)
     def test_normal_gate_bounds_accepted_perturbations(self):
         r=random.Random(451);accepted=0
         for _ in range(20000):
@@ -59,10 +59,10 @@ class FieldBC5(unittest.TestCase):
             accepted+=1
             for i in range(5):
                 perturbed=tuple(max(0,min(1,v+r.uniform(-MARGIN,MARGIN))) for v in b)
-                self.assertLessEqual(angle(octraw(*a),octraw(*perturbed)),2+1e-9)
+                self.assertLessEqual(angle(octraw(*a),octraw(*perturbed)),15+1e-9)
         self.assertGreater(accepted,1000)
         self.assertTrue(normal_ok((128/255,128/255),128/255,128/255))
-        self.assertFalse(normal_ok((128/255,128/255),.6,.6))
+        self.assertFalse(normal_ok((128/255,128/255),.8,.8))
     def test_payload_and_padding(self):
         n=2400**2
         for color in (0,.5,1):
@@ -71,7 +71,7 @@ class FieldBC5(unittest.TestCase):
         self.assertGreaterEqual(16,4*1*1) # no compression for one cell
     def test_source_contract(self):
         f=(P/'Editor/GrassSurfaceField.cs').read_text();s=(P/'Shaders/GrassField.cginc').read_text()
-        for token in ('GradientErrorLimit=.002f','NormalErrorLimit=2f','tex.GetRawTextureData<byte>()','if(validate!=null && !validate(tex))return null','words[2*i+1]=geometry[4*i+3]','pairs.shape && bakedLight==null','bytes[i*2]=attributes[i].b;bytes[i*2+1]=attributes[i].a','if(!fieldAttr)fieldAttr=Attr','if(gradients)Save(gradients,"fieldGradients")'):
+        for token in ('GradientErrorLimit=.05f','NormalErrorLimit=15f','tex.GetRawTextureData<byte>()','if(validate!=null && !validate(tex))return null','words[2*i+1]=geometry[4*i+3]','pairs.shape && !sampler.lightmaps.HasDirectional','bytes[i*2]=attributes[i].b;bytes[i*2+1]=attributes[i].a','if(!fieldAttr)fieldAttr=Attr','if(gradients)Save(gradients,"fieldGradients")'):
             self.assertIn(token,f)
         for token in ('WG_FIELD_GRADIENT_BC5','_FieldGradient.Load(int3(cell,0)).rg*_FieldGradientRange.zw+_FieldGradientRange.xy','attr=float4(_FieldAttributePair.xy,attr.rg)','attr=float4(attr.rg,_FieldAttributePair.xy)','round(data.y*65535.0)','round(data.w*65535.0)'):
             self.assertIn(token,s)

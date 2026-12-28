@@ -112,11 +112,39 @@ namespace SilkyGrass.Editor.Tests
             if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
             var a=new GrassSourceAnalysis{area=361196.3,candidates=184932506,hasBounds=true,minUp=1,bounds=new Bounds(new Vector3(300.5f,0,300.5f),new Vector3(601,0,601))};
             Assert.IsTrue(GrassSurfaceField.Requested(s,a));var p=GrassSurfaceField.MakePlan(s,a);
-            Assert.AreEqual(2404,p.width);Assert.AreEqual(2404,p.height);
-            Assert.Less(p.Bytes(s),89L*1048576);Assert.Less(p.Slots,900000);
+            Assert.AreEqual(.5f,p.resolution);Assert.AreEqual(1202,p.width);Assert.AreEqual(1202,p.height);
+            Assert.Less(p.Bytes(s),23L*1048576);Assert.Less(p.Slots,900000);
             a.bounds=new Bounds(new Vector3(50,0,50),new Vector3(100,0,100));
             var small=GrassSurfaceField.MakePlan(s,a);Assert.AreEqual(p.Slots,small.Slots);
             Assert.AreEqual(512,s.density);
+        }
+        [Test]
+        public void FieldTerrainEnumerationSkipsOnlyCellsWithoutSampleCentres()
+        {
+            var t=CreateTerrain();var terrain=new GrassTerrainSource(t,new GrassSettings());
+            var origin=new Vector2(10,20);const float resolution=.5f;const int width=16,height=16;
+            bool ReachesField(GrassTerrainSource.Triangle tri)
+            {
+                var lo=Vector3.Min(tri.a,Vector3.Min(tri.b,tri.c));var hi=Vector3.Max(tri.a,Vector3.Max(tri.b,tri.c));
+                return Mathf.Max(0,Mathf.CeilToInt((lo.x-origin.x)/resolution-.5f))<=Mathf.Min(width-1,Mathf.FloorToInt((hi.x-origin.x)/resolution-.5f)) &&
+                    Mathf.Max(0,Mathf.CeilToInt((lo.z-origin.y)/resolution-.5f))<=Mathf.Min(height-1,Mathf.FloorToInt((hi.z-origin.y)/resolution-.5f));
+            }
+            var expected=terrain.Triangles().Where(ReachesField).Select(tri=>tri.a).ToArray();
+            var filtered=terrain.FieldTriangles(origin,resolution,width,height).ToArray();
+            CollectionAssert.AreEqual(expected,filtered.Where(ReachesField).Select(tri=>tri.a).ToArray());
+            Assert.LessOrEqual(filtered.Length,terrain.Triangles().Count());
+            // A centre on a shared edge must retain both adjacent source cells.
+            CollectionAssert.AreEqual(new[]{0,1},GrassTerrainSource.FieldAxis(0,.25f,2,0,.5f,1));
+        }
+        [Test]
+        public void FieldLargeAutoBudgetKeepsExplicitBenchmarkResolution()
+        {
+            var s=new GrassSettings();if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
+            var a=new GrassSourceAnalysis{area=360000,hasBounds=true,minUp=1,bounds=new Bounds(new Vector3(300,0,300),new Vector3(600,0,600))};
+            var p=GrassSurfaceField.MakePlan(s,a);Assert.AreEqual(.5f,p.resolution);Assert.AreEqual(1440000,p.Samples);
+            s.placementStorage=GrassPlacementStorage.SurfaceField;s.fieldResolution=.25f;
+            if(SystemInfo.maxTextureSize<2400)Assert.Ignore("Requires a 2400-pixel field texture");
+            var fine=GrassSurfaceField.MakePlan(s,a);Assert.AreEqual(.25f,fine.resolution);Assert.AreEqual(5760000,fine.Samples);Assert.AreEqual(p.spacing,fine.spacing);
         }
         [Test]
         public void AutoSurfaceFieldBakesMeshWithoutExplicitRootAtlas()
@@ -340,7 +368,8 @@ namespace SilkyGrass.Editor.Tests
             Assert.AreEqual(0,GrassSurfaceField.DecodeBC4(0,100,6));
             Assert.AreEqual(1,GrassSurfaceField.DecodeBC4(0,100,7));
             Assert.IsTrue(GrassSurfaceField.NormalWithinLimit(new Color32(128,128,255,0),128/255f,128/255f));
-            Assert.IsFalse(GrassSurfaceField.NormalWithinLimit(new Color32(128,128,255,0),.6f,.6f));
+            Assert.IsTrue(GrassSurfaceField.NormalWithinLimit(new Color32(128,128,255,0),.55f,.55f));
+            Assert.IsFalse(GrassSurfaceField.NormalWithinLimit(new Color32(128,128,255,0),.8f,.8f));
             var geom=new ushort[8*8*4];var attr=new Color32[64];
             for(int i=0;i<64;i++)
             {
@@ -360,7 +389,7 @@ namespace SilkyGrass.Editor.Tests
                 Assert.AreEqual(128/65535f*2,mapping.z,1e-6f);
                 // Too large a gradient span even for the decoder rounding allowance.
                 geom[1]=0;geom[2]=0;geom[5]=65535;geom[6]=65535;
-                Assert.IsNull(GrassSurfaceField.CompressGradients(8,8,geom,10,.25f,out _));
+                Assert.IsNull(GrassSurfaceField.CompressGradients(8,8,geom,100,.25f,out _));
             }
             finally{if(g)Object.DestroyImmediate(g);if(n)Object.DestroyImmediate(n);}
         }
@@ -411,6 +440,29 @@ namespace SilkyGrass.Editor.Tests
             var bytes=GrassStorageDiagnostics.ReadRaw<byte>(attr);
             Assert.IsTrue(bytes.Where((v,i)=>i%2==0).All(v=>v==255));
             Assert.Greater(bytes.Where((v,i)=>i%2==1).Distinct().Count(),1);
+        }
+        [Test]
+        public void FieldVaryingShapeAndNormalsCanUseBC7WithoutNewShaderVariant()
+        {
+            var s=authoring.settings;s.placementStorage=GrassPlacementStorage.SurfaceField;s.fieldResolution=.25f;
+            s.clumpOrientation=.5f;s.inheritGroundColor=false;s.inheritSurfaceNormal=true;
+            if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
+            if(!GrassSurfaceField.CanCompressSurface(TextureFormat.BC7))Assert.Ignore("Requires BC7 sampling");
+            var ground=authoring.surfaces[0];ground.transform.localScale=new Vector3(8,1,8);
+            var mesh=ground.GetComponent<MeshFilter>().sharedMesh;
+            mesh.normals=new[]{Vector3.up,new Vector3(.4f,1,0).normalized,new Vector3(0,1,.4f).normalized,new Vector3(.4f,1,.4f).normalized};
+            EditorUtility.SetDirty(mesh);AssetDatabase.SaveAssets();Save();var patch=Bake();
+            void Verify(GrassPatch p)
+            {
+                var attr=p.generated.OfType<Texture2D>().Single(t=>t.name=="fieldAttributes");
+                Assert.AreEqual(TextureFormat.BC7,attr.format);Assert.AreEqual(32,attr.width);Assert.AreEqual(32,attr.height);
+                foreach(var m in p.Materials(false))
+                {
+                    Assert.AreEqual(attr,m.GetTexture("_FieldAttr"));
+                    Assert.IsFalse(m.IsKeywordEnabled("WG_FIELD_NORMAL_CONSTANT"));Assert.IsFalse(m.IsKeywordEnabled("WG_FIELD_NORMAL_BC5"));
+                }
+            }
+            Verify(patch);Save();Reload();Verify(GrassSceneAuthoring.OwnedPatch(authoring));
         }
         [Test]
         public void FieldDifferentMaterialMixturesRetainLookup()
