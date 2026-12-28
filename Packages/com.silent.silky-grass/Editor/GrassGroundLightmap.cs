@@ -3,22 +3,85 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using Object=UnityEngine.Object;
 
 namespace SilkyGrass.Editor
 {
-    // Editor-only snapshots. No source asset/importer changes. Alpha is a validity
-    // tag, not opacity: 0 unavailable, 1 valid, 2 subtractive mixed lighting.
+    // The generated asset stores atlas addresses, not a second copy of lighting.
+    // Original textures are material dependencies, never owned/retired subassets.
     internal sealed class GrassGroundLightmap
     {
-        readonly Dictionary<Texture2D,Image> images=new Dictionary<Texture2D,Image>();
-        readonly HashSet<int> unavailable=new HashSet<int>();
+        internal const int MaxAtlases=32;
+        readonly List<(Texture2D color,Texture2D direction)> atlases=new List<(Texture2D,Texture2D)>();
         readonly HashSet<Renderer> missingUV=new HashSet<Renderer>();
-        readonly int limit;
+        readonly HashSet<int> unavailable=new HashSet<int>();
+        bool overflow;
         bool? subtractive;
-        internal GrassGroundLightmap(int limit)
+        internal GrassGroundLightmap(){}
+        // Wide addresses retain 16-bit UVs and a source-surface normal when needed.
+        internal bool NeedsWide(bool reuseSurfaceNormals=false)=>atlases.Count>15 || atlases.Any(a=>(a.direction && !reuseSurfaceNormals) || Math.Max(a.color.width,a.color.height)>8192 || a.direction && Math.Max(a.direction.width,a.direction.height)>8192);
+        internal int BytesPerReference=>NeedsWide()?8:4;
+        internal bool Directional(int slot)=>slot>0 && atlases[slot-1].direction;
+        // A field whose stored surface normals agree with the source normals
+        // can reuse them for directional decoding instead of storing them again.
+        internal bool CanReuseNormal(Color address,Color32 normal)=>!Directional((int)address.a) ||
+            Mathf.RoundToInt(address.b*65535)==(normal.r|(normal.g<<8));
+        internal struct Affine
         {
-            this.limit=limit;
+            internal int slot;
+            internal Vector4 u,v; // coefficients of integer field cell x,z,constant
+            internal bool Valid=>slot>0;
+        }
+        // Verify an affine mapping against EVERY occupied cell, including validity
+        // and atlas identity. This detects native terrain and planar UV2 meshes
+        // without assuming a UV convention or bridging unrelated lightmap charts.
+        // Only accept error below 1/16 of an original atlas texel.
+        internal Affine TryAffine(int width,ushort[] geometry,Color32[] normals,Color[] addresses)
+        {
+            if(addresses==null)return default;
+            int first=-1,far=-1,third=-1,slot=0;long bestDistance=0;
+            for(int i=0;i<addresses.Length;i++)
+            {
+                if((geometry[i*4+3]&255)==0)continue;
+                var r=addresses[i];int id=(int)r.a;
+                if(id==0 || (slot!=0 && id!=slot) || !CanReuseNormal(r,normals[i]))return default;
+                if(first<0){first=i;slot=id;continue;}
+                long x=i%width-first%width,z=i/width-first/width,d=x*x+z*z;
+                if(d>bestDistance){bestDistance=d;far=i;}
+            }
+            if(far<0)return default;
+            long dx=far%width-first%width,dz=far/width-first/width,bestCross=0;
+            for(int i=0;i<addresses.Length;i++)
+            {
+                if((geometry[i*4+3]&255)==0)continue;
+                long cross=dx*(i/width-first/width)-dz*(i%width-first%width);
+                if(Math.Abs(cross)>Math.Abs(bestCross)){bestCross=cross;third=i;}
+            }
+            if(third<0 || bestCross==0)return default;
+            long ex=third%width-first%width,ez=third/width-first/width;
+            Vector4 Fit(float a,float b,float c)
+            {
+                double sx=(((double)b-a)*ez-((double)c-a)*dz)/bestCross;
+                double sz=(dx*((double)c-a)-ex*((double)b-a))/bestCross;
+                return new Vector4((float)sx,(float)sz,a,0);
+            }
+            var r0=addresses[first];var r1=addresses[far];var r2=addresses[third];
+            var u=Fit(r0.r,r1.r,r2.r);var v=Fit(r0.g,r1.g,r2.g);
+            // Store the reference cell separately (w components) to avoid
+            // cancellation in large fields and reproduce the verified mapping.
+            u.w=first%width;v.w=first/width;
+            var atlas=atlases[slot-1];
+            int aw=atlas.direction?Math.Max(atlas.color.width,atlas.direction.width):atlas.color.width;
+            int ah=atlas.direction?Math.Max(atlas.color.height,atlas.direction.height):atlas.color.height;
+            for(int i=0;i<addresses.Length;i++)
+            {
+                if((geometry[i*4+3]&255)==0)continue;
+                float x=i%width-u.w,z=i/width-v.w;
+                float pu=x*u.x+z*u.y+u.z,pv=x*v.x+z*v.y+v.z;
+                if(Mathf.Abs(pu-addresses[i].r)*aw>.0625f || Mathf.Abs(pv-addresses[i].g)*ah>.0625f)return default;
+            }
+            return new Affine{slot=slot,u=u,v=v};
         }
         internal static bool IsSubtractive()
         {
@@ -30,40 +93,20 @@ namespace SilkyGrass.Editor
             var output=lights[0].bakingOutput;
             return output.isBaked && output.lightmapBakeType==LightmapBakeType.Mixed && output.mixedLightingMode==MixedLightingMode.Subtractive;
         }
-        internal sealed class Image
-        {
-            internal int width,height;
-            internal Color[] pixels;
-            Color At(int x,int y)=>pixels[Mathf.Clamp(y,0,height-1)*width+Mathf.Clamp(x,0,width-1)];
-            internal Color Sample(Vector2 uv)
-            {
-                float x=uv.x*width-.5f,y=uv.y*height-.5f;
-                int ix=Mathf.FloorToInt(x),iy=Mathf.FloorToInt(y);
-                return Color.LerpUnclamped(Color.LerpUnclamped(At(ix,iy),At(ix+1,iy),x-ix),Color.LerpUnclamped(At(ix,iy+1),At(ix+1,iy+1),x-ix),y-iy);
-            }
-        }
         internal struct Source
         {
-            internal Image color,direction;
+            internal int slot; // 1-based; 0 means unavailable, not black illumination
+            internal bool directional;
             internal Vector4 st;
-            internal bool subtractive;
-            internal bool Valid=>color!=null;
+            internal bool Valid=>slot>0;
             internal Color Sample(Vector2 uv,Vector3 normal)
             {
                 if(!Valid)return default;
                 uv=new Vector2(uv.x*st.x+st.z,uv.y*st.y+st.w);
-                var c=color.Sample(uv);
-                if(direction!=null)
-                {
-                    var d=direction.Sample(uv);
-                    // UnityCG DecodeDirectionalLightmap, evaluated using the source
-                    // surface normal (not a rapidly varying individual grass normal).
-                    float f=Mathf.Max(0,Vector3.Dot(normal,new Vector3(d.r-.5f,d.g-.5f,d.b-.5f))+.5f)/Mathf.Max(d.a,1e-4f);
-                    c*=f;
-                }
-                return new Color(Finite(c.r),Finite(c.g),Finite(c.b),subtractive?2:1);
+                if(float.IsNaN(uv.x)||float.IsNaN(uv.y)||float.IsInfinity(uv.x)||float.IsInfinity(uv.y))return default;
+                var n=directional?GrassSurfaceSampler.EncodeNormal(normal):default;
+                return new Color(Mathf.Clamp01(uv.x),Mathf.Clamp01(uv.y),(n.r|(n.g<<8))/65535f,slot);
             }
-            static float Finite(float x)=>float.IsNaN(x)||float.IsInfinity(x)?0:Mathf.Clamp(x,0,65504);
         }
         internal static bool NativeHDR(Texture2D texture)=>texture && (texture.format==TextureFormat.BC6H || texture.format==TextureFormat.RGBAHalf || texture.format==TextureFormat.RGBAFloat || texture.format==TextureFormat.RGB9e5Float);
         internal static LightmapData Find(int index)
@@ -71,49 +114,80 @@ namespace SilkyGrass.Editor
             var maps=LightmapSettings.lightmaps;
             return maps!=null && index>=0 && index<maps.Length?maps[index]:null;
         }
-        Image Snapshot(Texture2D texture)
-        {
-            if(images.TryGetValue(texture,out var image))return image;
-            float scale=Mathf.Min(1,limit/(float)Mathf.Max(texture.width,texture.height));
-            int w=Mathf.Max(1,Mathf.RoundToInt(texture.width*scale)),h=Mathf.Max(1,Mathf.RoundToInt(texture.height*scale));
-            var old=RenderTexture.active;bool oldSRGB=GL.sRGBWrite;RenderTexture rt=null;Texture2D read=null;
-            try
-            {
-                rt=RenderTexture.GetTemporary(w,h,0,RenderTextureFormat.ARGBHalf,RenderTextureReadWrite.Linear);
-                GL.sRGBWrite=false;Graphics.Blit(texture,rt);RenderTexture.active=rt;
-                read=new Texture2D(w,h,TextureFormat.RGBAHalf,false,true);read.ReadPixels(new Rect(0,0,w,h),0,0,false);
-                image=new Image{width=w,height=h,pixels=read.GetPixels()};images.Add(texture,image);return image;
-            }
-            finally {RenderTexture.active=old;GL.sRGBWrite=oldSRGB;if(read)Object.DestroyImmediate(read);if(rt)RenderTexture.ReleaseTemporary(rt);}
-        }
         internal Source Get(int index,Vector4 st,bool hasUV,Renderer renderer=null)
         {
             var data=Find(index);
             if(!hasUV && data!=null && data.lightmapColor && renderer && missingUV.Add(renderer))
                 Debug.LogWarning("Silky Grass: "+renderer.name+" has a baked lightmap but no complete UV2 channel. Grass uses ambient fallback for this mesh; provide valid lightmap UVs.",renderer);
-            if(!hasUV || data==null || !data.lightmapColor || !NativeHDR(data.lightmapColor) || !SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf) || !SystemInfo.SupportsTextureFormat(TextureFormat.RGBAHalf))return default;
-            // Do not guess RGBM/dLDR encoding or custom Bakery directional modes.
-            if(unavailable.Contains(index))return default;
-            try
+            if(!hasUV || data==null || !data.lightmapColor || !NativeHDR(data.lightmapColor))return default;
+            var color=data.lightmapColor;
+            var direction=LightmapSettings.lightmapsMode==LightmapsMode.CombinedDirectional?data.lightmapDir:null;
+            // A transient lighting preview cannot be saved as a persistent material reference.
+            if(!AssetDatabase.Contains(color) || direction && !AssetDatabase.Contains(direction))
             {
-                if(!subtractive.HasValue)subtractive=IsSubtractive();
-                return new Source{color=Snapshot(data.lightmapColor),direction=LightmapSettings.lightmapsMode==LightmapsMode.CombinedDirectional && data.lightmapDir?Snapshot(data.lightmapDir):null,st=st,subtractive=subtractive.Value};
+                if(unavailable.Add(index))Debug.LogWarning("Silky Grass: lightmap "+index+" is not a persistent project asset. Save/bake scene lighting before building grass; using ambient fallback.");
+                return default;
             }
-            catch(UnityException)
+            int slot=atlases.FindIndex(a=>a.color==color && a.direction==direction);
+            if(slot<0)
             {
-                // An unreadable GPU resource must not prevent planting.
-                unavailable.Add(index);return default;
+                if(atlases.Count>=MaxAtlases)
+                {
+                    if(!overflow){overflow=true;Debug.LogWarning("Silky Grass: this system references more than 32 distinct lightmap atlas pairs. Additional atlases use ambient fallback rather than copying lighting. Split this grass system by lightmap region for complete inheritance.");}
+                    return default;
+                }
+                slot=atlases.Count;atlases.Add((color,direction));
             }
+            return new Source{slot=slot+1,directional=direction,st=st};
         }
-        internal static Texture2D Texture(int width,int height,Color[] values,string name)
+        static ushort Quant(float x,int max)=>(ushort)Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp01(x)*max),0,max);
+        // The compact case is two 14-bit UVs and a four-bit atlas ID. RGBA32
+        // rather than a uint texture keeps existing normalized texture support.
+        internal static uint PackAddress(Color r)=>(uint)Quant(r.r,16383)|((uint)Quant(r.g,16383)<<14)|((uint)(int)r.a<<28);
+        internal Texture2D Texture(int width,int height,Color[] values,string name,bool reuseSurfaceNormals=false)
         {
-            var t=new Texture2D(width,height,TextureFormat.RGBAHalf,false,true){name=name,filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Clamp};
-            t.SetPixels(values);t.Apply(false,false);return t;
+            bool wide=NeedsWide(reuseSurfaceNormals);
+            var t=wide?new Texture2D(width,height,GraphicsFormat.R16G16B16A16_UNorm,TextureCreationFlags.None):new Texture2D(width,height,TextureFormat.RGBA32,false,true);
+            t.name=name;t.filterMode=FilterMode.Point;t.wrapMode=TextureWrapMode.Clamp;
+            if(wide)
+            {
+                var words=new ushort[checked(values.Length*4)];
+                for(int i=0;i<values.Length;i++){var r=values[i];int j=i*4;words[j]=Quant(r.r,65535);words[j+1]=Quant(r.g,65535);words[j+2]=Quant(r.b,65535);words[j+3]=(ushort)r.a;}
+                t.SetPixelData(words,0);
+            }
+            else
+            {
+                var bytes=new Color32[values.Length];
+                for(int i=0;i<values.Length;i++){uint v=PackAddress(values[i]);bytes[i]=new Color32((byte)v,(byte)(v>>8),(byte)(v>>16),(byte)(v>>24));}
+                t.SetPixels32(bytes);
+            }
+            t.Apply(false,false);return t;
         }
-        internal static void Bind(Material material,Texture2D texture)
+        internal void Bind(Material material,Texture2D texture)
         {
             if(!texture)return;
-            material.EnableKeyword("WG_GROUND_LIGHTMAP");material.SetTexture("_GroundLightmap",texture);material.SetFloat("_GroundLightmapWidth",texture.width);
+            int count=atlases.Count;
+            material.EnableKeyword(count<=1?"WG_GROUND_LIGHTMAP_REF":count<=4?"WG_GROUND_LIGHTMAP_REF4":count<=16?"WG_GROUND_LIGHTMAP_REF16":"WG_GROUND_LIGHTMAP_REF32");
+            material.SetTexture("_GroundLightmap",texture);material.SetFloat("_GroundLightmapWidth",texture.width);
+            uint mask=0;
+            for(int i=0;i<count;i++)
+            {
+                var a=atlases[i];material.SetTexture("_GroundLightColor"+i,a.color);
+                if(a.direction){material.SetTexture("_GroundLightDir"+i,a.direction);mask|=1u<<i;}
+            }
+            if(!subtractive.HasValue)subtractive=IsSubtractive();
+            material.SetVector("_GroundLightmapRefInfo",new Vector4(texture.graphicsFormat==GraphicsFormat.R16G16B16A16_UNorm?1:0,subtractive.Value?2:1,mask&65535u,mask>>16));
+        }
+        internal void BindAffine(Material material,Affine affine)
+        {
+            if(!affine.Valid)return;
+            var a=atlases[affine.slot-1];
+            material.EnableKeyword("WG_GROUND_LIGHTMAP_AFFINE");
+            material.SetTexture("_GroundLightColor0",a.color);
+            if(a.direction)material.SetTexture("_GroundLightDir0",a.direction);
+            if(!subtractive.HasValue)subtractive=IsSubtractive();
+            material.SetVector("_GroundLightmapRefInfo",new Vector4(0,subtractive.Value?2:1,a.direction?1:0,0));
+            material.SetVector("_GroundLightmapAffineU",affine.u);material.SetVector("_GroundLightmapAffineV",affine.v);
         }
     }
 }

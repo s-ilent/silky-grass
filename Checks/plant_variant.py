@@ -18,7 +18,7 @@ def forward_only(text):
     for tag in ('VERTEX','INDEX'):
         text=re.sub(r'^[ \t]*// SG_BAKED_LIGHT_'+tag+r'_BEGIN\n.*?^[ \t]*#else\n(.*?)^[ \t]*#endif\n[ \t]*// SG_BAKED_LIGHT_'+tag+r'_END\n',r'\1',text,flags=re.M|re.S)
     text=re.sub(r'\n[ \t]*// SG_BAKED_LIGHT_ARGS_BEGIN\n.*?^[ \t]*// SG_BAKED_LIGHT_ARGS_END\n[ \t]*\)',')',text,flags=re.M|re.S)
-    text=re.sub(r'^[ \t]*#pragma shader_feature_local_vertex _ WG_GROUND_LIGHTMAP\n','',text,flags=re.M)
+    text=re.sub(r'^[ \t]*#pragma shader_feature_local_vertex _ WG_GROUND_LIGHTMAP(?: WG_GROUND_LIGHTMAP_[A-Z0-9]+)*\n','',text,flags=re.M)
     text=re.sub(r'^.*_SpecularModel\("[^\n]*\n','',text,flags=re.M)
     old='''                // Actual rendering eye for near reflections; fade through the middle/far
                 // LODs. No glossy aggregate surface and no change to blade coverage.

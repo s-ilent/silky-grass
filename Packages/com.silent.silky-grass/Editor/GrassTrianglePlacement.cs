@@ -205,8 +205,8 @@ namespace SilkyGrass.Editor
             // single species and predominantly disjoint masks.
             long legacyTexels=(long)ProfileRecordCount*RecordTexels;
             long sharedTexels=(long)records.Count+ProfileRecordCount;
-            long legacyBytes=legacyTexels*16+(bakedLight!=null?8L*ProfileRecordCount:0);
-            long sharedBytes=sharedTexels*16+(bakedLight!=null?8L*TriangleCount:0);
+            long legacyBytes=legacyTexels*16+(bakedLight!=null?(long)sampler.lightmaps.BytesPerReference*ProfileRecordCount:0);
+            long sharedBytes=sharedTexels*16+(bakedLight!=null?(long)sampler.lightmaps.BytesPerReference*TriangleCount:0);
             bool shared=sharedTexels<=MaxExactIndex && (sharedBytes<legacyBytes || legacyTexels>MaxExactIndex);
             if(shared)
             {

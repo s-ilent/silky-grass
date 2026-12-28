@@ -175,9 +175,9 @@ namespace SilkyGrass.Editor.Tests
         [TestCase(GrassPlacementStorage.ExplicitRoots)]
         [TestCase(GrassPlacementStorage.SurfaceField)]
         [TestCase(GrassPlacementStorage.TriangleRecords)]
-        public void HDRGroundLightmapIsBakedAndRemovedWithSource(GrassPlacementStorage storage)
+        public void HDRGroundLightmapReferencesOriginalAtlasAndIsRemovedWithSource(GrassPlacementStorage storage)
         {
-            if(!SystemInfo.SupportsTextureFormat(TextureFormat.RGBAHalf) || !SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf))Assert.Ignore("Requires HDR texture support.");
+            if(!SystemInfo.SupportsTextureFormat(TextureFormat.RGBAHalf))Assert.Ignore("Requires HDR texture support.");
             var ground=authoring.surfaces[0].GetComponent<MeshRenderer>();
             var mesh=ground.GetComponent<MeshFilter>().sharedMesh;
             mesh.uv2=new[]{Vector2.zero,Vector2.right,Vector2.up,Vector2.one};
@@ -195,28 +195,76 @@ namespace SilkyGrass.Editor.Tests
                 var materials=patch.Materials(false).ToArray();Assert.IsNotEmpty(materials);
                 foreach(var material in materials)
                 {
-                    Assert.IsTrue(material.IsKeywordEnabled("WG_GROUND_LIGHTMAP"));
-                    var tex=material.GetTexture("_GroundLightmap") as Texture2D;Assert.IsNotNull(tex);
-                    var valid=GrassStorageDiagnostics.ReadColors(tex).Where(c=>c.a>.5f).ToArray();Assert.IsNotEmpty(valid);
-                    Assert.AreEqual(3,valid[0].r,.02f);Assert.AreEqual(1.5f,valid[0].g,.02f);
+                    Assert.AreEqual(atlas,material.GetTexture("_GroundLightColor0"));
+                    Assert.IsFalse(material.IsKeywordEnabled("WG_GROUND_LIGHTMAP")); // old copied irradiance
+                    if(storage==GrassPlacementStorage.SurfaceField)
+                    {
+                        Assert.IsTrue(material.IsKeywordEnabled("WG_GROUND_LIGHTMAP_AFFINE"));
+                        Assert.IsFalse(patch.generated.OfType<Texture2D>().Any(t=>t.name=="fieldLightmapAddress"));
+                    }
+                    else
+                    {
+                        Assert.IsTrue(material.IsKeywordEnabled("WG_GROUND_LIGHTMAP_REF"));
+                        var tex=material.GetTexture("_GroundLightmap") as Texture2D;Assert.IsNotNull(tex);
+                        Assert.AreEqual(TextureFormat.RGBA32,tex.format);
+                        var valid=GrassStorageDiagnostics.ReadRaw<Color32>(tex).Select(c=>(uint)c.r|((uint)c.g<<8)|((uint)c.b<<16)|((uint)c.a<<24)).Where(v=>(v>>28)>0).ToArray();
+                        Assert.IsNotEmpty(valid);
+                        Assert.IsTrue(valid.All(v=>(v>>28)==1 && (v&16383u)>=4095u && (v&16383u)<=12288u && ((v>>14)&16383u)>=4095u && ((v>>14)&16383u)<=12288u));
+                    }
+                    Assert.IsFalse(patch.generated.Contains(atlas));
+                    Assert.IsFalse(patch.generated.OfType<Texture2D>().Any(t=>t.name.EndsWith("BakedLight",StringComparison.Ordinal)));
                 }
                 capture.Render();Assert.IsTrue(materials.All(m=>!ShaderUtil.ShaderHasError(m.shader)));
                 ground.lightmapIndex=-1;LightmapSettings.lightmaps=Array.Empty<LightmapData>();
                 GrassSceneAuthoring.Build(authoring,null,assetPath);patch=GrassSceneAuthoring.OwnedPatch(authoring);
-                Assert.IsTrue(patch.Materials(false).All(m=>!m.IsKeywordEnabled("WG_GROUND_LIGHTMAP")));
+                Assert.IsTrue(patch.Materials(false).All(m=>!m.shaderKeywords.Any(k=>k.StartsWith("WG_GROUND_LIGHTMAP",StringComparison.Ordinal))));
             }
             finally {LightmapSettings.lightmapsMode=previousMode;LightmapSettings.lightmaps=previousMaps;}
         }
 
         [Test]
-        public void DirectionalGroundLightmapUsesSurfaceNormalAndBlackIsValid()
+        public void DirectLightmapAddressesPreserveUVAndSourceNormal()
         {
-            var color=new GrassGroundLightmap.Image{width=1,height=1,pixels=new[]{new Color(4,2,1,1)}};
-            var direction=new GrassGroundLightmap.Image{width=1,height=1,pixels=new[]{new Color(.5f,1,.5f,1)}};
-            var source=new GrassGroundLightmap.Source{color=color,direction=direction,st=new Vector4(1,1,0,0)};
-            Assert.AreEqual(new Color(4,2,1,1),source.Sample(Vector2.zero,Vector3.up));
-            Assert.AreEqual(new Color(0,0,0,1),source.Sample(Vector2.zero,Vector3.down));
+            var source=new GrassGroundLightmap.Source{slot=3,directional=true,st=new Vector4(.5f,.5f,.25f,.125f)};
+            var address=source.Sample(new Vector2(.5f,.75f),Vector3.up);
+            Assert.AreEqual(.5f,address.r);Assert.AreEqual(.5f,address.g);Assert.AreEqual(3,address.a);
+            var n=GrassSurfaceSampler.EncodeNormal(Vector3.up);
+            Assert.AreEqual(n.r|(n.g<<8),Mathf.RoundToInt(address.b*65535));
+            var packed=GrassGroundLightmap.PackAddress(address);
+            Assert.AreEqual(3u,packed>>28);Assert.AreEqual(8192u,packed&16383u);Assert.AreEqual(8192u,(packed>>14)&16383u);
             Assert.AreEqual(0,default(GrassGroundLightmap.Source).Sample(Vector2.zero,Vector3.up).a);
+            Assert.AreEqual(0,source.Sample(new Vector2(float.NaN,0),Vector3.up).a);
+        }
+
+        [Test]
+        public void MultipleOriginalAtlasesAndDirectionSurviveMaterialSerialization()
+        {
+            if(!SystemInfo.SupportsTextureFormat(TextureFormat.RGBAHalf))Assert.Ignore("Requires HDR texture support.");
+            var a=new Texture2D(4,4,TextureFormat.RGBAHalf,false,true);a.SetPixels(Enumerable.Repeat(Color.black,16).ToArray());a.Apply();
+            var b=new Texture2D(4,4,TextureFormat.RGBAHalf,false,true);b.SetPixels(Enumerable.Repeat(new Color(4,2,1,1),16).ToArray());b.Apply();
+            var dir=new Texture2D(4,4,TextureFormat.RGBA32,false,true);dir.SetPixels(Enumerable.Repeat(new Color(.5f,1,.5f,1),16).ToArray());dir.Apply();
+            AssetDatabase.CreateAsset(a,folder+"/AtlasA.asset");AssetDatabase.CreateAsset(b,folder+"/AtlasB.asset");AssetDatabase.CreateAsset(dir,folder+"/AtlasDir.asset");
+            var previousMaps=LightmapSettings.lightmaps;var previousMode=LightmapSettings.lightmapsMode;
+            try
+            {
+                LightmapSettings.lightmapsMode=LightmapsMode.CombinedDirectional;
+                LightmapSettings.lightmaps=new[]{new LightmapData{lightmapColor=a},new LightmapData{lightmapColor=b,lightmapDir=dir}};
+                var table=new GrassGroundLightmap();var st=new Vector4(1,1,0,0);
+                var srcA=table.Get(0,st,true);var srcB=table.Get(1,st,true);
+                Assert.AreEqual(1,srcA.slot);Assert.AreEqual(2,srcB.slot);Assert.IsTrue(srcB.directional);
+                Assert.AreEqual(1,table.Get(0,new Vector4(.5f,.5f,0,0),true).slot); // shared atlas, different chart
+                var addr=table.Texture(2,1,new[]{srcA.Sample(Vector2.zero,Vector3.up),srcB.Sample(Vector2.one,Vector3.up)},"testAddresses");
+                AssetDatabase.CreateAsset(addr,folder+"/Addresses.asset");
+                var material=new Material(Shader.Find("Silky Grass/Opaque Surface Field"));table.Bind(material,addr);
+                var path=folder+"/Reference.mat";AssetDatabase.CreateAsset(material,path);AssetDatabase.SaveAssets();AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport|ImportAssetOptions.ForceUpdate);
+                material=AssetDatabase.LoadAssetAtPath<Material>(path);
+                Assert.IsTrue(material.IsKeywordEnabled("WG_GROUND_LIGHTMAP_REF4"));
+                Assert.AreEqual(a,material.GetTexture("_GroundLightColor0"));Assert.AreEqual(b,material.GetTexture("_GroundLightColor1"));Assert.AreEqual(dir,material.GetTexture("_GroundLightDir1"));
+                Assert.AreEqual(2,material.GetVector("_GroundLightmapRefInfo").z);Assert.AreEqual(1,material.GetVector("_GroundLightmapRefInfo").x);
+                var words=GrassStorageDiagnostics.ReadRaw<ushort>(addr);Assert.AreEqual(1,words[3]);Assert.AreEqual(2,words[7]);
+                Assert.AreEqual(65535,words[4]);Assert.AreEqual(65535,words[5]);
+            }
+            finally {LightmapSettings.lightmapsMode=previousMode;LightmapSettings.lightmaps=previousMaps;}
         }
 
         [Test]

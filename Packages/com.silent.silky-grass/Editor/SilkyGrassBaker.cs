@@ -110,6 +110,7 @@ namespace SilkyGrass.Editor
             public GrassSettings s; public Shader shader; public GameObject root;
             public readonly List<Object> pending=new List<Object>();
             public GrassAggregateBuilder aggregate;
+            public GrassGroundLightmap lightmaps;
             public List<Block> blocks=new List<Block>(); public Texture2D roots, headers, surface, normals, traits, palette, exposure, bakedLight;
             public GrassGeometryFamily family;
             public int customId;
@@ -153,7 +154,7 @@ namespace SilkyGrass.Editor
                 if(family!=GrassGeometryFamily.Ribbon && family!=GrassGeometryFamily.Custom)m.EnableKeyword("WG_PLANT");
                 if(s.interactiveDeformation)m.EnableKeyword("WG_INTERACTION");
                 m.enableInstancing=keyword=="WG_NATIVE";
-                GrassGroundLightmap.Bind(m,bakedLight);
+                lightmaps.Bind(m,bakedLight);
                 if(surface){m.EnableKeyword("WG_SURFACE");if(keyword!="WG_BAKED"){m.SetTexture("_Surface",surface);m.SetFloat("_SurfaceWidth",surface.width);}}
                 if(normals){m.EnableKeyword("WG_NORMALS");if(keyword!="WG_BAKED"){m.SetTexture("_Normals",normals);m.SetFloat("_NormalsWidth",normals.width);}}
                 m.SetFloat("_GroundColorInfluence",s.inheritGroundColor ? .65f : 0f);
@@ -224,7 +225,7 @@ namespace SilkyGrass.Editor
                 Setup(roots);if(wideRoots)roots.SetPixelData(wide,0);else roots.SetPixels32(raw);
                 roots.Apply(false,false);Save(roots,"roots");
                 headers=FloatTexture(metadata,"blocks");
-                if(lightData!=null)bakedLight=Save(GrassGroundLightmap.Texture(w,attrHeight,lightData,"rootBakedLight"),"rootBakedLight");
+                if(lightData!=null)bakedLight=Save(lightmaps.Texture(w,attrHeight,lightData,"rootLightmapAddress"),"rootLightmapAddress");
                 Texture2D Attr(Color32[] pixels,string name){var tex=new Texture2D(w,attrHeight,TextureFormat.RGBA32,false,true);Setup(tex);tex.SetPixels32(pixels);tex.Apply(false,false);return Save(tex,name);}
                 packedSurfaceExposure=s.packAttributes && surfaceData!=null && exposureData!=null &&
                     SystemInfo.IsFormatSupported(GraphicsFormat.R16G16B16A16_UNorm,FormatUsage.Sample);
@@ -824,7 +825,7 @@ namespace SilkyGrass.Editor
             var shader=GrassLightVolumes.GetShader(false,s.useLightVolumes);
             if(!shader || !shader.isSupported)throw new InvalidOperationException("Grass shader is unsupported on the current editor graphics backend.");
             if(!SystemInfo.SupportsTextureFormat(TextureFormat.RGBAFloat))throw new InvalidOperationException("RGBAFloat data textures unsupported.");
-            var b=new Baker{s=s,shader=shader,profiles=profiles,HeightMax=profiles.Max(p=>p.heightMax),WidthMax=profiles.Max(p=>p.widthMax),useTraits=profiles.Length>1||s.clumpOrientation>0,aggregate=s.aggregateLOD?new GrassAggregateBuilder(s):null};var sampler=new GrassSurfaceSampler(s);var placement=new GrassPlacementMask(s,sampler);var maskRandom=new System.Random(unchecked(s.seed^0x3f2985a1));var rng=new System.Random(s.seed);
+            var b=new Baker{s=s,shader=shader,profiles=profiles,HeightMax=profiles.Max(p=>p.heightMax),WidthMax=profiles.Max(p=>p.widthMax),useTraits=profiles.Length>1||s.clumpOrientation>0,aggregate=s.aggregateLOD?new GrassAggregateBuilder(s):null};var sampler=new GrassSurfaceSampler(s);b.lightmaps=sampler.lightmaps;var placement=new GrassPlacementMask(s,sampler);var maskRandom=new System.Random(unchecked(s.seed^0x3f2985a1));var rng=new System.Random(s.seed);
             foreach(var p in profiles)if(p.weight>0&&p.geometry==GrassGeometryFamily.Custom){if(!p.plantTemplate || !AssetDatabase.Contains(p.plantTemplate))throw new InvalidOperationException("Save the custom plant template as a project asset: "+p.name);b.Custom(p);}
             var filters=OrderedSources(sources);var terrains=OrderedTerrains(terrainSources);
             if(terrains.Any(t=>t.gameObject.scene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene()))throw new InvalidOperationException("All terrains must be in the active scene.");
@@ -919,7 +920,7 @@ namespace SilkyGrass.Editor
                     (b.traits?(b.traits.graphicsFormat==GraphicsFormat.R8G8_UNorm?2:4):0)+
                     (b.normals?(b.normals.graphicsFormat==GraphicsFormat.R8G8_UNorm?2:4):0);
                 int surfaceExposureBytes=b.packedSurfaceExposure?8:(b.surface?4:0)+(b.exposure?4:0);
-                int extra=normalTraitBytes+surfaceExposureBytes+(b.bakedLight?8:0);
+                int extra=normalTraitBytes+surfaceExposureBytes+(b.bakedLight?b.lightmaps.BytesPerReference:0);
                 Debug.Log($"Silky Grass packed attributes: normal/traits {b.packedNormalTraits}, surface/exposure {b.packedSurfaceExposure}.",b.root);
                 if(b.useTraits)Debug.Log("Silky Grass species counts: "+string.Join(", ",b.blocks.SelectMany(x=>x.roots).GroupBy(r=>r.species).OrderBy(g=>g.Key).Select(g=>$"{profiles[g.Key].name}: {g.Count():N0}")),b.root);
                 Debug.Log($"Silky Grass optional root data: {extra} additional bytes/root, {b.total*extra/1048576.0:F2} MiB raw; color space {QualitySettings.activeColorSpace}.",b.root);return b.root;
@@ -966,7 +967,7 @@ namespace SilkyGrass.Editor
                 if(s.interactiveDeformation)prototype.EnableKeyword("WG_INTERACTION");
                 if(s.inheritSurfaceNormal)prototype.EnableKeyword("WG_NORMALS");
                 if(textures[2]){prototype.EnableKeyword("WG_SURFACE");prototype.SetTexture("_FieldColor",textures[2]);}
-                GrassGroundLightmap.Bind(prototype,textures[5]);
+                field.BindLightmap(prototype,textures[5]);
                 prototype.SetTexture("_FieldGeom",textures[0]);prototype.SetTexture("_FieldAttr",textures[1]);
                 prototype.SetVector("_FieldGrid",new Vector4(plan.origin.x,plan.origin.y,plan.resolution,1/plan.resolution));
                 prototype.SetVector("_FieldSize",new Vector4(plan.width,plan.height,0,0));
@@ -1054,7 +1055,7 @@ namespace SilkyGrass.Editor
                 var packed=triangles.PackRecords();
                 var records=b.FloatTexture(packed.records,"triangleRecords");
                 long bytes=(long)records.width*records.height*16,totalSlots=0;int index=0;
-                Texture2D bakedLight=null;if(packed.bakedLight!=null){int w=Mathf.Min(AtlasWidth,Mathf.NextPowerOfTwo(Mathf.Max(1,packed.triangleCount))),h=(packed.triangleCount+w-1)/w;var data=packed.bakedLight;Array.Resize(ref data,w*h);bakedLight=b.Save(GrassGroundLightmap.Texture(w,h,data,"triangleBakedLight"),"triangleBakedLight");bytes+=(long)w*h*8;}
+                Texture2D bakedLight=null;if(packed.bakedLight!=null){int w=Mathf.Min(AtlasWidth,Mathf.NextPowerOfTwo(Mathf.Max(1,packed.triangleCount))),h=(packed.triangleCount+w-1)/w;var data=packed.bakedLight;Array.Resize(ref data,w*h);bakedLight=b.Save(sampler.lightmaps.Texture(w,h,data,"triangleLightmapAddress"),"triangleLightmapAddress");bytes+=(long)w*h*sampler.lightmaps.BytesPerReference;}
                 uint seed=unchecked((uint)s.seed);
                 foreach(var bucket in triangles.Pack(pi=>GrassSpeciesVisibility.Distances(s,b.profiles[pi]),
                     (pi,lod)=>b.profiles[pi].geometry==GrassGeometryFamily.Custom?b.Custom(b.profiles[pi])[lod].vertices.Count:GrassPlantGeometry.VertexCount(b.profiles[pi].geometry,lod),
@@ -1080,7 +1081,7 @@ namespace SilkyGrass.Editor
                     if(GrassSurfaceField.UsesSurfaceColor(s))prototype.EnableKeyword("WG_SURFACE");
                     if(b.family==GrassGeometryFamily.Custom)prototype.EnableKeyword("WG_FIELD_CUSTOM");
                     else if(b.family!=GrassGeometryFamily.Ribbon)prototype.EnableKeyword("WG_PLANT");
-                    GrassGroundLightmap.Bind(prototype,bakedLight);
+                    sampler.lightmaps.Bind(prototype,bakedLight);
                     prototype.SetTexture("_TriRecords",records);prototype.SetTexture("_TriHeaders",headers);prototype.SetTexture("_TriWork",works);
                     prototype.SetVector("_TriGrid",new Vector4(bucket.origin.x,bucket.origin.y,bucket.width,bucket.height));
                     prototype.SetVector("_TriAtlas",new Vector4(records.width,headers.width,works.width,bucket.peak));

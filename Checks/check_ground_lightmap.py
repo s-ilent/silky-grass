@@ -50,6 +50,52 @@ class GroundLight(unittest.TestCase):
             for _ in range(1000):
                 x=rng.randrange(w);y=rng.randrange(8192);i=y*w+x
                 self.assertEqual((x,y),(i%w,i//w))
+    def test_packed_atlas_addresses(self):
+        rng=random.Random(482)
+        for slot in range(16):
+            for uv in [(0,0),(1,1),(.5,.625)]+[(rng.random(),rng.random()) for _ in range(2000)]:
+                u,v=(round(x*16383) for x in uv); word=u|(v<<14)|(slot<<28)
+                rgba=struct.pack('<I',word)
+                # Actual RGBA32 UNorm texture read and HLSL byte reconstruction.
+                packed=sum(round((byte/255)*255)<<(8*i) for i,byte in enumerate(rgba))
+                self.assertEqual(packed>>28,slot)
+                for original,decoded in zip(uv,((packed&16383)/16383,((packed>>14)&16383)/16383)):
+                    self.assertLessEqual(abs(original-decoded)*8192,.251)
+        for slot in range(33):
+            for n in (0,128,255,32768,65535):
+                words=(12345,54321,n,slot)
+                decoded=tuple(round((x/65535)*65535) for x in words)
+                self.assertEqual(decoded,words)
+                self.assertEqual(((decoded[2]&255),decoded[2]>>8),(n&255,n>>8))
+    def test_directional_mask_halves(self):
+        for mask in (0,1,1<<31,0x80000001,0xffffffff):
+            low,high=float(mask&65535),float(mask>>16)
+            for i in range(32):self.assertEqual(bool((int(low)|(int(high)<<16))&(1<<i)),bool(mask&(1<<i)))
+    def test_affine_mapping_guard(self):
+        # Model the actual three-point fit and verify every occupied cell. A
+        # missing atlas, different atlas, UV seam or mismatched normal is a rejection.
+        def fit(points,size):
+            if len(points)<3 or any(p[2]==0 or p[2]!=points[0][2] or not p[5] for p in points):return False
+            a=points[0];b=max(points,key=lambda p:(p[0]-a[0])**2+(p[1]-a[1])**2)
+            dx,dz=b[0]-a[0],b[1]-a[1]
+            cross=lambda p:dx*(p[1]-a[1])-dz*(p[0]-a[0])
+            c=max(points,key=lambda p:abs(cross(p)));det=cross(c)
+            if not det:return False
+            ex,ez=c[0]-a[0],c[1]-a[1]
+            f32=lambda x:struct.unpack('<f',struct.pack('<f',x))[0]
+            for axis,dim in ((3,size[0]),(4,size[1])):
+                sx=f32(((b[axis]-a[axis])*ez-(c[axis]-a[axis])*dz)/det)
+                sz=f32((dx*(c[axis]-a[axis])-ex*(b[axis]-a[axis]))/det)
+                for p in points:
+                    pred=f32(f32(f32((p[0]-a[0])*sx)+f32((p[1]-a[1])*sz))+a[axis])
+                    if abs(pred-p[axis])*dim>.0625:return False
+            return True
+        points=[(x,z,1,.125+x*.0002+z*.00004,.25+x*.00001+z*.0001,True) for z in (3,101,2400) for x in (5,34,1800)]
+        self.assertTrue(fit(points,(8192,8192)))
+        for i,value in ((2,0),(2,2),(3,.95),(5,False)):
+            broken=points[:];row=list(broken[4]);row[i]=value;broken[4]=tuple(row)
+            self.assertFalse(fit(broken,(8192,8192)))
+        self.assertFalse(fit(points[:3],(8192,8192)))
     def test_source_contract(self):
         e=P/'Editor'; sh=P/'Shaders'; sampler=(e/'GrassGroundLightmap.cs').read_text();baker=(e/'SilkyGrassBaker.cs').read_text();field=(e/'GrassSurfaceField.cs').read_text();tri=(e/'GrassTrianglePlacement.cs').read_text();analysis=(e/'GrassSourceAnalysis.cs').read_text()
         for s in (baker,field,tri):
@@ -58,6 +104,15 @@ class GroundLight(unittest.TestCase):
         self.assertIn('if(lightData==null)',baker);self.assertIn('if(bakedLight==null)bakedLight=new Color',field)
         self.assertIn('for(int j=0;j<geometryId;j++)bakedLight.Add(default)',tri)
         self.assertIn('if(!texture)return;',sampler);self.assertIn('TextureFormat.RGBAHalf',sampler)
+        for forbidden in ('Graphics.Blit','ReadPixels','GetPixels','RenderTexture.GetTemporary','TextureFormat.RGBAHalf,false,true'):
+            self.assertNotIn(forbidden,sampler)
+        self.assertIn('material.SetTexture("_GroundLightColor"+i,a.color)',sampler)
+        self.assertIn('AssetDatabase.Contains(color)',sampler)
+        self.assertIn('TryAffine(plan.width,geometry,attributes,bakedLight)',field)
+        self.assertIn('if(!affine.Valid)',field)
+        self.assertIn('NeedsWide(reuseLightmapNormals)',field)
+        self.assertIn('field.BindLightmap(prototype,textures[5])',baker)
+        self.assertIn('atlas.direction?Math.Max(atlas.color.width,atlas.direction.width)',sampler)
         self.assertIn('WriteLightmap',analysis);self.assertIn('GetAssetDependencyHash',analysis)
         for name in ('SilkyGrass','SilkyGrassCustomPlant','SilkyGrassField','SilkyGrassTriangles'):
             s=(sh/(name+'.shader')).read_text();shadow=(sh/(name+'Shadow.cginc')).read_text()
@@ -70,7 +125,11 @@ class GroundLight(unittest.TestCase):
         self.assertNotIn('bakedView',lighting_source)
         self.assertIn('bakedLightIndex=geometryId',(sh/'GrassTriangles.cginc').read_text())
         self.assertIn('bakedLightCell=cell',(sh/'GrassField.cginc').read_text())
-        self.assertIn('GrassLoadGroundLightmap(bakedLightCell)',(sh/'SilkyGrassField.shader').read_text())
+        self.assertIn('GrassLoadFieldGroundLightmap(bakedLightCell,fieldNormal)',(sh/'SilkyGrassField.shader').read_text())
         self.assertIn('index & (width-1u),index >> (uint)firstbithigh(width)',(sh/'GrassLighting.cginc').read_text())
-        self.assertIn('return _GroundLightmap.Load(int3(cell,0))',(sh/'GrassLighting.cginc').read_text())
+        self.assertIn('return _GroundLightmap.Load(int3(cell,0))',lighting_source) # legacy assets only
+        self.assertIn('GrassResolveLightmapAddress(_GroundLightmap.Load(int3(cell,0)),normalEncoded)',lighting_source)
+        self.assertIn('return GrassLoadGroundLightmapAffine(cell,normalEncoded)',lighting_source)
+        self.assertIn('SampleLevel(sg_lightmap_linear_clamp_sampler,uv,0)',lighting_source)
+        self.assertIn('WG_GROUND_LIGHTMAP_REF32',lighting_source)
 if __name__=='__main__':unittest.main(verbosity=2)

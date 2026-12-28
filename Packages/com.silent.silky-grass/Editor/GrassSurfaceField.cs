@@ -146,7 +146,14 @@ namespace SilkyGrass.Editor
         readonly GrassSurfaceSampler sampler;
         readonly ushort[] geometry;
         Color[] bakedLight;
-        internal long LightmapBytes=>bakedLight==null?0:plan.Samples*8;
+        GrassGroundLightmap.Affine affine;
+        bool reuseLightmapNormals;
+        internal long LightmapBytes=>bakedLight==null || affine.Valid?0:plan.Samples*(sampler.lightmaps.NeedsWide(reuseLightmapNormals)?8:4);
+        internal void BindLightmap(Material material,Texture2D addresses)
+        {
+            if(affine.Valid)sampler.lightmaps.BindAffine(material,affine);
+            else sampler.lightmaps.Bind(material,addresses);
+        }
         readonly Color32[] attributes,colors,mixtureIds;
         readonly GrassSpecies[] profiles;
         sealed class PaintSamples
@@ -351,7 +358,17 @@ namespace SilkyGrass.Editor
                 for(int row=0;row<mixtures.Count;row++)for(int i=0;i<profiles.Length;i++)values[row*profiles.Length+i]=new Color(maxShare[i]>0?mixtures[row][i]/maxShare[i]:0,0,0,0);
                 weights.SetPixels(values);weights.Apply(false,false);
             }
-            Texture2D lm=null;if(bakedLight!=null){lm=GrassGroundLightmap.Texture(plan.width,plan.height,bakedLight,"fieldBakedLight");pending.Add(lm);}
+            Texture2D lm=null;
+            if(bakedLight!=null)
+            {
+                affine=sampler.lightmaps.TryAffine(plan.width,geometry,attributes,bakedLight);
+                if(!affine.Valid)
+                {
+                    reuseLightmapNormals=true;
+                    for(int i=0;i<bakedLight.Length;i++)if(!sampler.lightmaps.CanReuseNormal(bakedLight[i],attributes[i])){reuseLightmapNormals=false;break;}
+                    lm=sampler.lightmaps.Texture(plan.width,plan.height,bakedLight,"fieldLightmapAddress",reuseLightmapNormals);pending.Add(lm);
+                }
+            }
             return new[]{geom,Attr(attributes,"fieldAttributes"),colors==null?null:Attr(colors,"fieldSurface"),Mixed?Attr(mixtureIds,"fieldMixtureIds"):null,weights,lm};
         }
     }

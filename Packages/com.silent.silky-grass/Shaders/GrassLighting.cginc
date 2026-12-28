@@ -103,10 +103,143 @@ float GrassVegetationSpecular(float3 v, float3 l, float3 n, float3 ground,
 #endif
 
 // SG_BAKED_LIGHT_SHARED_BEGIN
+#if defined(WG_GROUND_LIGHTMAP_REF32)
+#define SG_GROUND_LIGHTMAP_SLOTS 32
+#elif defined(WG_GROUND_LIGHTMAP_REF16)
+#define SG_GROUND_LIGHTMAP_SLOTS 16
+#elif defined(WG_GROUND_LIGHTMAP_REF4)
+#define SG_GROUND_LIGHTMAP_SLOTS 4
+#elif defined(WG_GROUND_LIGHTMAP_REF) || defined(WG_GROUND_LIGHTMAP_AFFINE)
+#define SG_GROUND_LIGHTMAP_SLOTS 1
+#endif
+#if defined(SG_GROUND_LIGHTMAP_SLOTS)
+#define WG_GROUND_LIGHTMAP 1
+float4 _GroundLightmapRefInfo; // wide addresses, validity/subtractive tag, directional mask halves
+SamplerState sg_lightmap_linear_clamp_sampler;
+#define SG_LM_DECLARE(n) Texture2D<float4> _GroundLightColor##n, _GroundLightDir##n;
+SG_LM_DECLARE(0)
+#if SG_GROUND_LIGHTMAP_SLOTS >= 4
+SG_LM_DECLARE(1)
+SG_LM_DECLARE(2)
+SG_LM_DECLARE(3)
+#endif
+#if SG_GROUND_LIGHTMAP_SLOTS >= 16
+SG_LM_DECLARE(4)
+SG_LM_DECLARE(5)
+SG_LM_DECLARE(6)
+SG_LM_DECLARE(7)
+SG_LM_DECLARE(8)
+SG_LM_DECLARE(9)
+SG_LM_DECLARE(10)
+SG_LM_DECLARE(11)
+SG_LM_DECLARE(12)
+SG_LM_DECLARE(13)
+SG_LM_DECLARE(14)
+SG_LM_DECLARE(15)
+#endif
+#if SG_GROUND_LIGHTMAP_SLOTS >= 32
+SG_LM_DECLARE(16)
+SG_LM_DECLARE(17)
+SG_LM_DECLARE(18)
+SG_LM_DECLARE(19)
+SG_LM_DECLARE(20)
+SG_LM_DECLARE(21)
+SG_LM_DECLARE(22)
+SG_LM_DECLARE(23)
+SG_LM_DECLARE(24)
+SG_LM_DECLARE(25)
+SG_LM_DECLARE(26)
+SG_LM_DECLARE(27)
+SG_LM_DECLARE(28)
+SG_LM_DECLARE(29)
+SG_LM_DECLARE(30)
+SG_LM_DECLARE(31)
+#endif
+#undef SG_LM_DECLARE
+// Static resource bindings with dynamic selection, not nonuniform descriptor
+// indexing (unsupported on D3D11). Single-atlas shaders need no atlas switch.
+float4 GrassSampleSourceAtlas(uint atlas,float2 uv,float2 normalEncoded)
+{
+    uint mask=(uint)_GroundLightmapRefInfo.z|((uint)_GroundLightmapRefInfo.w<<16);
+    bool directional=(mask&(1u<<atlas))!=0;
+    float3 c=0;float4 d=0;
+    #if SG_GROUND_LIGHTMAP_SLOTS == 1
+    c=_GroundLightColor0.SampleLevel(sg_lightmap_linear_clamp_sampler,uv,0).rgb;
+    UNITY_BRANCH if(directional)d=_GroundLightDir0.SampleLevel(sg_lightmap_linear_clamp_sampler,uv,0);
+    #else
+    #define SG_LM_CASE(n) case n: c=_GroundLightColor##n.SampleLevel(sg_lightmap_linear_clamp_sampler,uv,0).rgb; UNITY_BRANCH if(directional)d=_GroundLightDir##n.SampleLevel(sg_lightmap_linear_clamp_sampler,uv,0); break;
+    [forcecase] switch(atlas)
+    {
+        SG_LM_CASE(0)
+        SG_LM_CASE(1)
+        SG_LM_CASE(2)
+        SG_LM_CASE(3)
+    #if SG_GROUND_LIGHTMAP_SLOTS >= 16
+        SG_LM_CASE(4)
+        SG_LM_CASE(5)
+        SG_LM_CASE(6)
+        SG_LM_CASE(7)
+        SG_LM_CASE(8)
+        SG_LM_CASE(9)
+        SG_LM_CASE(10)
+        SG_LM_CASE(11)
+        SG_LM_CASE(12)
+        SG_LM_CASE(13)
+        SG_LM_CASE(14)
+        SG_LM_CASE(15)
+    #endif
+    #if SG_GROUND_LIGHTMAP_SLOTS >= 32
+        SG_LM_CASE(16)
+        SG_LM_CASE(17)
+        SG_LM_CASE(18)
+        SG_LM_CASE(19)
+        SG_LM_CASE(20)
+        SG_LM_CASE(21)
+        SG_LM_CASE(22)
+        SG_LM_CASE(23)
+        SG_LM_CASE(24)
+        SG_LM_CASE(25)
+        SG_LM_CASE(26)
+        SG_LM_CASE(27)
+        SG_LM_CASE(28)
+        SG_LM_CASE(29)
+        SG_LM_CASE(30)
+        SG_LM_CASE(31)
+    #endif
+        default:return 0;
+    }
+    #undef SG_LM_CASE
+    #endif
+    UNITY_BRANCH if(directional)
+    {
+        float3 normal=DecodeSurfaceNormal(normalEncoded);
+        c*=max(0,dot(normal,d.rgb-.5)+.5)/max(d.a,1e-4);
+    }
+    return float4(clamp(c,0,65504),_GroundLightmapRefInfo.y);
+}
+float4 GrassResolveLightmapAddress(float4 data,float2 normalEncoded)
+{
+    uint slot;float2 uv;
+    if(_GroundLightmapRefInfo.x>.5)
+    {
+        uint4 words=(uint4)round(data*65535.0);
+        slot=words.a;uv=words.rg*(1.0/65535.0);
+        normalEncoded=float2(words.b&255u,words.b>>8)*(1.0/255.0);
+    }
+    else
+    {
+        uint4 bytes=(uint4)round(data*255.0);
+        uint packed=bytes.r|(bytes.g<<8)|(bytes.b<<16)|(bytes.a<<24);
+        slot=packed>>28;uv=float2(packed&16383u,(packed>>14)&16383u)*(1.0/16383.0);
+    }
+    if(slot==0u || slot>SG_GROUND_LIGHTMAP_SLOTS)return 0;
+    return GrassSampleSourceAtlas(slot-1u,uv,normalEncoded);
+}
+#endif
 #if defined(WG_GROUND_LIGHTMAP)
 Texture2D<float4> _GroundLightmap;
 float _GroundLightmapWidth;
-float4 GrassLoadGroundLightmap(int2 cell)
+float4 GrassLoadGroundLightmap(int2 cell,float2 normalEncoded)
 {
     // Full replacement Light Volumes need no inherited sample. Additive mode
     // deliberately uses the baked base, and partial replacement blends from it.
@@ -117,7 +250,42 @@ float4 GrassLoadGroundLightmap(int2 cell)
     if(_LVMode<=.5 && _LVInfluence>=1 && LightVolumesEnabled()>0)return 0;
     #endif
     #endif
+    #if defined(SG_GROUND_LIGHTMAP_SLOTS)
+    return GrassResolveLightmapAddress(_GroundLightmap.Load(int3(cell,0)),normalEncoded);
+    #else
+    // Existing generated assets contain decoded irradiance. Keep them working
+    // until rebuilt; new bakes never generate this legacy format.
     return _GroundLightmap.Load(int3(cell,0));
+    #endif
+}
+float4 GrassLoadGroundLightmap(int2 cell)
+{
+    return GrassLoadGroundLightmap(cell,float2(.5,.5));
+}
+#if defined(WG_GROUND_LIGHTMAP_AFFINE)
+float4 _GroundLightmapAffineU,_GroundLightmapAffineV;
+float4 GrassLoadGroundLightmapAffine(int2 cell,float2 normalEncoded)
+{
+    #if defined(SG_LIGHT_VOLUMES)
+    #if defined(_LVMODE_REPLACEAMBIENT)
+    if(_LVInfluence>=1 && LightVolumesEnabled()>0)return 0;
+    #elif !defined(_LVMODE_ADDITIVEONLY)
+    if(_LVMode<=.5 && _LVInfluence>=1 && LightVolumesEnabled()>0)return 0;
+    #endif
+    #endif
+    float2 delta=(float2)cell-float2(_GroundLightmapAffineU.w,_GroundLightmapAffineV.w);
+    float2 uv=float2(dot(delta,_GroundLightmapAffineU.xy)+_GroundLightmapAffineU.z,
+                     dot(delta,_GroundLightmapAffineV.xy)+_GroundLightmapAffineV.z);
+    return GrassSampleSourceAtlas(0u,uv,normalEncoded);
+}
+#endif
+float4 GrassLoadFieldGroundLightmap(int2 cell,float2 normalEncoded)
+{
+    #if defined(WG_GROUND_LIGHTMAP_AFFINE)
+    return GrassLoadGroundLightmapAffine(cell,normalEncoded);
+    #else
+    return GrassLoadGroundLightmap(cell,normalEncoded);
+    #endif
 }
 float4 GrassLoadGroundLightmap(uint index)
 {

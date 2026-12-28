@@ -4,8 +4,75 @@ Shader "Silky Grass/Opaque Surface Field"
     Properties
     {
         // SG_BAKED_LIGHT_PROPERTIES_BEGIN
-        [HideInInspector] _GroundLightmap("Baked ground illumination",2D)="black"{}
+        [HideInInspector] _GroundLightmap("Ground lightmap data (legacy or atlas address)",2D)="black"{}
         [HideInInspector] _GroundLightmapWidth("Baked illumination width",Float)=1
+        [HideInInspector] _GroundLightmapRefInfo("Ground atlas reference format",Vector)=(0,1,0,0)
+        [HideInInspector][NoScaleOffset] _GroundLightColor0("Source lightmap 0",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir0("Source lightmap direction 0",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor1("Source lightmap 1",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir1("Source lightmap direction 1",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor2("Source lightmap 2",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir2("Source lightmap direction 2",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor3("Source lightmap 3",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir3("Source lightmap direction 3",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor4("Source lightmap 4",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir4("Source lightmap direction 4",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor5("Source lightmap 5",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir5("Source lightmap direction 5",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor6("Source lightmap 6",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir6("Source lightmap direction 6",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor7("Source lightmap 7",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir7("Source lightmap direction 7",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor8("Source lightmap 8",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir8("Source lightmap direction 8",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor9("Source lightmap 9",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir9("Source lightmap direction 9",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor10("Source lightmap 10",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir10("Source lightmap direction 10",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor11("Source lightmap 11",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir11("Source lightmap direction 11",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor12("Source lightmap 12",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir12("Source lightmap direction 12",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor13("Source lightmap 13",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir13("Source lightmap direction 13",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor14("Source lightmap 14",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir14("Source lightmap direction 14",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor15("Source lightmap 15",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir15("Source lightmap direction 15",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor16("Source lightmap 16",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir16("Source lightmap direction 16",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor17("Source lightmap 17",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir17("Source lightmap direction 17",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor18("Source lightmap 18",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir18("Source lightmap direction 18",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor19("Source lightmap 19",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir19("Source lightmap direction 19",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor20("Source lightmap 20",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir20("Source lightmap direction 20",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor21("Source lightmap 21",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir21("Source lightmap direction 21",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor22("Source lightmap 22",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir22("Source lightmap direction 22",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor23("Source lightmap 23",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir23("Source lightmap direction 23",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor24("Source lightmap 24",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir24("Source lightmap direction 24",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor25("Source lightmap 25",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir25("Source lightmap direction 25",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor26("Source lightmap 26",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir26("Source lightmap direction 26",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor27("Source lightmap 27",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir27("Source lightmap direction 27",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor28("Source lightmap 28",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir28("Source lightmap direction 28",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor29("Source lightmap 29",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir29("Source lightmap direction 29",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor30("Source lightmap 30",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir30("Source lightmap direction 30",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightColor31("Source lightmap 31",2D)="black"{}
+        [HideInInspector][NoScaleOffset] _GroundLightDir31("Source lightmap direction 31",2D)="black"{}
+        [HideInInspector] _GroundLightmapAffineU("Ground atlas U transform",Vector)=(0,0,0,0)
+        [HideInInspector] _GroundLightmapAffineV("Ground atlas V transform",Vector)=(0,0,0,0)
         // SG_BAKED_LIGHT_PROPERTIES_END
         // SG_OPTIONAL_LIGHT_VOLUME_PROPERTIES
         [Toggle(WG_SPECULAR)] _Specular("Specular highlights",Float)=0
@@ -109,7 +176,7 @@ Shader "Silky Grass/Opaque Surface Field"
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
-            #pragma shader_feature_local_vertex _ WG_GROUND_LIGHTMAP
+            #pragma shader_feature_local_vertex _ WG_GROUND_LIGHTMAP WG_GROUND_LIGHTMAP_REF WG_GROUND_LIGHTMAP_REF4 WG_GROUND_LIGHTMAP_REF16 WG_GROUND_LIGHTMAP_REF32 WG_GROUND_LIGHTMAP_AFFINE
             #pragma shader_feature_local _ WG_SPECULAR
             #pragma shader_feature_local _ WG_TRANSMISSION
             #define SG_FIELD 1
@@ -459,7 +526,7 @@ Shader "Silky Grass/Opaque Surface Field"
                 // SG_BAKED_LIGHT_VERTEX_BEGIN
                 #if defined(WG_GROUND_LIGHTMAP)
                 float directScale;
-                float4 bakedLight=GrassLoadGroundLightmap(bakedLightCell);
+                float4 bakedLight=GrassLoadFieldGroundLightmap(bakedLightCell,fieldNormal);
                 o.ambient=GrassAmbient(root,h,groundNormal,n,detail,surface.a,bakedLight,directScale);
                 o.direct*=directScale;
                 #if defined(WG_TRANSMISSION)
