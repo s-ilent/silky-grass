@@ -7,6 +7,9 @@ import re
 
 def forward_only(text):
     text=raw_forward_only(text)
+    # Historical forward shader baseline predates screen-space shadow correction.
+    text=re.sub(r'^[ \t]*#include "GrassScreenShadows.cginc"\n','',text,flags=re.M)
+    text=text.replace('SG_SHADOW_ATTENUATION(i)','SHADOW_ATTENUATION(i)')
     # Strip the opt-in baked-light path, retaining exact legacy branches.
     for tag in ('PROPERTIES','SHARED','BASE','LV'):
         text=re.sub(r'^[ \t]*// SG_BAKED_LIGHT_'+tag+r'_BEGIN\n.*?^[ \t]*// SG_BAKED_LIGHT_'+tag+r'_END\n','',text,flags=re.M|re.S)

@@ -137,6 +137,7 @@ Shader "Silky Grass/Opaque Surface Field"
             #endif
             #include "Lighting.cginc"
             #include "AutoLight.cginc"
+            #include "GrassScreenShadows.cginc"
             float _BlockCapacity;
             struct appdata {
                 float4 vertex:POSITION;
@@ -524,7 +525,7 @@ Shader "Silky Grass/Opaque Surface Field"
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 #if defined(WG_SPECULAR)
-                half shadow=SHADOW_ATTENUATION(i);
+                half shadow=SG_SHADOW_ATTENUATION(i);
                 half3 lighting=i.ambient+i.direct*shadow;
                 #if defined(WG_TRANSMISSION)
                 lighting+=_LightColor0.rgb*_TransmissionColor.rgb*i.transmission
@@ -534,12 +535,12 @@ Shader "Silky Grass/Opaque Surface Field"
                 half4 col=half4(i.tint*lighting+_LightColor0.rgb*i.specular*shadow,1);
                 #else
                 #if defined(WG_TRANSMISSION)
-                half shadow=SHADOW_ATTENUATION(i);
+                half shadow=SG_SHADOW_ATTENUATION(i);
                 half3 transmitted=_LightColor0.rgb*_TransmissionColor.rgb*i.transmission
                     *lerp(1,shadow,saturate(_TransmissionShadowStrength));
                 half4 col=half4(i.tint*(i.ambient+i.direct*shadow+transmitted),1);
                 #else
-                half4 col=half4(i.tint*(i.ambient+i.direct*SHADOW_ATTENUATION(i)),1);
+                half4 col=half4(i.tint*(i.ambient+i.direct*SG_SHADOW_ATTENUATION(i)),1);
                 #endif
                 #endif
                 UNITY_APPLY_FOG(i.fogCoord,col);

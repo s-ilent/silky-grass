@@ -362,7 +362,7 @@ class LightingCheck(unittest.TestCase):
             self.assertNotIn('red.sim.lightvolumes',s)
             from plant_variant import forward_only
             self.assertEqual(forward_only(s).count('GrassAmbient('),1)
-            self.assertIn('i.direct*SHADOW_ATTENUATION(i)',s)
+            self.assertIn('i.direct*SG_SHADOW_ATTENUATION(i)',s)
         adapter=(pkg/'Shaders/GrassLighting.cginc').read_text()
         self.assertNotIn('red.sim.lightvolumes',adapter)
         self.assertIn('LightVolumesEnabled() > 0',adapter)

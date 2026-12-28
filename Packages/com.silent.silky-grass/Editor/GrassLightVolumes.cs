@@ -69,7 +69,7 @@ namespace SilkyGrass.Editor
                 }
                 source=source.Replace("\""+BaseNames[i]+"\"","\""+BaseNames[i]+Suffix+"\"")
                     .Replace(PropsMarker,Properties).Replace(DefineMarker,"#pragma shader_feature_local_vertex _ _LVMODE_REPLACEAMBIENT _LVMODE_ADDITIVEONLY\n            #define SG_LIGHT_VOLUMES 1\n            #include \"Packages/red.sim.lightvolumes/Shaders/LightVolumes.cginc\"");
-                foreach (string include in new[]{"GrassCommon.cginc","GrassData.cginc","GrassLighting.cginc","GrassField.cginc","GrassTriangles.cginc"})
+                foreach (string include in new[]{"GrassCommon.cginc","GrassData.cginc","GrassLighting.cginc","GrassField.cginc","GrassTriangles.cginc","GrassScreenShadows.cginc"})
                     source=source.Replace("#include \""+include+"\"","#include \"Packages/"+PackageName+"/Shaders/"+include+"\"");
                 contents[i]=Marker+"\n"+source;
             }

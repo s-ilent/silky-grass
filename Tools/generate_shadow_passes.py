@@ -28,7 +28,7 @@ def outputs(name, shader):
                and not any(k in l for k in excluded)]
     preamble = '\n'.join(l for l in preamble.splitlines() if not any(x in l for x in (
         '#pragma', 'SG_OPTIONAL_LIGHT_VOLUME_DEFINE', '#include "GrassLighting.cginc"',
-        '#include "Lighting.cginc"', '#include "AutoLight.cginc"'))) + '\n'
+        '#include "Lighting.cginc"', '#include "AutoLight.cginc"', '#include "GrassScreenShadows.cginc"'))) + '\n'
     # Copy every geometry operation and early exit, not a simplified substitute.
     vertex = rest[rest.index('            v2f vert(appdata v)'):]
     marker = '                float3 normal=UnityObjectToWorldNormal(v.normal);' if name.endswith('Aggregate') else '                float3 groundNormal=float3(0,1,0);'
