@@ -8,8 +8,15 @@ def sample(uv,st):return tuple(uv[i]*st[i]+st[i+2] for i in range(2))
 def directional(rgb, direction, normal):
     f=max(0,sum((direction[i]-.5)*normal[i] for i in range(3))+.5)/max(direction[3],1e-4)
     return tuple(c*f for c in rgb)
-def lighting(probe, baked, lv, enabled, additive, influence):
-    base=baked[:3] if baked[3] else probe
+def hemisphere(ground, blade, view, detail):
+    dot=lambda a,b:sum(x*y for x,y in zip(a,b))
+    sat=lambda x:max(0,min(1,x))
+    facing=max(-1,min(1,dot(blade,view)*8))
+    upper=sat(.5+.5*dot(ground,blade)*facing)
+    aggregate=1-sat(-dot(ground,view)*8)
+    return .15+.85*(aggregate+(upper-aggregate)*sat(detail))
+def lighting(probe, baked, lv, enabled, additive, influence, factor=1):
+    base=tuple(c*factor for c in baked[:3]) if baked[3] else probe
     direct=0 if baked[3]==2 else 1
     if enabled:
         if additive:base=tuple(a+b*influence for a,b in zip(base,lv))
@@ -29,6 +36,26 @@ class GroundLight(unittest.TestCase):
         self.assertEqual(lighting((1,1,1),(0,0,0,2),(5,5,5),True,False,1),((5,5,5),1))
         self.assertEqual(lighting((1,1,1),(2,2,2,2),(5,5,5),True,True,1),((7,7,7),0))
         self.assertEqual(lighting((1,1,1),(0,0,0,0),(5,5,5),False,False,1),((1,1,1),1))
+    def test_baked_hemisphere(self):
+        up=(0,1,0); down=(0,-1,0); side=(1,0,0)
+        for detail in (0,.25,.5,1):
+            self.assertAlmostEqual(hemisphere(up,up,up,detail),1)
+            self.assertAlmostEqual(hemisphere(up,up,down,detail),.15)
+            self.assertAlmostEqual(hemisphere(up,down,down,detail),.15)
+            self.assertAlmostEqual(hemisphere(side,side,side,detail),1)
+            self.assertAlmostEqual(hemisphere(side,side,(-1,0,0),detail),.15)
+        self.assertAlmostEqual(hemisphere(up,side,side,1),.575)
+        self.assertAlmostEqual(hemisphere(up,up,side,0),1)
+        for y in (-.1,-.01,0,.01,.1):
+            v=(math.sqrt(1-y*y),y,0)
+            self.assertAlmostEqual(hemisphere(up,up,v,1),hemisphere(up,down,v,1))
+    def test_only_inherited_base_is_filtered(self):
+        baked=(4,2,1,2); probe=(1,1,1); lv=(2,3,4)
+        self.assertEqual(lighting(probe,(0,0,0,0),lv,False,False,1,.15),(probe,1))
+        self.assertEqual(lighting(probe,baked,lv,True,False,1,.15),(lv,1))
+        base,direct=lighting(probe,baked,lv,True,True,1,.15)
+        self.assertEqual(direct,0)
+        for a,b in zip(base,(2.6,3.3,4.15)):self.assertAlmostEqual(a,b)
     def test_hdr_half(self):
         for v in (0,.25,1,4,20,65504):self.assertEqual(struct.unpack('<e',struct.pack('<e',v))[0],v)
     def test_source_contract(self):
@@ -43,8 +70,9 @@ class GroundLight(unittest.TestCase):
         for name in ('SilkyGrass','SilkyGrassCustomPlant','SilkyGrassField','SilkyGrassTriangles'):
             s=(sh/(name+'.shader')).read_text();shadow=(sh/(name+'Shadow.cginc')).read_text()
             self.assertIn('#pragma shader_feature_local_vertex _ WG_GROUND_LIGHTMAP',s)
-            self.assertIn('o.direct*=directScale',s);self.assertNotIn('GrassLoadGroundLightmap',shadow)
+            self.assertIn('bakedLight,bakedView,directScale',s);self.assertIn('unity_OrthoParams.w>.5 ? UNITY_MATRIX_V[2].xyz',s);self.assertIn('o.direct*=directScale',s);self.assertNotIn('GrassLoadGroundLightmap',shadow)
             self.assertNotIn('WG_GROUND_LIGHTMAP',forward_only(s))
+        self.assertIn('if(bakedLight.a>.5)probe=bakedLight.rgb*GrassBakedHemisphere', (sh/'GrassLighting.cginc').read_text())
         self.assertIn('bakedLightIndex=geometryId',(sh/'GrassTriangles.cginc').read_text())
         self.assertIn('bakedLightIndex=(uint)cell.y*(uint)_FieldSize.x+(uint)cell.x',(sh/'GrassField.cginc').read_text())
 if __name__=='__main__':unittest.main(verbosity=2)

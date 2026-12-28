@@ -409,7 +409,11 @@ Shader "Silky Grass/Opaque Comparative"
                 #if defined(WG_GROUND_LIGHTMAP)
                 float directScale;
                 float4 bakedLight=GrassLoadGroundLightmap(id);
-                o.ambient=GrassAmbient(root,h,groundNormal,n,detail,surface.a,bakedLight,directScale);
+                // Use the actual rendering view, not the light or LOD camera, to
+                // orient the visible leaf face. Orthographic views have a fixed direction.
+                float3 bakedView=_WorldSpaceCameraPos-world;
+                bakedView=unity_OrthoParams.w>.5 ? UNITY_MATRIX_V[2].xyz : bakedView*rsqrt(max(dot(bakedView,bakedView),1e-8));
+                o.ambient=GrassAmbient(root,h,groundNormal,n,detail,surface.a,bakedLight,bakedView,directScale);
                 o.direct*=directScale;
                 #if defined(WG_TRANSMISSION)
                 o.transmission*=directScale;
