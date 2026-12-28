@@ -1,0 +1,25 @@
+backend,stage,mode,target,status,wave,vgpr,sgpr,scratch,lines,nonmem_weight,total_weight,texture,sample_requests,valu,trans,salu,unknown,vgpr_wave_ceiling
+roots,vert,base,gfx1100,ok,64,43,106,0,1271,5575,10535,9,0,824,30,92,"{""buffer_store_b128"": 4}",16
+roots,vert,base,gfx1151,ok,64,42,106,0,1278,5437,10397,9,0,741,30,188,"{""buffer_store_b128"": 4}",
+roots,vert,base,gfx1201,ok,64,43,106,0,1317,5439,10419,9,0,735,30,197,"{""buffer_store_b128"": 4}",
+roots,vert,both,gfx1100,ok,64,51,98,0,1654,7058,12698,10,0,1044,37,128,"{""buffer_store_b128"": 5, ""s_sendmsg"": 1}",12
+roots,vert,both,gfx1151,ok,64,51,98,0,1645,6900,12540,10,0,950,37,236,"{""buffer_store_b128"": 5, ""s_sendmsg"": 1}",
+roots,vert,both,gfx1201,ok,64,50,98,0,1715,6890,12490,10,0,943,37,245,"{""buffer_store_b128"": 5, ""s_sendmsg"": 1}",
+field,vert,base,gfx1100,ok,64,42,102,0,1360,5759,8859,3,0,881,30,90,"{""buffer_store_b128"": 4}",16
+field,vert,base,gfx1151,ok,64,41,102,0,1383,5667,8767,3,0,821,30,159,"{""buffer_store_b128"": 4}",
+field,vert,base,gfx1201,ok,64,39,94,0,1411,5665,8745,3,0,814,30,168,"{""buffer_store_b128"": 4}",
+field,vert,both,gfx1100,ok,64,52,70,0,1705,7297,11657,4,0,1096,37,148,"{""buffer_store_b128"": 5, ""s_sendmsg"": 1}",12
+field,vert,both,gfx1151,ok,64,52,70,0,1723,7200,11560,4,0,1030,37,226,"{""buffer_store_b128"": 5, ""s_sendmsg"": 1}",
+field,vert,both,gfx1201,ok,64,52,70,0,1775,7186,11466,4,0,1023,37,233,"{""buffer_store_b128"": 5, ""s_sendmsg"": 1}",
+triangles,vert,base,gfx1100,ok,64,40,106,0,1697,7152,12312,7,0,1074,31,135,"{""buffer_store_b128"": 4}",16
+triangles,vert,base,gfx1151,ok,64,39,106,0,1715,7034,12194,7,0,982,31,241,"{""buffer_store_b128"": 4}",
+triangles,vert,base,gfx1201,ok,64,38,102,0,1781,7033,12193,7,0,974,31,254,"{""buffer_store_b128"": 4}",
+triangles,vert,both,gfx1100,ok,64,52,80,0,2065,8774,14574,8,0,1294,38,207,"{""buffer_store_b128"": 5, ""s_sendmsg"": 1}",12
+triangles,vert,both,gfx1151,ok,64,52,80,0,2079,8600,14400,8,0,1191,38,324,"{""buffer_store_b128"": 5, ""s_sendmsg"": 1}",
+triangles,vert,both,gfx1201,ok,64,52,82,0,2162,8586,14306,8,0,1183,38,334,"{""buffer_store_b128"": 5, ""s_sendmsg"": 1}",
+custom,vert,base,gfx1100,ok,64,42,106,0,1216,5346,11906,9,0,799,29,82,"{""buffer_store_b128"": 4}",16
+custom,vert,base,gfx1151,ok,64,43,102,0,1235,5210,11770,9,0,717,29,176,"{""buffer_store_b128"": 4}",
+custom,vert,base,gfx1201,ok,64,42,106,0,1267,5208,11808,9,0,710,29,185,"{""buffer_store_b128"": 4}",
+custom,vert,both,gfx1100,ok,64,52,106,0,1601,6861,13781,10,0,1024,36,120,"{""buffer_store_b128"": 5, ""s_sendmsg"": 1}",12
+custom,vert,both,gfx1151,ok,64,52,106,0,1606,6703,13623,10,0,931,36,226,"{""buffer_store_b128"": 5, ""s_sendmsg"": 1}",
+custom,vert,both,gfx1201,ok,64,52,105,0,1674,6694,13554,10,0,924,36,235,"{""buffer_store_b128"": 5, ""s_sendmsg"": 1}",

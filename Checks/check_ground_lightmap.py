@@ -15,6 +15,7 @@ def hemisphere(ground, blade, view, detail):
     facing=max(-1,min(1,dot(blade,view)*8))
     upper=sat(.5+.5*dot(ground,blade)*facing)
     aggregate=1-sat(-dot(ground,view)*8)
+    upper=sat(upper+.5*aggregate)
     return .15+.85*(aggregate+(upper-aggregate)*sat(detail))
 def lighting(probe, baked, lv, enabled, additive, influence, factor=1):
     base=tuple(c*factor for c in baked[:3]) if baked[3] else probe
@@ -45,11 +46,24 @@ class GroundLight(unittest.TestCase):
             self.assertAlmostEqual(hemisphere(up,down,down,detail),.15)
             self.assertAlmostEqual(hemisphere(side,side,side,detail),1)
             self.assertAlmostEqual(hemisphere(side,side,(-1,0,0),detail),.15)
-        self.assertAlmostEqual(hemisphere(up,side,side,1),.575)
+        self.assertAlmostEqual(hemisphere(up,side,side,1),1)
+        self.assertAlmostEqual(hemisphere(up,side,(.6,-.8,0),1),.575)
+        self.assertAlmostEqual(hemisphere(up,side,(.6,.8,0),1),1)
         self.assertAlmostEqual(hemisphere(up,up,side,0),1)
         for y in (-.1,-.01,0,.01,.1):
             v=(math.sqrt(1-y*y),y,0)
             self.assertAlmostEqual(hemisphere(up,up,v,1),hemisphere(up,down,v,1))
+    def test_above_ground_fill_preserves_below_ground(self):
+        up=(0,1,0); rng=random.Random(721)
+        for _ in range(1000):
+            angle=rng.uniform(-math.pi,math.pi); blade=(math.cos(angle),math.sin(angle),0)
+            angle=rng.uniform(-math.pi,math.pi); view=(math.cos(angle),math.sin(angle),0)
+            d=rng.random(); facing=max(-1,min(1,8*sum(a*b for a,b in zip(blade,view))))
+            upper=max(0,min(1,.5+.5*blade[1]*facing)); aggregate=1-max(0,min(1,-8*view[1]))
+            old=.15+.85*(aggregate+(upper-aggregate)*d)
+            new=hemisphere(up,blade,view,d)
+            self.assertGreaterEqual(new+1e-12,old); self.assertLessEqual(new,1+1e-12)
+            if view[1]<=-.125: self.assertAlmostEqual(new,old)
     def test_only_inherited_base_is_filtered(self):
         baked=(4,2,1,2); probe=(1,1,1); lv=(2,3,4)
         self.assertEqual(lighting(probe,(0,0,0,0),lv,False,False,1,.15),(probe,1))

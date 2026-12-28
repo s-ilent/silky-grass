@@ -104,12 +104,15 @@ float _GroundLightmapWidth;
 // an upper-hemisphere diffuse source with a small lower-hemisphere bounce floor.
 // Orient the two-sided normal to the visible face; smooth the sign at silhouettes
 // to avoid abrupt lighting flips in vertex-sampled shading. Preserve the normal
-// ground match as individual blades become unresolved from above.
+// ground match as individual blades become unresolved from above. Above the
+// planting plane, allow two-sided diffuse fill instead of halving the
+// irradiance of upright leaves. Retain the original response below the plane.
 float GrassBakedHemisphere(float3 groundNormal, float3 bladeNormal, float3 viewDir, float detail)
 {
     float faceSign=clamp(dot(bladeNormal,viewDir)*8,-1,1);
     float upper=saturate(.5+.5*dot(groundNormal,bladeNormal)*faceSign);
     float aggregateUpper=1-saturate(-dot(groundNormal,viewDir)*8);
+    upper=saturate(upper+.5*aggregateUpper);
     return lerp(.15,1,lerp(aggregateUpper,upper,saturate(detail)));
 }
 float4 GrassLoadGroundLightmap(int2 cell)
