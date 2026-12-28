@@ -3,12 +3,40 @@ using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 
 namespace SilkyGrass.Editor
 {
     internal static class GrassStorageDiagnostics
     {
+        // Diagnostics only; the baker and normal inspector never read these
+        // textures back. GPU readback preserves the exact native format.
+        internal static T[] ReadRaw<T>(Texture2D texture) where T:struct
+        {
+            if(texture.isReadable)return texture.GetPixelData<T>(0).ToArray();
+            if(!SystemInfo.supportsAsyncGPUReadback)throw new InvalidOperationException("Texture verification requires GPU readback support.");
+            var request=AsyncGPUReadback.Request(texture,0);request.WaitForCompletion();
+            if(request.hasError)throw new InvalidOperationException("Generated texture GPU readback failed: "+texture.name);
+            return request.GetData<T>().ToArray();
+        }
+        internal static Color[] ReadColors(Texture2D texture)
+        {
+            if(texture.isReadable)return texture.GetPixels();
+            if(!SystemInfo.supportsAsyncGPUReadback)throw new InvalidOperationException("Texture verification requires GPU readback support.");
+            var request=AsyncGPUReadback.Request(texture,0,TextureFormat.RGBAFloat);request.WaitForCompletion();
+            if(request.hasError)throw new InvalidOperationException("Generated colour texture GPU readback failed: "+texture.name);
+            return request.GetData<Color>().ToArray();
+        }
+        internal static bool SerializedReadable(Texture2D texture)
+        {
+            using(var serialized=new SerializedObject(texture))
+            {
+                var property=serialized.FindProperty("m_IsReadable");
+                if(property==null || property.propertyType!=SerializedPropertyType.Boolean)throw new InvalidOperationException("Texture readability flag unavailable.");
+                return property.boolValue;
+            }
+        }
         // Optional small real Unity API smoke test. Never uses an existing grass asset.
         [MenuItem("Tools/Silky Grass/Utilities/Test generated asset storage")]
         static void TestStorage()
@@ -40,7 +68,8 @@ namespace SilkyGrass.Editor
                 if(!(saved.generated[0] is Texture2D storedTexture) || !(saved.generated[1] is Mesh storedMesh) || !(saved.generated[2] is Material storedMaterial) ||
                     storedMaterial.GetTexture("_Roots")!=storedTexture || storedMesh.vertexCount!=3)
                     throw new InvalidOperationException("Saved material or mesh payload did not survive import.");
-                if(wide ? storedTexture.GetPixelData<ushort>(0)[0]!=12345 : storedTexture.GetPixels32()[0].r!=57)
+                if(SerializedReadable(storedTexture))throw new InvalidOperationException("Generated texture is still serialized as CPU-readable.");
+                if(wide ? ReadRaw<ushort>(storedTexture)[0]!=12345 : ReadRaw<Color32>(storedTexture)[0].r!=57)
                     throw new InvalidOperationException("Saved placement texel did not survive import.");
                 Debug.Log("Silky Grass: generated asset storage test passed ("+(wide?"RGBA16 UNorm":"RGBA8")+").");
             }

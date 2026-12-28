@@ -79,6 +79,24 @@ namespace SilkyGrass.Editor.Tests
             var patch=Bake();Save();patch.RemoveGrass();Assert.IsFalse(patch.HasBake);Assert.IsTrue(patch.PendingSceneSave);
             Save();patch.RetireAfterSceneSave(SceneManager.GetActiveScene());Assert.IsFalse(patch.PendingSceneSave,patch.cleanupNote);Bake();
         }
+        [Test] public void GeneratedTexturesReloadWithoutCpuReadability()
+        {
+            if(!SystemInfo.supportsAsyncGPUReadback)Assert.Ignore("Requires GPU readback for exact texture verification.");
+            var patch=Bake();
+            var expected=patch.generated.OfType<Texture2D>().Select(t=>(t.name,data:GrassStorageDiagnostics.ReadRaw<byte>(t))).ToArray();
+            Assert.IsNotEmpty(expected);Save();Reload();patch=GrassSceneAuthoring.OwnedPatch(authoring);
+            AssetDatabase.ImportAsset(assetPath,ImportAssetOptions.ForceUpdate|ImportAssetOptions.ForceSynchronousImport);
+            patch=GrassSceneAuthoring.OwnedPatch(authoring);Assert.IsNotNull(patch);
+            var actual=patch.generated.OfType<Texture2D>().ToArray();Assert.AreEqual(expected.Length,actual.Length);
+            for(int i=0;i<actual.Length;i++)
+            {
+                Assert.AreEqual(expected[i].name,actual[i].name);
+                Assert.IsFalse(GrassStorageDiagnostics.SerializedReadable(actual[i]));
+                CollectionAssert.AreEqual(expected[i].data,GrassStorageDiagnostics.ReadRaw<byte>(actual[i]));
+            }
+            // Mesh readability remains unchanged, including UV-encoded baked carriers.
+            Assert.IsTrue(patch.generated.OfType<Mesh>().All(m=>m.isReadable));
+        }
         [Test] public void GroundColourTogglePreservesAuthoredInfluence()
         {
             authoring.settings.inheritGroundColor=false;

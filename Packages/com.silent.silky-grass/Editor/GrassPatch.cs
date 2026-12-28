@@ -233,6 +233,25 @@ namespace SilkyGrass.Editor
                     throw new InvalidOperationException("Could not store generated asset after saving and refreshing '"+path+"': "+
                         (o?o.name+" ("+o.GetType().Name+", path='"+AssetDatabase.GetAssetPath(o)+"', persistent="+EditorUtility.IsPersistent(o)+", sub-asset="+AssetDatabase.IsSubAsset(o)+")":"<missing object>"));
             }
+            // Keep the serialized pixel payload intact. Calling Apply(false,true)
+            // before the first save can lose CPU data needed by the asset writer.
+            // Only change the readability flag on newly persisted grass textures;
+            // never touch source textures, meshes, or the previous generation.
+            bool changed=false,unsupported=false;
+            foreach(var texture in pending.OfType<Texture2D>())
+            {
+                using(var serialized=new SerializedObject(texture))
+                {
+                    var readable=serialized.FindProperty("m_IsReadable");
+                    if(readable==null || readable.propertyType!=SerializedPropertyType.Boolean){unsupported=true;continue;}
+                    if(!readable.boolValue)continue;
+                    readable.boolValue=false;
+                    serialized.ApplyModifiedPropertiesWithoutUndo();
+                    EditorUtility.SetDirty(texture);changed=true;
+                }
+            }
+            if(changed){EditorUtility.SetDirty(this);AssetDatabase.SaveAssetIfDirty(this);}
+            if(unsupported)Debug.LogWarning("Silky Grass: this Unity version does not expose the generated texture readability flag. Those textures remain readable.",this);
         }
         void RememberCurrent()
         {

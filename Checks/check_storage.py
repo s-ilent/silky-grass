@@ -14,6 +14,14 @@ class Storage(unittest.TestCase):
         self.assertIn('pending.Any(o=>!Stored(o))',s)
         self.assertIn('if(!Stored(o))',s)
         self.assertIn('AssetDatabase.LoadMainAssetAtPath(path)!=this',s)
+    def test_readability_flag_after_persistence(self):
+        s=A.split('internal void StorePending(',1)[1].split('void RememberCurrent()',1)[0]
+        self.assertLess(s.index('if(!Stored(o))'),s.index('FindProperty("m_IsReadable")'))
+        self.assertIn('pending.OfType<Texture2D>()',s)
+        self.assertIn('readable.boolValue=false;',s)
+        self.assertIn('if(changed){EditorUtility.SetDirty(this);AssetDatabase.SaveAssetIfDirty(this);}',s)
+        self.assertIn('AsyncGPUReadback.Request(texture,0)',D)
+        self.assertIn('SerializedReadable(storedTexture)',D)
     def test_commit_keeps_old_generation_until_store(self):
         s=A.split('internal void Commit(',1)[1].split('internal void StorePending(',1)[0]
         self.assertLess(s.index('StorePending(pending)'),s.index('RememberCurrent()'))
@@ -27,6 +35,6 @@ class Storage(unittest.TestCase):
         self.assertIn('AssetDatabase.GenerateUniqueAssetPath',D)
         self.assertIn('patch.StorePending(pending)',D)
         self.assertIn('storedMaterial.GetTexture("_Roots")!=storedTexture',D)
-        self.assertIn('storedTexture.GetPixelData<ushort>(0)[0]!=12345',D)
+        self.assertIn('ReadRaw<ushort>(storedTexture)[0]!=12345',D)
         self.assertIn('AssetDatabase.GetAssetPath(patch)==path)AssetDatabase.DeleteAsset(path)',D)
 if __name__=='__main__':unittest.main(verbosity=2)

@@ -197,7 +197,7 @@ namespace SilkyGrass.Editor.Tests
                 {
                     Assert.IsTrue(material.IsKeywordEnabled("WG_GROUND_LIGHTMAP"));
                     var tex=material.GetTexture("_GroundLightmap") as Texture2D;Assert.IsNotNull(tex);
-                    var valid=tex.GetPixels().Where(c=>c.a>.5f).ToArray();Assert.IsNotEmpty(valid);
+                    var valid=GrassStorageDiagnostics.ReadColors(tex).Where(c=>c.a>.5f).ToArray();Assert.IsNotEmpty(valid);
                     Assert.AreEqual(3,valid[0].r,.02f);Assert.AreEqual(1.5f,valid[0].g,.02f);
                 }
                 capture.Render();Assert.IsTrue(materials.All(m=>!ShaderUtil.ShaderHasError(m.shader)));

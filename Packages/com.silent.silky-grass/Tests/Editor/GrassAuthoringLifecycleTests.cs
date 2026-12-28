@@ -129,7 +129,7 @@ namespace SilkyGrass.Editor.Tests
             Assert.IsFalse(patch.generated.Any(o=>o.name=="roots"));
             var tex=patch.generated.OfType<Texture2D>().Single(t=>t.name=="fieldGeometry");
             Assert.AreEqual(32,tex.width);Assert.AreEqual(32,tex.height);
-            var words=tex.GetPixelData<ushort>(0);for(int i=3;i<words.Length;i+=4)Assert.AreEqual(255,words[i]&255);
+            var words=GrassStorageDiagnostics.ReadRaw<ushort>(tex);for(int i=3;i<words.Length;i+=4)Assert.AreEqual(255,words[i]&255);
             Assert.IsTrue(patch.Materials(false).All(GrassSurfaceField.IsMaterial));
             Assert.AreEqual(a.fingerprint,patch.bakedSourceFingerprint);
             Save();Reload();patch=GrassSceneAuthoring.OwnedPatch(authoring);Assert.IsTrue(patch.OutputIsCurrent(patch.FindOutput()));
@@ -171,7 +171,7 @@ namespace SilkyGrass.Editor.Tests
             var s=authoring.settings;s.placementStorage=GrassPlacementStorage.SurfaceField;s.rootOffset=0;s.inheritGroundColor=false;
             if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
             Save();var patch=Bake();var tex=patch.generated.OfType<Texture2D>().Single(x=>x.name=="fieldGeometry");
-            var words=tex.GetPixelData<ushort>(0);Assert.AreEqual(0,words[3]&255);Assert.AreEqual(255,words[7]&255);
+            var words=GrassStorageDiagnostics.ReadRaw<ushort>(tex);Assert.AreEqual(0,words[3]&255);Assert.AreEqual(255,words[7]&255);
             Assert.AreEqual(1023,patch.blockCount);Assert.AreEqual(2046,patch.rootCount);
             Assert.AreEqual(4f,patch.Materials(false)[0].GetVector("_FieldHeight").x,1e-5);
         }
@@ -265,7 +265,7 @@ namespace SilkyGrass.Editor.Tests
             Assert.Less(patch.blockCount,patch.rootCount);Assert.IsFalse(patch.generated.Any(o=>o.name=="roots"));
             Assert.IsTrue(patch.Materials(false).All(GrassTrianglePlacement.IsMaterial));
             var tex=patch.generated.OfType<Texture2D>().Single(t=>t.name=="triangleRecords");
-            var data=tex.GetPixelData<float>(0);double area=0;int count=0;
+            var data=GrassStorageDiagnostics.ReadRaw<float>(tex);double area=0;int count=0;
             for(int i=0;i<patch.blockCount;i++)
             {
                 int k=i*GrassTrianglePlacement.RecordTexels*4;
@@ -286,7 +286,7 @@ namespace SilkyGrass.Editor.Tests
             var patch=Bake();Assert.AreEqual(64,patch.rootCount);Assert.AreEqual(2,patch.blockCount);
             var materials=patch.Materials(false);Assert.IsTrue(materials.All(m=>m.GetVector("_FieldLattice").x==-8));
             var tex=patch.generated.OfType<Texture2D>().Single(t=>t.name=="triangleRecords");
-            var data=tex.GetPixelData<float>(0);
+            var data=GrassStorageDiagnostics.ReadRaw<float>(tex);
             // Two geometry records, four profile descriptors (two per surface).
             for(int i=0;i<4;i++)
             {
@@ -308,7 +308,7 @@ namespace SilkyGrass.Editor.Tests
             authoring.surfaces=new[]{authoring.surfaces[0],copy};Save();
             var patch=Bake();Assert.AreEqual(64,patch.rootCount);
             Assert.IsTrue(patch.Materials(false).All(GrassTrianglePlacement.IsMaterial));
-            var tex=patch.generated.OfType<Texture2D>().Single(t=>t.name=="triangleRecords");var data=tex.GetPixelData<float>(0);
+            var tex=patch.generated.OfType<Texture2D>().Single(t=>t.name=="triangleRecords");var data=GrassStorageDiagnostics.ReadRaw<float>(tex);
             var elevations=Enumerable.Range(0,patch.blockCount).Select(i=>data[i*GrassTrianglePlacement.RecordTexels*4+1]).Distinct().ToArray();
             CollectionAssert.AreEquivalent(new[]{0f,1f},elevations);
         }
@@ -480,14 +480,14 @@ namespace SilkyGrass.Editor.Tests
         public void DisabledCustomPlantDoesNotChangeRibbonBuffersOrVariants()
         {
             authoring.settings.backends=GrassBackend.All;authoring.settings.clumpOrientation=0;
-            var baseline=Bake();var textures=baseline.generated.OfType<Texture2D>().Select(t=>(t.name,data:t.GetRawTextureData<byte>().ToArray())).ToArray();
+            var baseline=Bake();var textures=baseline.generated.OfType<Texture2D>().Select(t=>(t.name,data:GrassStorageDiagnostics.ReadRaw<byte>(t))).ToArray();
             var meshes=baseline.generated.OfType<Mesh>().Select(m=>(m.name,verts:m.vertices,indices:m.GetIndices(0))).ToArray();
             var mats=baseline.Materials(false).Select(m=>(m.shader.name,keywords:string.Join(";",m.shaderKeywords.OrderBy(k=>k)))).ToArray();
             int count=baseline.FindOutput().GetComponentsInChildren<MeshRenderer>(true).Length;Save();
             authoring.settings.species=new[]{new GrassSpecies{geometry=GrassGeometryFamily.Custom,weight=0,heightMax=3,widthMax=.8f}};
             var next=Bake();Assert.AreEqual(count,next.FindOutput().GetComponentsInChildren<MeshRenderer>(true).Length);
             var nextTextures=next.generated.OfType<Texture2D>().ToArray();Assert.AreEqual(textures.Length,nextTextures.Length);
-            for(int i=0;i<textures.Length;i++){Assert.AreEqual(textures[i].name,nextTextures[i].name);CollectionAssert.AreEqual(textures[i].data,nextTextures[i].GetRawTextureData<byte>().ToArray());}
+            for(int i=0;i<textures.Length;i++){Assert.AreEqual(textures[i].name,nextTextures[i].name);CollectionAssert.AreEqual(textures[i].data,GrassStorageDiagnostics.ReadRaw<byte>(nextTextures[i]));}
             var nextMeshes=next.generated.OfType<Mesh>().ToArray();Assert.AreEqual(meshes.Length,nextMeshes.Length);
             for(int i=0;i<meshes.Length;i++){Assert.AreEqual(meshes[i].name,nextMeshes[i].name);CollectionAssert.AreEqual(meshes[i].verts,nextMeshes[i].vertices);CollectionAssert.AreEqual(meshes[i].indices,nextMeshes[i].GetIndices(0));}
             CollectionAssert.AreEqual(mats,next.Materials(false).Select(m=>(m.shader.name,keywords:string.Join(";",m.shaderKeywords.OrderBy(k=>k)))).ToArray());
