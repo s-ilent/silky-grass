@@ -81,10 +81,17 @@ float GrassVegetationSpecular(float3 v, float3 l, float3 n, float3 ground,
     // Detailed near normals converge to a common local ground normal.
     float3 blended=lerp(ground,n,retain);
     blended*=rsqrt(max(dot(blended,blended),1e-8));
-    // Perceptual roughness is broadened by unresolved variation, with a small
-    // baseline broadening for vertex-sampled highlights. The original control
-    // still scales the amount of filtering inside GrassSpecular.
+    // Whole-plant meshes keep their existing organ-level filtering. Ribbon grass
+    // already removes unresolved normal variation by converging to the aggregate
+    // normal above. Driving roughness to 1 as well erases the coherent sheen.
+    // Retain the existing near-blade vertex-sampling broadening at every LOD;
+    // grass coverage already fades geometrically, so do not fade radiance twice.
+    #if defined(WG_PLANT)
     float roughnessVariance=max(variance,.22);
+    #else
+    const float roughnessVariance=.22;
+    fade=1;
+    #endif
     // Specular occlusion follows the root darkening and inherited AO rather
     // than tinting dielectric reflection by diffuse albedo.
     float root=1-saturate(bladeT);

@@ -10,7 +10,7 @@ def smooth(a,b,x):
 def face(n,v,l):
     nv=dot(n,v)
     return [-x for x in n] if nv<0 or (nv==0 and dot(n,l)<0) else n
-def filtered(v,l,n,g,px,d,mode=1,rough=.48,filtering=1,ao=1,t=1,rootao=.3,bakedao=1,fade=1,legacy_detail=1):
+def filtered(v,l,n,g,px,d,mode=1,rough=.48,filtering=1,ao=1,t=1,rootao=.3,bakedao=1,fade=1,legacy_detail=1,plant=False):
     if mode==0:return reflect(v,l,n,rough,legacy_detail,filtering,fade)
     variance=max(1-smooth(1,4,px),smooth(12*.35,32,d))
     nv=dot(n,v);n=face(n,v,l);g=face(g,v,l)
@@ -18,9 +18,9 @@ def filtered(v,l,n,g,px,d,mode=1,rough=.48,filtering=1,ao=1,t=1,rootao=.3,bakeda
     if mode==2:retain=0
     b=[a+(c-a)*retain for a,c in zip(g,n)]
     inv=1/math.sqrt(max(dot(b,b),1e-8));b=[x*inv for x in b]
-    variance=max(variance,.65 if mode==2 else .22)
+    variance=max(variance,.65 if mode==2 else .22) if plant or mode==2 else .22
     occ=(1+(sat(ao)-1)*sat(bakedao))*(1-sat(rootao)*(1-sat(t))**2)
-    return reflect(v,l,b,rough,1-variance,filtering,fade)*occ
+    return reflect(v,l,b,rough,1-variance,filtering,fade if plant or mode==2 else 1)*occ
 class Filtering(unittest.TestCase):
     def test_legacy_exact_reference(self):
         for _ in range(1000):
@@ -40,10 +40,26 @@ class Filtering(unittest.TestCase):
     def test_peak_and_occlusion(self):
         n=[0,1,0];v=n;l=n
         self.assertLess(filtered(v,l,n,n,8,0),reflect(v,l,n))
-        self.assertLess(filtered(v,l,n,n,.5,0),filtered(v,l,n,n,8,0))
+        self.assertAlmostEqual(filtered(v,l,n,n,.5,0),filtered(v,l,n,n,8,0))
+        self.assertLess(filtered(v,l,n,n,.5,0,plant=True),filtered(v,l,n,n,8,0,plant=True))
         self.assertAlmostEqual(filtered(v,l,n,n,8,0,ao=.25,t=0),filtered(v,l,n,n,8,0)*.25*.7)
         self.assertEqual(filtered(v,l,n,n,8,0,ao=0),0)
-        self.assertEqual(filtered(v,l,n,n,8,0,fade=0),0)
+        self.assertEqual(filtered(v,l,n,n,8,0,fade=0,plant=True),0)
+        self.assertEqual(filtered(v,l,n,n,8,0,fade=0),filtered(v,l,n,n,8,0))
+    def test_grazing_aggregate_sheen(self):
+        # Same material, normal, and symmetric grazing incidence. Coherent
+        # reflection should survive while geometry remains visible at far LOD.
+        theta=math.radians(15);g=[0,1,0];v=[math.cos(theta),math.sin(theta),0];l=[-v[0],v[1],0]
+        near=filtered(v,l,g,g,8,0)
+        for d in (12,24,36,47):
+            x=sat((d-12)/36);fade=1-x*x*(3-2*x)
+            self.assertAlmostEqual(filtered(v,l,g,g,.5,d,fade=fade),near)
+            self.assertGreater(near,filtered(v,l,g,g,.5,d,fade=fade,plant=True))
+        self.assertEqual(filtered(v,[0,-1,0],g,g,.5,36),0)
+    def test_resolved_blade_unchanged(self):
+        for _ in range(1000):
+            v,l,n,g=unit(),unit(),unit(),unit()
+            self.assertAlmostEqual(filtered(v,l,n,g,8,0),filtered(v,l,n,g,8,0,plant=True),places=12)
     def test_silhouette_sign_crossing(self):
         v=[0,0,1];l=[0,1,0];g=[0,1,0];eps=1e-5
         def n(z):return [math.sqrt(1-z*z),0,z]
@@ -59,6 +75,7 @@ class Filtering(unittest.TestCase):
         lighting=(P/'Shaders/GrassLighting.cginc').read_text()
         self.assertNotIn('_SpecularModel',lighting)
         self.assertIn('max(variance,.22)',lighting)
+        self.assertIn('const float roughnessVariance=.22;\n    fade=1;',lighting)
         self.assertNotIn('legacyScreenDetail',lighting)
         self.assertFalse((P/'Editor/GrassSpecularBenchmark.cs').exists())
 if __name__=='__main__':unittest.main(verbosity=2)

@@ -1,0 +1,3 @@
+# Preview.38 specular comparison
+
+Use the existing `../specular-addressing/harness/` as described in its README. In a disposable harness copy, restrict `jobs` before the `--specialized` condition to `[j for j in jobs if j[1]=='vert' and j[2] in ('base','specular','both','plant')]`. Run on preview.37 and preview.38 shaders with the supplied v13 lab. 14 jobs x three GPUs x two revisions = 84 native compilations. All successful, zero scratch. Static instruction costs only; Unity API stubs do not establish native Unity, stereo or GPU rendering correctness. Base and whole-plant shader metrics identical across all three targets. No new image loads. Some specular-only grass variants use up to six more VGPRs.
