@@ -540,6 +540,54 @@ namespace SilkyGrass.Editor.Tests
             Save();Reload();var reopened=GrassSceneAuthoring.OwnedPatch(authoring);Assert.IsFalse(GrassSceneAuthoring.SettingsChanged(authoring,reopened));Assert.AreEqual(template,authoring.settings.species[0].plantTemplate);
             var before=Analyze().fingerprint;var c=simplified.colors; simplified.colors=Enumerable.Repeat(Color.magenta,simplified.vertexCount).ToArray();Assert.AreNotEqual(before,Analyze().fingerprint);simplified.colors=c;
         }
+        [TestCase(GrassPlacementStorage.SurfaceField)]
+        [TestCase(GrassPlacementStorage.TriangleRecords)]
+        public void PackedPlantCarriersKeepVertexStreamsAfterSceneReload(GrassPlacementStorage storage)
+        {
+            var plant=ImportPlantLab("Poppy");var templates=GrassCustomPlants.Load(plant);
+            if(templates.Any(t=>!SilkyGrassBaker.CanPackPlant(t,true)))Assert.Ignore("Packed plant vertex formats unavailable or source precision requires floats.");
+            var s=authoring.settings;s.placementStorage=storage;s.defaultSpeciesWeight=0;s.density=32;
+            s.species=new[]{new GrassSpecies{name="Poppy",geometry=GrassGeometryFamily.Custom,plantTemplate=plant,weight=1,heightMin=.22f,heightMax=.3f,widthMin=.12f,widthMax=.2f}};
+            var unsupported=storage==GrassPlacementStorage.SurfaceField?GrassSurfaceField.Unsupported(s):GrassTrianglePlacement.Unsupported(s);
+            if(unsupported!=null)Assert.Ignore(unsupported);
+            Save();var patch=Bake();
+            void Verify(GrassPatch data)
+            {
+                var meshes=data.FindOutput().GetComponentsInChildren<MeshFilter>().Select(f=>f.sharedMesh).Distinct().ToArray();
+                Assert.IsNotEmpty(meshes);
+                foreach(var mesh in meshes)
+                {
+                    Assert.AreEqual(24,mesh.GetVertexBufferStride(0));
+                    Assert.AreEqual(UnityEngine.Rendering.VertexAttributeFormat.Float16,mesh.GetVertexAttributeFormat(UnityEngine.Rendering.VertexAttribute.Position));
+                    Assert.AreEqual(UnityEngine.Rendering.VertexAttributeFormat.SNorm16,mesh.GetVertexAttributeFormat(UnityEngine.Rendering.VertexAttribute.TexCoord5));
+                    Assert.AreEqual(UnityEngine.Rendering.VertexAttributeFormat.SNorm8,mesh.GetVertexAttributeFormat(UnityEngine.Rendering.VertexAttribute.TexCoord6));
+                    Assert.AreEqual(UnityEngine.Rendering.VertexAttributeFormat.UNorm8,mesh.GetVertexAttributeFormat(UnityEngine.Rendering.VertexAttribute.TexCoord7));
+                    var pos=mesh.vertices;int lod=Mathf.RoundToInt(pos[0].z*4);var t=templates[lod];int count=t.vertices.Count;
+                    Assert.AreEqual(0,mesh.vertexCount%count);
+                    var shape=new List<Vector4>();var normal=new List<Vector4>();var color=new List<Vector4>();
+                    mesh.GetUVs(5,shape);mesh.GetUVs(6,normal);mesh.GetUVs(7,color);
+                    Assert.AreEqual(mesh.vertexCount,shape.Count);Assert.AreEqual(mesh.vertexCount,normal.Count);Assert.AreEqual(mesh.vertexCount,color.Count);
+                    for(int i=0;i<mesh.vertexCount;i++)
+                    {
+                        int slot=i/count,j=i%count;
+                        Assert.AreEqual(new Vector3((slot%256)/256f,(slot/256)/256f,lod/4f),pos[i]);
+                        for(int k=0;k<4;k++)Assert.That(shape[i][k],Is.EqualTo(t.vertices[j][k]).Within(.5f/32767+1e-7f));
+                        for(int k=0;k<3;k++)Assert.That(normal[i][k],Is.EqualTo(t.normals[j][k]).Within(.5f/127+1e-7f));
+                        for(int k=0;k<4;k++)Assert.That(color[i][k],Is.EqualTo(t.colors[j][k]).Within(.5f/255+1e-7f));
+                    }
+                }
+            }
+            Verify(patch);Save();Reload();Verify(GrassSceneAuthoring.OwnedPatch(authoring));
+        }
+        [Test]
+        public void PackedPlantRejectsTriangleCollapsedByQuantization()
+        {
+            var t=new GrassPlantGeometry.Template();
+            t.Add(Vector3.zero);t.Add(Vector3.right);t.Add(Vector3.up);t.Tri(0,1,2);t.Finish();
+            if(!SilkyGrassBaker.CanPackPlant(t,false))Assert.Ignore("Packed plant vertex formats unavailable.");
+            t.vertices[1]=new Vector4(.000001f,0,0,0);
+            Assert.IsFalse(SilkyGrassBaker.CanPackPlant(t,false));
+        }
         [Test]
         public void DisabledCustomPlantDoesNotChangeRibbonBuffersOrVariants()
         {

@@ -15,7 +15,7 @@ class CustomPlants(unittest.TestCase):
         self.assertIn('float4 plantColor:TEXCOORD7;',S)
     def test_capacity_is_family_local(self):
         self.assertIn('GroupCapacity(GrassGeometryFamily f,int id)',B);self.assertIn('f==GrassGeometryFamily.Custom?GrassCustomPlants.Capacity',B)
-        self.assertIn('mesh.SetUVs(7,plantColors)',B);self.assertIn('plantColors=family==GrassGeometryFamily.Custom?',B)
+        self.assertIn('mesh.SetUVs(7,plantColors)',B);self.assertIn('plantColors=family==GrassGeometryFamily.Custom && !packPlant?',B)
         for requested in [16,32,64,128,256,512,1024]:
             for levels in [(87,87,87),(4095,4095,4095),(4,4095,100),(63,100,1000),(255,63,10)]:
                 cap=requested
