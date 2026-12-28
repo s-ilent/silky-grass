@@ -2,9 +2,12 @@
 #define SG_FIELD_DATA
 // One texel per surface sample, independent of grass density. Geometry RGBA16
 // UNorm: relative height, X/Z gradients, packed 8-bit coverage and clump value.
+// Planar fields store only height and coverage/clump (RG16); constant gradients
+// and optional constant attributes/colour use the exact encoded material values.
 Texture2D<float4> _FieldGeom, _FieldAttr, _FieldColor;
 float4 _FieldGrid; // world origin XZ, sample spacing, inverse spacing
 float4 _FieldSize; // dimensions
+float4 _FieldPlane, _FieldUniformAttr, _FieldUniformColor;
 float4 _FieldHeight; // base Y, range Y, max gradient, root offset
 float4 _FieldLattice; // fine lattice spacing, seed low/high, minimum height
 float4 _FieldClump; // height and orientation correlations
@@ -62,7 +65,11 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     int2 cell=(int2)floor(local*_FieldGrid.w);
     if(any(cell<0)||any(cell>=(int2)_FieldSize.xy))return false;
     float4 data=_FieldGeom.Load(int3(cell,0));
+    #if defined(WG_FIELD_PLANAR) || defined(WG_FIELD_PLANAR_UNIFORM)
+    uint packed=(uint)round(data.y*65535.0);
+    #else
     uint packed=(uint)round(data.w*65535.0);
+    #endif
     uint density=packed&255u;
     if(density==0u || Rand(id^0x27d4eb2fu)>=density*(1.0/255.0))return false;
     #if defined(WG_FIELD_MIXTURE)
@@ -78,7 +85,11 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     if(paint<=0 || Rand(id^0x8427b61du)>=paint)return false;
     #endif
     float2 rel=local-(float2(cell)+.5)*_FieldGrid.z;
+    #if defined(WG_FIELD_PLANAR) || defined(WG_FIELD_PLANAR_UNIFORM)
+    float2 gradient=(_FieldPlane.xy*2-1)*_FieldHeight.z;
+    #else
     float2 gradient=(data.yz*2-1)*_FieldHeight.z;
+    #endif
     root=float3(_FieldGrid.x+local.x,_FieldHeight.x+data.x*_FieldHeight.y+dot(rel,gradient)+_FieldHeight.w,_FieldGrid.y+local.y);
     if(abs(root.y-camera.y)>=_Distances.z)return false;
     // Conservative per-root view rejection, including wind, height and width.
@@ -90,14 +101,20 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     #if defined(WG_GROUND_LIGHTMAP)
     bakedLightCell=cell;
     #endif
+    #if defined(WG_FIELD_PLANAR_UNIFORM)
+    float4 attr=_FieldUniformAttr;
+    #else
     float4 attr=_FieldAttr.Load(int3(cell,0));
+    #endif
     float clump=(packed>>8)*(1.0/255.0);
     h=lerp(_FieldLattice.w,_HeightMax,lerp(Rand(id^0x165667b1u),clump,_FieldClump.x))*attr.b;
     angle=Rand(id);
     float target=attr.a*(255.0/256.0);
     angle=frac(angle+(frac(target-angle+.5)-.5)*_FieldClump.y);
     normal=attr.rg;
-    #if defined(WG_SURFACE)
+    #if defined(WG_FIELD_CONSTANT_COLOR)
+    color=_FieldUniformColor;
+    #elif defined(WG_SURFACE)
     color=_FieldColor.Load(int3(cell,0));
     #endif
     return true;

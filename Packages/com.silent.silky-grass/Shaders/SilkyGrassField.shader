@@ -92,6 +92,9 @@ Shader "Silky Grass/Opaque Surface Field"
         [HideInInspector] _FieldGeom("Field geometry",2D)="black"{}
         [HideInInspector] _FieldAttr("Field attributes",2D)="black"{}
         [HideInInspector] _FieldColor("Field surface",2D)="white"{}
+        [HideInInspector] _FieldPlane("Encoded field plane",Vector)=(.5,.5,0,0)
+        [HideInInspector] _FieldUniformAttr("Uniform field attributes",Vector)=(.5,.5,1,0)
+        [HideInInspector] _FieldUniformColor("Uniform field colour",Vector)=(1,1,1,1)
         [HideInInspector] _FieldGrid("Field grid",Vector)=(0,0,.25,4)
         [HideInInspector] _FieldSize("Field size",Vector)=(1,1,0,0)
         [HideInInspector] _FieldHeight("Field height",Vector)=(0,1,1,0)
@@ -186,7 +189,8 @@ Shader "Silky Grass/Opaque Surface Field"
             #if defined(WG_FIELD_CUSTOM)
                 #define WG_PLANT 1
             #endif
-            #pragma shader_feature_local_vertex _ WG_SURFACE
+            #pragma shader_feature_local_vertex _ WG_SURFACE WG_FIELD_CONSTANT_COLOR
+            #pragma shader_feature_local_vertex _ WG_FIELD_PLANAR WG_FIELD_PLANAR_UNIFORM
             #pragma shader_feature_local_vertex _ WG_NORMALS
             #pragma shader_feature_local_vertex _ WG_INTERACTION
             #pragma shader_feature_local_vertex _ WG_MIXED_PRECISION
@@ -195,6 +199,9 @@ Shader "Silky Grass/Opaque Surface Field"
             #pragma instancing_options assumeuniformscaling nolightprobe nolightmap nolodfade
             #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
             #pragma multi_compile_fog
+            #if defined(WG_FIELD_CONSTANT_COLOR)
+                #define WG_SURFACE 1
+            #endif
             #include "GrassCommon.cginc"
             // SG_OPTIONAL_LIGHT_VOLUME_DEFINE
             #include "GrassLighting.cginc"
@@ -629,7 +636,8 @@ Shader "Silky Grass/Opaque Surface Field"
             #pragma shader_feature_local_vertex _ WG_PLANT WG_FIELD_CUSTOM
             #pragma shader_feature_local_vertex _ WG_FIELD_MIXTURE
             #pragma shader_feature_local_vertex _ WG_FIELD_PAINT
-            #pragma shader_feature_local_vertex _ WG_SURFACE
+            #pragma shader_feature_local_vertex _ WG_SURFACE WG_FIELD_CONSTANT_COLOR
+            #pragma shader_feature_local_vertex _ WG_FIELD_PLANAR WG_FIELD_PLANAR_UNIFORM
             #pragma shader_feature_local_vertex _ WG_INTERACTION
             #pragma shader_feature_local_vertex _ WG_MIXED_PRECISION
             #pragma shader_feature_local_vertex _ WG_RELATIVE_GEOMETRY

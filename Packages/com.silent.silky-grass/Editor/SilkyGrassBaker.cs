@@ -966,9 +966,8 @@ namespace SilkyGrass.Editor
                 if(s.useLightVolumes)GrassLightVolumes.SpecializeMode(prototype);
                 if(s.interactiveDeformation)prototype.EnableKeyword("WG_INTERACTION");
                 if(s.inheritSurfaceNormal)prototype.EnableKeyword("WG_NORMALS");
-                if(textures[2]){prototype.EnableKeyword("WG_SURFACE");prototype.SetTexture("_FieldColor",textures[2]);}
+                field.BindStorage(prototype,textures);
                 field.BindLightmap(prototype,textures[5]);
-                prototype.SetTexture("_FieldGeom",textures[0]);prototype.SetTexture("_FieldAttr",textures[1]);
                 prototype.SetVector("_FieldGrid",new Vector4(plan.origin.x,plan.origin.y,plan.resolution,1/plan.resolution));
                 prototype.SetVector("_FieldSize",new Vector4(plan.width,plan.height,0,0));
                 prototype.SetVector("_FieldHeight",new Vector4(plan.baseY,plan.rangeY,plan.gradient,s.rootOffset));
@@ -1030,7 +1029,7 @@ namespace SilkyGrass.Editor
                 patch.Commit(b.root,b.pending,previous,estimated,field.occupied,(int)b.rendererCount,analysis.fingerprint);committed=true;
                 patch.RememberBuildAnalysis(analysis,s,plan);
                 patch.RememberAppearance();if(!patch.SceneManaged)AssetDatabase.SaveAssetIfDirty(patch);
-                Debug.Log($"Silky Grass field: {field.occupied:N0}/{plan.Samples:N0} occupied samples; ~{field.expectedRoots:N0} world roots (procedural); {(plan.Bytes(s)+field.PaintBytes+field.LightmapBytes)/1048576.0:F2} MiB field data; {totalSlots:N0} camera candidate slots; {b.rendererCount:N0} renderers.",b.root);
+                Debug.Log($"Silky Grass field: {field.occupied:N0}/{plan.Samples:N0} occupied samples; ~{field.expectedRoots:N0} world roots (procedural); {(field.BaseTextureBytes+field.PaintBytes+field.LightmapBytes)/1048576.0:F2} MiB field data; {totalSlots:N0} camera candidate slots; {b.rendererCount:N0} renderers.",b.root);
                 return b.root;
             }
             catch

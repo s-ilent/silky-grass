@@ -129,7 +129,7 @@ namespace SilkyGrass.Editor.Tests
             Assert.IsFalse(patch.generated.Any(o=>o.name=="roots"));
             var tex=patch.generated.OfType<Texture2D>().Single(t=>t.name=="fieldGeometry");
             Assert.AreEqual(64,tex.width);Assert.AreEqual(64,tex.height);
-            var words=GrassStorageDiagnostics.ReadRaw<ushort>(tex);for(int i=3;i<words.Length;i+=4)Assert.AreEqual(255,words[i]&255);
+            var words=GrassStorageDiagnostics.ReadRaw<ushort>(tex);int stride=tex.graphicsFormat==UnityEngine.Experimental.Rendering.GraphicsFormat.R16G16_UNorm?2:4;for(int i=stride-1;i<words.Length;i+=stride)Assert.AreEqual(255,words[i]&255);
             Assert.IsTrue(patch.Materials(false).All(GrassSurfaceField.IsMaterial));
             Assert.AreEqual(a.fingerprint,patch.bakedSourceFingerprint);
             Save();Reload();patch=GrassSceneAuthoring.OwnedPatch(authoring);Assert.IsTrue(patch.OutputIsCurrent(patch.FindOutput()));
@@ -223,10 +223,62 @@ namespace SilkyGrass.Editor.Tests
             var patch=Bake();Assert.IsTrue(patch.Materials(false).All(m=>GrassSurfaceField.IsMaterial(m)&&m.IsKeywordEnabled("WG_PLANT")));
             Assert.IsFalse(patch.generated.Any(o=>o.name=="roots"));Save();
             s.defaultSpeciesWeight=9;patch=Bake();
-            Assert.IsTrue(patch.Materials(false).All(m=>GrassSurfaceField.IsMaterial(m)&&m.IsKeywordEnabled("WG_FIELD_MIXTURE")));
+            Assert.IsTrue(patch.Materials(false).All(m=>GrassSurfaceField.IsMaterial(m)&&!m.IsKeywordEnabled("WG_FIELD_MIXTURE")));
             Assert.IsTrue(patch.Materials(false).Any(m=>m.IsKeywordEnabled("WG_PLANT")));
             Assert.IsTrue(patch.Materials(false).Any(m=>!m.IsKeywordEnabled("WG_PLANT")));
-            Assert.IsTrue(patch.generated.Any(o=>o.name=="fieldSpeciesWeights"));
+            Assert.IsFalse(patch.generated.Any(o=>o.name=="fieldSpeciesWeights"));
+            Assert.IsFalse(patch.generated.Any(o=>o.name=="fieldMixtureIds"));
+        }
+        [Test]
+        public void FieldConstantChannelsIgnoreEmptyCellsButNotOccupiedDifferences()
+        {
+            var g=new ushort[]{100,32768,32767,255, 200,0,0,0xFF00, 900,32768,32767,0x80FF};
+            var a=new[]{new Color32(128,128,255,0),new Color32(0,0,0,0),new Color32(128,128,255,0)};
+            var c=new[]{new Color32(50,100,150,255),new Color32(0,0,0,0),new Color32(50,100,150,255)};
+            var k=GrassSurfaceField.ConstantChannels(g,a,c);
+            Assert.AreEqual(0,k.first);Assert.IsTrue(k.planar);Assert.IsTrue(k.attributes);Assert.IsTrue(k.color);
+            g[10]++;a[2].a=1;c[2].a=254;
+            k=GrassSurfaceField.ConstantChannels(g,a,c);
+            Assert.IsFalse(k.planar);Assert.IsFalse(k.attributes);Assert.IsFalse(k.color);
+        }
+        [Test]
+        public void FieldConstantStorageSurvivesSceneReload()
+        {
+            var s=authoring.settings;s.placementStorage=GrassPlacementStorage.SurfaceField;s.inheritGroundColor=true;s.sampleAlbedoTexture=false;
+            if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
+            if(!SystemInfo.IsFormatSupported(UnityEngine.Experimental.Rendering.GraphicsFormat.R16G16_UNorm,UnityEngine.Experimental.Rendering.FormatUsage.Sample))Assert.Ignore("Requires RG16 sampling");
+            Save();var patch=Bake();
+            void Verify(GrassPatch p)
+            {
+                var geo=p.generated.OfType<Texture2D>().Single(t=>t.name=="fieldGeometry");
+                Assert.AreEqual(UnityEngine.Experimental.Rendering.GraphicsFormat.R16G16_UNorm,geo.graphicsFormat);
+                Assert.IsFalse(p.generated.Any(t=>t.name=="fieldAttributes" || t.name=="fieldSurface"));
+                foreach(var m in p.Materials(false))
+                {
+                    Assert.IsTrue(m.IsKeywordEnabled("WG_FIELD_PLANAR_UNIFORM"));Assert.IsTrue(m.IsKeywordEnabled("WG_FIELD_CONSTANT_COLOR"));
+                    Assert.IsFalse(m.IsKeywordEnabled("WG_SURFACE"));Assert.AreEqual(32768/65535f,m.GetVector("_FieldPlane").x,1e-6);
+                    Assert.AreEqual(1,m.GetVector("_FieldUniformAttr").z,1e-6);
+                    Assert.AreEqual(1,m.GetVector("_FieldUniformColor").w,1e-6);
+                }
+                var words=GrassStorageDiagnostics.ReadRaw<ushort>(geo);for(int i=1;i<words.Length;i+=2)Assert.AreEqual(255,words[i]&255);
+            }
+            Verify(patch);Save();Reload();Verify(GrassSceneAuthoring.OwnedPatch(authoring));
+        }
+        [Test]
+        public void FieldDifferentMaterialMixturesRetainLookup()
+        {
+            var s=authoring.settings;s.placementStorage=GrassPlacementStorage.SurfaceField;s.inheritGroundColor=false;
+            if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
+            var first=authoring.surfaces[0];var second=Object.Instantiate(first);second.name="Other planting surface";second.transform.position=Vector3.right;
+            var mat=new Material(Shader.Find("Standard")){name="Special mixture"};AssetDatabase.CreateAsset(mat,folder+"/Special.mat");second.GetComponent<MeshRenderer>().sharedMaterial=mat;
+            authoring.surfaces=new[]{first,second};
+            var profile=GrassSpeciesLibrary.Profiles().First(x=>x.geometry!=GrassGeometryFamily.Ribbon && x.geometry!=GrassGeometryFamily.Custom);
+            profile.weight=1;profile.materialFilter="Special";s.defaultSpeciesWeight=1;s.species=new[]{profile};Save();
+            var patch=Bake();Assert.IsTrue(patch.Materials(false).All(m=>m.IsKeywordEnabled("WG_FIELD_MIXTURE")));
+            var ids=patch.generated.OfType<Texture2D>().Single(t=>t.name=="fieldMixtureIds");
+            var weights=patch.generated.OfType<Texture2D>().Single(t=>t.name=="fieldSpeciesWeights");
+            if(SystemInfo.IsFormatSupported(UnityEngine.Experimental.Rendering.GraphicsFormat.R8_UNorm,UnityEngine.Experimental.Rendering.FormatUsage.Sample))Assert.AreEqual(UnityEngine.Experimental.Rendering.GraphicsFormat.R8_UNorm,ids.graphicsFormat);
+            if(SystemInfo.IsFormatSupported(UnityEngine.Experimental.Rendering.GraphicsFormat.R32_SFloat,UnityEngine.Experimental.Rendering.FormatUsage.Sample))Assert.AreEqual(UnityEngine.Experimental.Rendering.GraphicsFormat.R32_SFloat,weights.graphicsFormat);
         }
         [Test]
         public void SurfaceFieldTerrainHoleAndHeightAreStored()
@@ -235,7 +287,7 @@ namespace SilkyGrass.Editor.Tests
             var s=authoring.settings;s.placementStorage=GrassPlacementStorage.SurfaceField;s.rootOffset=0;s.inheritGroundColor=false;
             if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
             Save();var patch=Bake();var tex=patch.generated.OfType<Texture2D>().Single(x=>x.name=="fieldGeometry");
-            var words=GrassStorageDiagnostics.ReadRaw<ushort>(tex);Assert.AreEqual(0,words[3]&255);Assert.AreEqual(255,words[7]&255);
+            var words=GrassStorageDiagnostics.ReadRaw<ushort>(tex);int stride=tex.graphicsFormat==UnityEngine.Experimental.Rendering.GraphicsFormat.R16G16_UNorm?2:4;Assert.AreEqual(0,words[stride-1]&255);Assert.AreEqual(255,words[2*stride-1]&255);
             Assert.AreEqual(1023,patch.blockCount);Assert.AreEqual(2046,patch.rootCount);
             Assert.AreEqual(4f,patch.Materials(false)[0].GetVector("_FieldHeight").x,1e-5);
         }

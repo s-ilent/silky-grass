@@ -4,6 +4,9 @@
             #if defined(WG_FIELD_CUSTOM)
                 #define WG_PLANT 1
             #endif
+            #if defined(WG_FIELD_CONSTANT_COLOR)
+                #define WG_SURFACE 1
+            #endif
             #include "GrassCommon.cginc"
             #include "GrassData.cginc"
             #if defined(SG_FIELD)

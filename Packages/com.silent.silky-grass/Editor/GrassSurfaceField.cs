@@ -168,7 +168,49 @@ namespace SilkyGrass.Editor
         readonly Dictionary<string,int> mixtureByMaterial=new Dictionary<string,int>(StringComparer.Ordinal);
         internal readonly float[] maxShare;
         readonly HashSet<int> usedMixtures=new HashSet<int>();
-        internal bool Mixed=>mixtureIds!=null;
+        // A single occupied mixture already has its exact density in each species
+        // lattice (maxShare). Its conditional acceptance is identically one.
+        internal bool Mixed=>mixtureIds!=null && usedMixtures.Count>1;
+        internal long BaseTextureBytes {get;private set;}
+        internal bool Planar {get;private set;}
+        internal bool UniformAttributes {get;private set;}
+        internal bool UniformColor {get;private set;}
+        Vector4 uniformAttr,uniformColor;
+        Vector2 plane;
+        static Vector4 Normalized(Color32 c)=>new Vector4(c.r/255f,c.g/255f,c.b/255f,c.a/255f);
+        internal void BindStorage(Material m,Texture2D[] textures)
+        {
+            m.SetTexture("_FieldGeom",textures[0]);m.SetTexture("_FieldAttr",textures[1]);
+            if(Planar)
+            {
+                m.EnableKeyword(UniformAttributes?"WG_FIELD_PLANAR_UNIFORM":"WG_FIELD_PLANAR");
+                m.SetVector("_FieldPlane",new Vector4(plane.x,plane.y,0,0));
+                if(UniformAttributes)m.SetVector("_FieldUniformAttr",uniformAttr);
+            }
+            if(UniformColor)
+            {
+                m.EnableKeyword("WG_FIELD_CONSTANT_COLOR");m.SetVector("_FieldUniformColor",uniformColor);
+            }
+            else if(textures[2]){m.EnableKeyword("WG_SURFACE");m.SetTexture("_FieldColor",textures[2]);}
+        }
+        static bool Same(Color32 a,Color32 b)=>a.r==b.r && a.g==b.g && a.b==b.b && a.a==b.a;
+        // Empty cells never reach shading. Compare the actual encoded values, not
+        // source floats or an approximate flatness threshold.
+        internal static (int first,bool planar,bool attributes,bool color) ConstantChannels(ushort[] geom,Color32[] attr,Color32[] color)
+        {
+            int first=-1;bool flat=true,sameAttr=true,sameColor=color!=null;
+            for(int i=0;i<attr.Length;i++)
+            {
+                int j=i*4;if((geom[j+3]&255)==0)continue;
+                if(first<0){first=i;continue;}
+                int k=first*4;
+                flat &= geom[j+1]==geom[k+1] && geom[j+2]==geom[k+2];
+                if(sameAttr)sameAttr=Same(attr[i],attr[first]);
+                if(sameColor)sameColor=Same(color[i],color[first]);
+                if(!flat && !sameAttr && !sameColor)break;
+            }
+            return (first,first>=0&&flat,first>=0&&sameAttr,first>=0&&sameColor);
+        }
         // Each material class has a normalised species distribution. A shared field
         // stores only the class index, never one full surface texture per species.
         int Mixture(Material mat)
@@ -335,9 +377,44 @@ namespace SilkyGrass.Editor
         internal Texture2D[] Textures(List<Object> pending)
         {
             Texture2D Save(Texture2D tex,string name){tex.name=name;tex.filterMode=FilterMode.Point;tex.wrapMode=TextureWrapMode.Clamp;pending.Add(tex);return tex;}
-            var geom=Save(new Texture2D(plan.width,plan.height,GraphicsFormat.R16G16B16A16_UNorm,TextureCreationFlags.None),"fieldGeometry");
-            geom.SetPixelData(geometry,0);geom.Apply(false,false);
-            Texture2D Attr(Color32[] data,string name){var tex=Save(new Texture2D(plan.width,plan.height,TextureFormat.RGBA32,false,true),name);tex.SetPixels32(data);tex.Apply(false,false);return tex;}
+            var constants=ConstantChannels(geometry,attributes,colors);
+            Planar=constants.planar && SystemInfo.IsFormatSupported(GraphicsFormat.R16G16_UNorm,FormatUsage.Sample);
+            UniformAttributes=Planar && constants.attributes;
+            UniformColor=constants.color;
+            if(Planar)
+            {
+                int k=constants.first*4;
+                plane=new Vector2(geometry[k+1]/65535f,geometry[k+2]/65535f);
+                if(UniformAttributes)uniformAttr=Normalized(attributes[constants.first]);
+            }
+            if(UniformColor)uniformColor=Normalized(colors[constants.first]);
+            var geom=Save(new Texture2D(plan.width,plan.height,Planar?GraphicsFormat.R16G16_UNorm:GraphicsFormat.R16G16B16A16_UNorm,TextureCreationFlags.None),"fieldGeometry");
+            if(Planar)
+            {
+                var words=new ushort[checked((int)plan.Samples*2)];
+                for(int i=0;i<words.Length/2;i++){words[2*i]=geometry[4*i];words[2*i+1]=geometry[4*i+3];}
+                geom.SetPixelData(words,0);
+            }
+            else geom.SetPixelData(geometry,0);
+            geom.Apply(false,false);BaseTextureBytes=plan.Samples*(Planar?4:8);
+            Texture2D Attr(Color32[] data,string name){var tex=Save(new Texture2D(plan.width,plan.height,TextureFormat.RGBA32,false,true),name);tex.SetPixels32(data);tex.Apply(false,false);BaseTextureBytes+=plan.Samples*4;return tex;}
+            Texture2D ids=null;
+            if(Mixed)
+            {
+                // The shader decodes only R/G. A single-channel texture returns
+                // zero in G; select it only when every occupied class fits in R.
+                int channels=usedMixtures.Max()<=255 && SystemInfo.IsFormatSupported(GraphicsFormat.R8_UNorm,FormatUsage.Sample)?1:
+                    SystemInfo.IsFormatSupported(GraphicsFormat.R8G8_UNorm,FormatUsage.Sample)?2:4;
+                if(channels==4)ids=Attr(mixtureIds,"fieldMixtureIds");
+                else
+                {
+                    var format=channels==1?GraphicsFormat.R8_UNorm:GraphicsFormat.R8G8_UNorm;
+                    ids=Save(new Texture2D(plan.width,plan.height,format,TextureCreationFlags.None),"fieldMixtureIds");
+                    var bytes=new byte[checked((int)plan.Samples*channels)];
+                    for(int i=0;i<mixtureIds.Length;i++){bytes[i*channels]=mixtureIds[i].r;if(channels==2)bytes[i*channels+1]=mixtureIds[i].g;}
+                    ids.SetPixelData(bytes,0);ids.Apply(false,false);BaseTextureBytes+=plan.Samples*channels;
+                }
+            }
             foreach(var kv in paintSamples)
             {
                 int pi=kv.Key;var data=kv.Value;if(!data.any || data.changed.Count==0)continue;
@@ -353,10 +430,12 @@ namespace SilkyGrass.Editor
             Texture2D weights=null;
             if(Mixed)
             {
-                weights=Save(new Texture2D(profiles.Length,mixtures.Count,TextureFormat.RGBAFloat,false,true),"fieldSpeciesWeights");
-                var values=new Color[profiles.Length*mixtures.Count];
-                for(int row=0;row<mixtures.Count;row++)for(int i=0;i<profiles.Length;i++)values[row*profiles.Length+i]=new Color(maxShare[i]>0?mixtures[row][i]/maxShare[i]:0,0,0,0);
-                weights.SetPixels(values);weights.Apply(false,false);
+                bool scalar=SystemInfo.IsFormatSupported(GraphicsFormat.R32_SFloat,FormatUsage.Sample);
+                weights=Save(new Texture2D(profiles.Length,mixtures.Count,scalar?GraphicsFormat.R32_SFloat:GraphicsFormat.R32G32B32A32_SFloat,TextureCreationFlags.None),"fieldSpeciesWeights");
+                int stride=scalar?1:4;
+                var values=new float[checked(profiles.Length*mixtures.Count*stride)];
+                for(int row=0;row<mixtures.Count;row++)for(int i=0;i<profiles.Length;i++)values[(row*profiles.Length+i)*stride]=maxShare[i]>0?mixtures[row][i]/maxShare[i]:0;
+                weights.SetPixelData(values,0);weights.Apply(false,false);BaseTextureBytes+=(long)values.Length*4;
             }
             Texture2D lm=null;
             if(bakedLight!=null)
@@ -369,7 +448,7 @@ namespace SilkyGrass.Editor
                     lm=sampler.lightmaps.Texture(plan.width,plan.height,bakedLight,"fieldLightmapAddress",reuseLightmapNormals);pending.Add(lm);
                 }
             }
-            return new[]{geom,Attr(attributes,"fieldAttributes"),colors==null?null:Attr(colors,"fieldSurface"),Mixed?Attr(mixtureIds,"fieldMixtureIds"):null,weights,lm};
+            return new[]{geom,UniformAttributes?null:Attr(attributes,"fieldAttributes"),colors==null||UniformColor?null:Attr(colors,"fieldSurface"),ids,weights,lm};
         }
     }
 }
