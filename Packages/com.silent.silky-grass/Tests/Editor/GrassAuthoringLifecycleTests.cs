@@ -234,6 +234,28 @@ namespace SilkyGrass.Editor.Tests
             Assert.That(plan.Sum(p=>GrassTrianglePlacement.Cost(p,rings,verts,65535).draws),Is.LessThanOrEqualTo(old.draws));
         }
         [Test]
+        public void TriangleBlockPlannerReducesRoundedCapacityWithoutChangingRanks()
+        {
+            var source=new GrassTrianglePlacement.RangeBucket{profile=0};
+            var old=new GrassTrianglePlacement.Bucket{profile=0,capacity=256};
+            int id=0;
+            for(int x=0;x<40;x++)for(int z=0;z<40;z++)
+            {
+                var key=new Vector2Int(x,z);var ranges=new List<GrassTrianglePlacement.RankRange>();var work=new List<GrassTrianglePlacement.Work>();
+                for(int i=0;i<64;i++){ranges.Add(new GrassTrianglePlacement.RankRange{triangle=id,end=129+i%15});work.Add(new GrassTrianglePlacement.Work{triangle=id++,first=0});}
+                source.tiles.Add(key,ranges);old.tiles.Add(key,work);
+            }
+            var visibility=new Vector3(12,24,48);var verts=new[]{7,5,3};
+            var baseline=GrassTrianglePlacement.Cost(old,GrassTrianglePlacement.Windows(visibility),verts,65535);
+            var plan=GrassTrianglePlacement.PlanRanges(source,visibility,verts,65535,false);
+            Assert.IsTrue(plan.cost.valid);Assert.Less(plan.cost.vertices,baseline.vertices*.7);Assert.LessOrEqual(plan.cost.draws,baseline.draws);
+            foreach(var range in source.tiles[Vector2Int.zero])
+            {
+                var blocks=plan.buckets.Where(b=>b.tiles.ContainsKey(Vector2Int.zero)).SelectMany(b=>b.tiles[Vector2Int.zero].Where(w=>w.triangle==range.triangle).Select(w=>(w.first,b.capacity))).OrderBy(b=>b.first).ToArray();
+                int end=0;foreach(var block in blocks){Assert.AreEqual(end,block.first);end+=block.capacity;}Assert.GreaterOrEqual(end,range.end);
+            }
+        }
+        [Test]
         public void TrianglePlacementExceedsLegacyRootBudgetAndKeepsStableOutput()
         {
             var s=authoring.settings;s.placementStorage=GrassPlacementStorage.TriangleRecords;

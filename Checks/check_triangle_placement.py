@@ -11,10 +11,13 @@ def windows(distances,lod):
     edge=r-inner;hole=inner*2+1
     return [(-r,-r,side,edge),(-r,inner+1,side,edge),(-r,-inner,edge,hole),(inner+1,-inner,edge,hole)]
 
-def blocks(count,phase):
+def blocks(count,phase,policy=0):
     first=0;end=count+phase
     while first<end:
-        remain=end-first;cap=256 if remain>128 else 64 if remain>32 else 16
+        remain=end-first
+        if policy==0:cap=256 if remain>128 else 64 if remain>32 else 16
+        elif policy==1:cap=256 if remain>192 else 64 if remain>48 else 16
+        else:cap=next(c for c in (256,128,64,32,16) if remain>=c or c==16)
         yield first,cap;first+=cap
 
 def active_ranks(count,phase,lod):
@@ -28,6 +31,45 @@ def bary(ident):
     u=rand(ident^0x85ebca6b);v=rand(ident^0xc2b2ae35)
     if u+v>1:u,v=1-u,1-v
     return u,v
+
+def tight_windows(distances,lod):
+    outer=distances[lod]/TILE;inner=distances[lod-1]/TILE if lod else 0
+    radius=math.ceil(outer)+2;active={};result=[]
+    for z in range(-radius,radius+1):
+        spans=[];start=None
+        for x in range(-radius,radius+1):
+            near=max(0,abs(x)-2)**2+max(0,abs(z)-2)**2
+            far=(abs(x)+2)**2+(abs(z)+2)**2
+            include=near<=outer**2+1e-5 and far>=inner**2-1e-5
+            if include and start is None:start=x
+            if start is not None and (not include or x==radius):
+                spans.append((start,(x if include else x-1)-start+1));start=None
+        nxt={}
+        for span in spans:
+            if span in active:
+                x0,z0,w,h=active[span];nxt[span]=(x0,z0,w,h+1)
+            else:nxt[span]=(span[0],z,span[1],1)
+        result.extend(value for key,value in active.items() if key not in nxt)
+        active=nxt
+    return result+list(active.values())
+
+def uniform_region_cost(roots_per_triangle,triangles_per_tile,policy,tight=False,tiles=64,distances=(12,24,48)):
+    # All tiles contain the same cyclic phases. No occupancy split can help.
+    from collections import Counter
+    per_tile=Counter()
+    for i in range(triangles_per_tile):
+        per_tile.update(cap for _,cap in blocks(roots_per_triangle,i%16,policy))
+    def atlas(count):
+        w=min(1024,1<<(max(1,count)-1).bit_length());return w*max(1,math.ceil(count/w))
+    verts=draws=texels=0
+    for cap,peak in per_tile.items():
+        texels+=atlas(tiles**2)+atlas(tiles**2*peak)
+        for lod,v in enumerate((7,5,3)):
+            areas=[w*h for _,_,w,h in (tight_windows if tight else windows)(distances,lod)]
+            if tiles**2<sum(areas):areas=[tiles**2]
+            for a in areas:
+                slots=a*peak*(cap//4**lod);verts+=slots*v;draws+=math.ceil(slots/(65535//v))
+    return verts,draws,texels
 
 class TrianglePlacement(unittest.TestCase):
     def test_power_of_two_atlas_address_equivalence(self):
@@ -45,7 +87,7 @@ class TrianglePlacement(unittest.TestCase):
 
     def test_work_block_address_equivalence(self):
         rng=random.Random(271828)
-        for capacity in (16,64,256):
+        for capacity in (16,32,64,128,256):
             for lod in (0,1,2):
                 stride=1<<(2*lod);per_block=capacity//stride
                 shift=capacity.bit_length()-1-2*lod
@@ -71,7 +113,7 @@ class TrianglePlacement(unittest.TestCase):
         for method in ('FloatTexture','PairTexture'):
             body=baker.split('public Texture2D '+method+'(',1)[1].split('public Texture2D ',1)[0]
             self.assertIn('Mathf.Min(AtlasWidth,Mathf.NextPowerOfTwo(Mathf.Max(1,data.Length)))',body)
-        self.assertIn('capacity=remain>128?256:remain>32?64:16',tri)
+        self.assertIn('return remain>128?256:remain>32?64:16',tri)
         self.assertIn('i & (width-1u)',shader)
         self.assertIn('index>>blockShift',shader)
         self.assertIn('linearBlock-tileSlot*peak',shader)
@@ -86,6 +128,37 @@ class TrianglePlacement(unittest.TestCase):
             # Across phases even tiny triangles preserve expected LOD density.
             for lod in (1,2):
                 self.assertEqual(sum(len(active_ranks(count,p,lod)) for p in range(16)),count*16//4**lod)
+    def test_adaptive_blocks_preserve_rank_identity(self):
+        for count in (1,16,31,32,33,64,127,128,129,192,193,256,257,1025):
+            for phase in range(16):
+                for policy in (0,1,2):
+                    for lod in range(3):
+                        ranks=[r for first,cap in blocks(count,phase,policy) for r in range(first,first+cap,4**lod) if phase<=r<phase+count]
+                        self.assertEqual(ranks,active_ranks(count,phase,lod))
+    def test_tight_windows_conservative(self):
+        rng=random.Random(919)
+        for ds in ((12,24,48),(1,2,3),(4,6,7),(7,29,512)):
+            for lod,d in enumerate(ds):
+                cells=set()
+                for x,z,w,h in tight_windows(ds,lod):
+                    for cx in range(x,x+w):
+                        for cz in range(z,z+h):
+                            self.assertNotIn((cx,cz),cells);cells.add((cx,cz))
+                for _ in range(2500):
+                    camera=(rng.uniform(-100,100),rng.uniform(-100,100))
+                    theta=rng.random()*2*math.pi;r=rng.uniform(ds[lod-1] if lod else 0,d)
+                    root=(camera[0]+r*math.cos(theta),camera[1]+r*math.sin(theta))
+                    theta=rng.random()*2*math.pi;r=rng.uniform(0,TILE)
+                    centroid=(root[0]+r*math.cos(theta),root[1]+r*math.sin(theta))
+                    self.assertIn(tuple(math.floor(t/TILE)-math.floor(c/TILE) for t,c in zip(centroid,camera)),cells)
+    def test_block_rounding_and_window_cost(self):
+        for n,k in ((32,256),(64,128),(128,64),(256,32),(512,16)):
+            base=uniform_region_cost(n,k,0)
+            plans=[uniform_region_cost(n,k,p,t) for p in range(3) for t in (False,True)]
+            best=min(c for c in plans if c[1]<=base[1] and c[2]<=2*base[2])
+            print(f'{n:3d} roots/triangle: vertices {base[0]:,} -> {best[0]:,}; draws {base[1]} -> {best[1]}; atlas texels {base[2]:,} -> {best[2]:,}')
+            self.assertLessEqual(best[0],base[0]);self.assertLessEqual(best[1],base[1])
+            if n==128:self.assertLess(best[0],base[0]*.65)
     def test_barycentric_containment_uniformity_and_stability(self):
         coords=[bary(hash32(372*0x9e3779b9^r*0x85ebca6b^1978)) for r in range(10000)]
         self.assertTrue(all(u>=0 and v>=0 and u+v<=1+1e-10 for u,v in coords))
@@ -189,7 +262,7 @@ class TrianglePlacement(unittest.TestCase):
 
     def test_source_contracts(self):
         baker=(P/'Editor/SilkyGrassBaker.cs').read_text();tri=(P/'Editor/GrassTrianglePlacement.cs').read_text();shader=(P/'Shaders/GrassTriangles.cginc').read_text();renderer=(P/'Shaders/SilkyGrassTriangles.shader').read_text();field=(P/'Shaders/SilkyGrassField.shader').read_text();inspector=(P/'Editor/GrassPatchEditor.cs').read_text()
-        self.assertIn('PlanBuckets(original,rings,vertices,vertexLimit',tri);self.assertIn('GrassTrianglePlacement.BucketWindows(bucket.width,bucket.height,windows)',baker)
+        self.assertIn('PlanBuckets(bucket,rings,vertices,vertexLimit',tri);self.assertIn('GrassTrianglePlacement.BucketWindows(bucket.width,bucket.height,windows)',baker)
         self.assertIn('RecordTexels=4',tri);self.assertIn('baseIndex=geometryId*4u',shader)
         self.assertIn('b.PairTexture(bucket.works',baker);self.assertIn('b.FloatTexture(packed.records',baker)
         self.assertIn('id=ProfileRecordCount',tri);self.assertIn('if(geometryId<0)',tri)

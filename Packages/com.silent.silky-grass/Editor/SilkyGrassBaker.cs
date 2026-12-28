@@ -951,7 +951,7 @@ namespace SilkyGrass.Editor
                     var works=b.PairTexture(bucket.works,"triangleWork_"+index);
                     bytes+=(headers.format==TextureFormat.RGFloat?8L:16L)*headers.width*headers.height+(works.format==TextureFormat.RGFloat?8L:16L)*works.width*works.height;
                     var profile=b.profiles[bucket.profile];b.family=profile.geometry;b.customId=b.CustomId(profile);
-                    var distances=GrassSpeciesVisibility.Distances(s,profile);var windows=GrassTrianglePlacement.Windows(distances);
+                    var distances=GrassSpeciesVisibility.Distances(s,profile);var windows=bucket.windows;
                     // Every work block references a triangle within one tile of its
                     // centroid. Bounds contain the actual geometry (not the carrier codes).
                     float tile=GrassTrianglePlacement.TileSize,pad=b.HeightMax+2*b.WidthMax+.1f;

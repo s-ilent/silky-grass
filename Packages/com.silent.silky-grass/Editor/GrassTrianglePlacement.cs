@@ -7,7 +7,7 @@ namespace SilkyGrass.Editor
 {
     // One shared surface record per planting triangle, a compact profile descriptor,
     // and one work reference per
-    // aligned 16/64/256 candidate ranks. A tile header addresses a contiguous list.
+    // aligned power-of-two candidate ranks (16 through 256). A tile header addresses a contiguous list.
     // No world-sized arrays of roots, CPU updates or Udon are involved.
     internal sealed class GrassTrianglePlacement
     {
@@ -30,18 +30,26 @@ namespace SilkyGrass.Editor
             internal Vector2Int region;
             internal readonly Dictionary<Vector2Int,List<Work>> tiles=new Dictionary<Vector2Int,List<Work>>();
         }
+        internal struct RankRange { internal int triangle,end; }
+        internal sealed class RangeBucket
+        {
+            internal int profile;
+            internal Vector2Int region;
+            internal readonly Dictionary<Vector2Int,List<RankRange>> tiles=new Dictionary<Vector2Int,List<RankRange>>();
+        }
         internal sealed class PackedBucket
         {
             internal int profile,capacity,peak,width,height;
             internal Vector2Int origin;
             internal Color[] headers,works;
+            internal GrassSurfaceField.Window[] windows;
         }
         readonly GrassSettings s;
         readonly GrassSpecies[] profiles;
         readonly GrassSurfaceSampler sampler;
         readonly GrassPlacementMask placement;
         readonly Action<string,float> progress;
-        readonly Dictionary<(int,int,Vector2Int),Bucket> buckets=new Dictionary<(int,int,Vector2Int),Bucket>();
+        readonly Dictionary<(int,Vector2Int),RangeBucket> ranges=new Dictionary<(int,Vector2Int),RangeBucket>();
         readonly List<Color> records=new List<Color>();
         readonly List<Color> speciesRecords=new List<Color>();
         List<Color> bakedLight;
@@ -125,14 +133,10 @@ namespace SilkyGrass.Editor
                     speciesRecords.Add(new Color(geometryId,n,phase|((int)(seed&65535u)<<4),0));
                     // All packed attributes are <= 65535 and exact in float32.
                     expectedRoots+=n*(1-s.clumpDensity*.5);
-                    for(int first=0;first<end;)
-                    {
-                        int remain=end-first,capacity=remain>128?256:remain>32?64:16;
-                        var key=(pi,capacity,region);
-                        if(!buckets.TryGetValue(key,out var bucket))buckets.Add(key,bucket=new Bucket{profile=pi,capacity=capacity,region=region});
-                        if(!bucket.tiles.TryGetValue(tile,out var list))bucket.tiles.Add(tile,list=new List<Work>());
-                        list.Add(new Work{triangle=id,first=first});workCount++;first+=capacity;
-                    }
+                    var key=(pi,region);
+                    if(!ranges.TryGetValue(key,out var bucket))ranges.Add(key,bucket=new RangeBucket{profile=pi,region=region});
+                    if(!bucket.tiles.TryGetValue(tile,out var list))bucket.tiles.Add(tile,list=new List<RankRange>());
+                    list.Add(new RankRange{triangle=id,end=end});
                 }
             }
             Subdivide(a,b,c,Vector2.zero,Vector2.right,Vector2.up,0);
@@ -301,13 +305,83 @@ namespace SilkyGrass.Editor
                 if(limit<counts[counts.Length-1])TrySplit(e=>e.Value.Count<=limit);
             return best;
         }
+        // Ranks remain aligned to 16 for the coarsest LOD, regardless of how
+        // their work is grouped. The seed, phase and profile record ID are unchanged.
+        internal static int BlockCapacity(int remain,int policy)
+        {
+            if(policy==0)return remain>128?256:remain>32?64:16;
+            if(policy==1)return remain>192?256:remain>48?64:16;
+            // Binary decomposition, with only the final <=16 slots padded.
+            // 32 and 128 are legal in the existing shift-based shader.
+            return remain>=256?256:remain>=128?128:remain>=64?64:remain>=32?32:16;
+        }
+        static Bucket[] Decompose(RangeBucket source,int policy)
+        {
+            var byCapacity=new Dictionary<int,Bucket>();
+            foreach(var entry in source.tiles)
+                foreach(var range in entry.Value)
+                    for(int first=0;first<range.end;)
+                    {
+                        int capacity=BlockCapacity(range.end-first,policy);
+                        if(!byCapacity.TryGetValue(capacity,out var bucket))byCapacity.Add(capacity,bucket=new Bucket{profile=source.profile,region=source.region,capacity=capacity});
+                        if(!bucket.tiles.TryGetValue(entry.Key,out var list))bucket.tiles.Add(entry.Key,list=new List<Work>());
+                        list.Add(new Work{triangle=range.triangle,first=first});first+=capacity;
+                    }
+            return byCapacity.Values.OrderBy(b=>b.capacity).ToArray();
+        }
+        internal sealed class Allocation
+        {
+            internal Bucket[] buckets;
+            internal GrassSurfaceField.Window[] windows;
+            internal CarrierCost cost;
+        }
+        static Allocation Evaluate(Bucket[] original,GrassSurfaceField.Window[] rings,int[] vertices,int vertexLimit,bool complexPlant)
+        {
+            var planned=original.SelectMany(bucket=>PlanBuckets(bucket,rings,vertices,vertexLimit,complexPlant)).ToArray();
+            var total=new CarrierCost{valid=true};
+            foreach(var bucket in planned)
+            {
+                var c=Cost(bucket,rings,vertices,vertexLimit);
+                if(!c.valid){total.valid=false;break;}
+                total.vertices+=c.vertices;total.draws+=c.draws;total.atlasTexels+=c.atlasTexels;
+            }
+            return new Allocation{buckets=planned,windows=rings,cost=total};
+        }
+        internal static Allocation PlanRanges(RangeBucket source,Vector3 visibility,int[] vertices,int vertexLimit,bool complexPlant)
+        {
+            var rings=Windows(visibility);var tight=TightWindows(visibility);
+            var baseline=Evaluate(Decompose(source,0),rings,vertices,vertexLimit,complexPlant);
+            var best=baseline;
+            // Compare complete region/profile plans, not per-triangle padding alone.
+            // Limit additional header/work storage to 2x; do not increase grass draw
+            // count. The same bounded trade-off as PlanBuckets applies to plants.
+            for(int policy=0;policy<3;policy++)
+            {
+                var blocks=Decompose(source,policy);
+                foreach(var windows in new[]{rings,tight})
+                {
+                    if(policy==0 && windows==rings)continue;
+                    var candidate=Evaluate(blocks,windows,vertices,vertexLimit,complexPlant);
+                    var c=candidate.cost;var b=baseline.cost;
+                    if(!c.valid)continue;
+                    long extra=complexPlant && c.vertices*2<=b.vertices?2:0;
+                    if(b.valid && (c.draws>b.draws+extra || c.atlasTexels>b.atlasTexels*2))continue;
+                    if(!best.cost.valid || c.vertices<best.cost.vertices ||
+                        (c.vertices==best.cost.vertices && (c.draws<best.cost.draws ||
+                         (c.draws==best.cost.draws && c.atlasTexels<best.cost.atlasTexels))))best=candidate;
+                }
+            }
+            return best;
+        }
         internal IEnumerable<PackedBucket> Pack(Func<int,Vector3> distances,Func<int,int,int> verticesPerRoot,int vertexLimit,Func<int,bool> complexPlant)
         {
-            foreach(var original in buckets.Values.OrderBy(b=>b.profile).ThenBy(b=>b.capacity).ThenBy(b=>b.region.x).ThenBy(b=>b.region.y))
+            workCount=0;
+            foreach(var source in ranges.Values.OrderBy(b=>b.profile).ThenBy(b=>b.region.x).ThenBy(b=>b.region.y))
             {
-                var rings=Windows(distances(original.profile));
-                var vertices=Enumerable.Range(0,3).Select(lod=>verticesPerRoot(original.profile,lod)).ToArray();
-                foreach(var bucket in PlanBuckets(original,rings,vertices,vertexLimit,complexPlant(original.profile)))
+                var vertices=Enumerable.Range(0,3).Select(lod=>verticesPerRoot(source.profile,lod)).ToArray();
+                var plan=PlanRanges(source,distances(source.profile),vertices,vertexLimit,complexPlant(source.profile));
+                if(!plan.cost.valid)throw new InvalidOperationException("Triangle camera window exceeds its candidate precision budget. Reduce density or visibility distances.");
+                foreach(var bucket in plan.buckets)
                 {
                     int minX=bucket.tiles.Keys.Min(k=>k.x),minZ=bucket.tiles.Keys.Min(k=>k.y);
                     int width=bucket.tiles.Keys.Max(k=>k.x)-minX+1,height=bucket.tiles.Keys.Max(k=>k.y)-minZ+1;
@@ -318,9 +392,47 @@ namespace SilkyGrass.Editor
                         headers[(entry.Key.y-minZ)*width+entry.Key.x-minX]=new Color(work.Count,count,0,0);peak=Math.Max(peak,count);
                         foreach(var item in entry.Value)work.Add(new Color(item.triangle,item.first,0,0));
                     }
-                    yield return new PackedBucket{profile=bucket.profile,capacity=bucket.capacity,peak=peak,width=width,height=height,origin=new Vector2Int(minX,minZ),headers=headers,works=work.ToArray()};
+                    workCount+=work.Count;
+                    yield return new PackedBucket{profile=bucket.profile,capacity=bucket.capacity,peak=peak,width=width,height=height,origin=new Vector2Int(minX,minZ),headers=headers,works=work.ToArray(),windows=plan.windows};
                 }
             }
+        }
+        // Conservative rectangular strips of the actual annulus of possible
+        // centroid tiles. A camera can be anywhere in its snapped tile, and a
+        // root can be up to one tile from its centroid. The +2 envelope covers
+        // both effects; use strict inner exclusion with a small safety margin.
+        internal static GrassSurfaceField.Window[] TightWindows(Vector3 visibility)
+        {
+            var result=new List<GrassSurfaceField.Window>();
+            for(int lod=0;lod<3;lod++)
+            {
+                double outer=visibility[lod]/TileSize,inner=lod==0?0:visibility[lod-1]/TileSize;
+                int radius=(int)Math.Ceiling(outer)+2;
+                var active=new Dictionary<(int,int),GrassSurfaceField.Window>();
+                for(int z=-radius;z<=radius;z++)
+                {
+                    var spans=new List<(int,int)>();int start=-radius;
+                    bool open=false;
+                    for(int x=-radius;x<=radius;x++)
+                    {
+                        double nx=Math.Max(0,Math.Abs(x)-2),nz=Math.Max(0,Math.Abs(z)-2);
+                        double fx=Math.Abs(x)+2,fz=Math.Abs(z)+2;
+                        bool include=nx*nx+nz*nz<=outer*outer+1e-5 && fx*fx+fz*fz>=inner*inner-1e-5;
+                        if(include && !open){start=x;open=true;}
+                        if(open && (!include || x==radius)){spans.Add((start,(include?x:x-1)-start+1));open=false;}
+                    }
+                    var next=new Dictionary<(int,int),GrassSurfaceField.Window>();
+                    foreach(var span in spans)
+                    {
+                        if(active.TryGetValue(span,out var previous)){previous.height++;next.Add(span,previous);}
+                        else next.Add(span,new GrassSurfaceField.Window{x=span.Item1,z=z,width=span.Item2,height=1,lod=lod});
+                    }
+                    foreach(var entry in active)if(!next.ContainsKey(entry.Key))result.Add(entry.Value);
+                    active=next;
+                }
+                result.AddRange(active.Values);
+            }
+            return result.ToArray();
         }
         internal static GrassSurfaceField.Window[] Windows(GrassSettings s)=>Windows(GrassSpeciesVisibility.Full(s));
         internal static GrassSurfaceField.Window[] Windows(Vector3 visibility)
