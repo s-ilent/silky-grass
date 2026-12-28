@@ -295,7 +295,7 @@ namespace SilkyGrass.Editor
             {
                 if(Appearance.Get(canopy).initialized)continue;
                 var material=Materials(canopy).FirstOrDefault();
-                if(material)GrassMaterialGUI.SaveAppearance(AppearanceOwner,canopy,material,false);
+                if(material)GrassMaterialGUI.SaveAppearance(AppearanceOwner,canopy,material,false,bakedInheritGroundColor);
             }
         }
         internal Material[] Materials(bool canopy) => (generated??Array.Empty<Object>()).OfType<Material>().Where(m=>m && m.shader && (m.shader.name.IndexOf("Aggregate",StringComparison.Ordinal)>=0)==canopy).ToArray();

@@ -79,6 +79,25 @@ namespace SilkyGrass.Editor.Tests
             var patch=Bake();Save();patch.RemoveGrass();Assert.IsFalse(patch.HasBake);Assert.IsTrue(patch.PendingSceneSave);
             Save();patch.RetireAfterSceneSave(SceneManager.GetActiveScene());Assert.IsFalse(patch.PendingSceneSave,patch.cleanupNote);Bake();
         }
+        [Test] public void GroundColourTogglePreservesAuthoredInfluence()
+        {
+            authoring.settings.inheritGroundColor=false;
+            var patch=Bake();Save();
+            Assert.AreEqual(0f,patch.Materials(false)[0].GetFloat("_GroundColorInfluence"));
+            Assert.IsFalse(authoring.appearance.blades.values.Any(v=>v.name=="_GroundColorInfluence"));
+            authoring.settings.inheritGroundColor=true;patch=Bake();Save();
+            var mat=patch.Materials(false)[0];Assert.AreEqual(.65f,mat.GetFloat("_GroundColorInfluence"),1e-5f);
+            foreach(float desired in new[]{.42f,0f})
+            {
+                mat.SetFloat("_GroundColorInfluence",desired);
+                GrassMaterialGUI.SaveAppearance(authoring,false,mat,false,true);
+                authoring.settings.inheritGroundColor=false;patch=Bake();Save();
+                mat=patch.Materials(false)[0];Assert.AreEqual(0f,mat.GetFloat("_GroundColorInfluence"));
+                mat.SetFloat("_Ambient",.8f);GrassMaterialGUI.SaveAppearance(authoring,false,mat,false,false);
+                authoring.settings.inheritGroundColor=true;patch=Bake();Save();
+                mat=patch.Materials(false)[0];Assert.AreEqual(desired,mat.GetFloat("_GroundColorInfluence"),1e-5f);
+            }
+        }
         [Test] public void AppearanceBeforeBuildAndAfterRemoval()
         {
             var preview=GrassMaterialGUI.Preview(false,authoring.settings);

@@ -630,10 +630,11 @@ namespace SilkyGrass.Editor
             EditorGUILayout.LabelField("Appearance",live?$"{mats.Length} materials":"Applied on build");
             UnityEditor.Editor.CreateCachedEditor(mats,typeof(MaterialEditor),ref materialEditor);
             EditorGUI.BeginChangeCheck();
-            GrassMaterialGUI.Draw((MaterialEditor)materialEditor,MaterialEditor.GetMaterialProperties(mats),true);
+            bool inheritGroundColor=live?Patch.bakedInheritGroundColor:RecipeSettings.inheritGroundColor;
+            GrassMaterialGUI.Draw((MaterialEditor)materialEditor,MaterialEditor.GetMaterialProperties(mats),true,inheritGroundColor);
             if(EditorGUI.EndChangeCheck())
             {
-                GrassMaterialGUI.SaveAppearance(AppearanceOwner,canopy,mats[0]);
+                GrassMaterialGUI.SaveAppearance(AppearanceOwner,canopy,mats[0],inheritGroundColor:inheritGroundColor);
                 serializedObject.Update();
             }
             if(canopy)
@@ -646,7 +647,7 @@ namespace SilkyGrass.Editor
                         if(temporary){blade=GrassMaterialGUI.Preview(false,RecipeSettings);GrassMaterialGUI.Apply(GrassMaterialGUI.Recipe(AppearanceOwner).blades,blade,RecipeSettings.inheritGroundColor);}
                         Undo.RecordObjects(mats,"Match canopy blade settings");
                         foreach(var m in mats){m.SetVector("_WindDirection",blade.GetVector("_WindDirection"));foreach(var key in new[]{"_WindSpeed","_WindFrequency","_Transition"})m.SetFloat(key,blade.GetFloat(key));GrassMaterialGUI.CopyTransmission(blade,m);if(live)EditorUtility.SetDirty(m);}
-                        GrassMaterialGUI.SaveAppearance(AppearanceOwner,canopy,mats[0]);serializedObject.Update();
+                        GrassMaterialGUI.SaveAppearance(AppearanceOwner,canopy,mats[0],inheritGroundColor:inheritGroundColor);serializedObject.Update();
                     }
                     finally{if(temporary && blade)DestroyImmediate(blade);}
                 }

@@ -20,7 +20,7 @@ class AppearanceRecipe(unittest.TestCase):
         self.assertIn('HideFlags.HideAndDontSave',g)
         i=(P/'Editor/GrassPatchEditor.cs').read_text()
         self.assertIn('if(previewMaterial)DestroyImmediate(previewMaterial)',i)
-        self.assertIn('GrassMaterialGUI.SaveAppearance(AppearanceOwner,canopy,mats[0])',i)
+        self.assertIn('GrassMaterialGUI.SaveAppearance(AppearanceOwner,canopy,mats[0],inheritGroundColor:inheritGroundColor)',i)
     def test_recipe_does_not_change_placement_hash(self):
         for f,needle in [('Editor/GrassPatch.cs','internal string Recipe =>'),('Editor/GrassSceneAuthoring.cs','internal static string Recipe(')]:
             s=(P/f).read_text().split(needle,1)[1].split(';',1)[0]

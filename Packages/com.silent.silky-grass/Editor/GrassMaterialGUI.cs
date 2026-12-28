@@ -72,7 +72,7 @@ namespace SilkyGrass.Editor
         static readonly string[] Headings={"Colour","Lighting","Wind","Detail"};
         public override void OnGUI(MaterialEditor materialEditor,MaterialProperty[] properties)=>Draw(materialEditor,properties,false);
         static bool Available(MaterialProperty p)=>p!=null && (p.flags&MaterialProperty.PropFlags.HideInInspector)==0;
-        internal static void Draw(MaterialEditor editor,MaterialProperty[] props,bool patch)
+        internal static void Draw(MaterialEditor editor,MaterialProperty[] props,bool patch,bool inheritGroundColor=true)
         {
             var materials=editor.targets.OfType<Material>().ToArray();
             bool AnyKeyword(string k)=>materials.Any(m=>m.IsKeywordEnabled(k));
@@ -93,7 +93,8 @@ namespace SilkyGrass.Editor
                     }
                     // Keep dependent rows in place when toggling a feature. The disabled
                     // state explains applicability without changing the next control's ID.
-                    bool inactive=(field.name=="_WindExposureInfluence"&&!AnyKeyword("WG_WIND_EXPOSURE"))
+                    bool inactive=(field.name=="_GroundColorInfluence"&&!inheritGroundColor)
+                        ||(field.name=="_WindExposureInfluence"&&!AnyKeyword("WG_WIND_EXPOSURE"))
                         ||(field.name=="_InteractionInfluence"&&!AnyKeyword("WG_INTERACTION"))
                         ||(field.name=="_SurfaceNormalInfluence"&&!AnyKeyword("WG_NORMALS"))
                         ||(field.name.StartsWith("_Specular",StringComparison.Ordinal)&&field.name!="_Specular"&&!AnyKeyword("WG_SPECULAR"))
@@ -128,13 +129,16 @@ namespace SilkyGrass.Editor
         }
         static readonly string[] AppearanceKeywords={"WG_MIXED_PRECISION","WG_RELATIVE_GEOMETRY","WG_TRANSMISSION","WG_SPECULAR","_LVMODE_REPLACEAMBIENT","_LVMODE_ADDITIVEONLY"};
         internal static GrassAppearance Recipe(UnityEngine.Object owner)=>owner is SilkyGrassAuthoring a?a.appearance:((GrassPatch)owner).appearance;
-        internal static GrassAppearance.Profile Capture(Material source,GrassAppearance.Profile previous)
+        internal static GrassAppearance.Profile Capture(Material source,GrassAppearance.Profile previous,bool inheritGroundColor)
         {
             // Keep unavailable optional shader values when changing lighting variants.
             var values=(previous.values??Array.Empty<GrassAppearance.Value>()).ToDictionary(v=>v.name);
             foreach(var c in Groups.SelectMany(g=>g))
             {
                 if(c.name=="_RootColor"||c.name=="_TipColor"||!source.HasProperty(c.name))continue;
+                // A forced zero is not an authored appearance value. An explicit
+                // zero while inheritance is enabled is still a valid preference.
+                if(c.name=="_GroundColorInfluence"&&!inheritGroundColor)continue;
                 Vector4 value=c.name=="_WindDirection"?source.GetVector(c.name):c.name=="_TransmissionColor"?(Vector4)source.GetColor(c.name):new Vector4(source.GetFloat(c.name),0,0,0);
                 values[c.name]=new GrassAppearance.Value{name=c.name,value=value};
             }
@@ -171,10 +175,12 @@ namespace SilkyGrass.Editor
             }
             return changed;
         }
-        internal static void SaveAppearance(UnityEngine.Object owner,bool canopy,Material source,bool undo=true)
+        internal static void SaveAppearance(UnityEngine.Object owner,bool canopy,Material source,bool undo=true,bool? inheritGroundColor=null)
         {
             if(undo)Undo.RecordObject(owner,"Edit grass appearance");
-            var recipe=Recipe(owner);recipe.Set(canopy,Capture(source,recipe.Get(canopy)));
+            var recipe=Recipe(owner);
+            bool inherit=inheritGroundColor??(owner is SilkyGrassAuthoring component?component.settings.inheritGroundColor:((GrassPatch)owner).settings.inheritGroundColor);
+            recipe.Set(canopy,Capture(source,recipe.Get(canopy),inherit));
             if(owner is SilkyGrassAuthoring a)GrassSceneAuthoring.Dirty(a);else EditorUtility.SetDirty(owner);
         }
         internal static Material Preview(bool canopy,GrassSettings settings)
