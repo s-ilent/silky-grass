@@ -15,13 +15,15 @@ namespace SilkyGrass.Editor
         {internal OverlappingSurfacesException():base("Surface field encountered overlapping planting surfaces at different heights. Use automatic placement or the triangle benchmark backend."){} }
         internal sealed class FieldExtentException:InvalidOperationException
         {internal FieldExtentException(string message):base(message){} }
+        internal sealed class EmptyFieldException:InvalidOperationException
+        {internal EmptyFieldException():base("No occupied grass field samples. Check masks and filters, or use a finer field spacing."){} }
         internal const long MaxSamples=16L*1024*1024;
         internal const long MaxSlots=4000000;
         internal const float DefaultResolution=.25f;
         internal static bool IsMaterial(Material m)=>m && m.shader && m.shader.name.StartsWith("Silky Grass/Opaque Surface Field",StringComparison.Ordinal);
         internal static float Resolution(GrassSettings s)=>s.fieldResolution==0?DefaultResolution:s.fieldResolution;
         internal static bool Requested(GrassSettings s,GrassSourceAnalysis a)=>s.placementStorage==GrassPlacementStorage.SurfaceField ||
-            (s.placementStorage==GrassPlacementStorage.Auto && a.ExceedsCandidateBudget(s));
+            (s.placementStorage==GrassPlacementStorage.Auto && Unsupported(s)==null);
         internal static bool UsesSurfaceColor(GrassSettings s)=>s.inheritGroundColor || s.vertexColors==GrassVertexColorMode.AmbientOcclusionRGB ||
             s.vertexColors==GrassVertexColorMode.AmbientOcclusionAlpha || s.vertexColors==GrassVertexColorMode.AlbedoAndAmbientOcclusionAlpha;
         internal static string Unsupported(GrassSettings s)
@@ -35,6 +37,7 @@ namespace SilkyGrass.Editor
         internal struct Window
         {
             public int x,z,width,height,lod;
+            public bool direct;
             public long Slots=>(long)width*height;
         }
         internal sealed class Plan
@@ -56,6 +59,15 @@ namespace SilkyGrass.Editor
             float resolution=Resolution(s);
             if(!(resolution>=.125f && resolution<=2))throw new InvalidOperationException("Field resolution must be between 0.125 and 2 metres.");
             var b=analysis.bounds;var lo=b.min;var hi=b.max;
+            // Fine edges for compact fields, without multiplying large-world storage.
+            // Explicit benchmark resolutions remain fixed. A legacy Auto .25 is a default, not an override.
+            if(s.placementStorage==GrassPlacementStorage.Auto && resolution==DefaultResolution)
+            {
+                const double fine=.125;
+                double fw=Math.Max(1,Math.Ceiling(hi.x/fine)-Math.Floor(lo.x/fine));
+                double fh=Math.Max(1,Math.Ceiling(hi.z/fine)-Math.Floor(lo.z/fine));
+                if(fw*fh<=512*1024 && fw<=SystemInfo.maxTextureSize && fh<=SystemInfo.maxTextureSize)resolution=(float)fine;
+            }
             // Align the field to world coordinates. Double precision for dimension checks.
             double x,z,w,h;
             while(true)
@@ -72,7 +84,7 @@ namespace SilkyGrass.Editor
             if(!(spacing>0) || float.IsInfinity(spacing))throw new InvalidOperationException("Invalid field lattice spacing.");
             var p=new Plan{width=(int)w,height=(int)h,resolution=resolution,spacing=spacing,origin=new Vector2((float)x,(float)z),bounds=b,
                 baseY=lo.y,rangeY=Mathf.Max(.01f,hi.y-lo.y),gradient=Mathf.Max(1,Mathf.Sqrt(Mathf.Max(0,1/(minUp*minUp)-1))+.001f)};
-            p.windows=Windows(s,spacing);
+            p.windows=PlacementWindows(p,GrassSpeciesVisibility.Full(s),spacing);
             // This reference full-density lattice is not the actual mixed allocation.
             // Enforce the slot budget on the sum of species windows after field sampling.
             // Integer lattice positions and the texel address must remain well resolved in float.
@@ -105,6 +117,27 @@ namespace SilkyGrass.Editor
                 }
             }
             return windows.ToArray();
+        }
+
+        // For a small field, enumerate its complete aligned lattice instead of an
+        // oversized camera window. XOR permutation stays inside each 4x4 group;
+        // all LOD ranks and IDs are therefore identical to the moving lattice.
+        internal static Window[] PlacementWindows(Plan p,Vector3 visibility,float spacing)
+        {
+            var camera=Windows(visibility,spacing);
+            var result=new List<Window>();
+            double nx=4*Math.Ceiling(p.width*(double)p.resolution/(4*spacing));
+            double nz=4*Math.Ceiling(p.height*(double)p.resolution/(4*spacing));
+            for(int lod=0;lod<3;lod++)
+            {
+                int step=1<<lod;
+                var ring=camera.Where(w=>w.lod==lod).ToArray();
+                long slots=ring.Sum(w=>w.Slots);
+                if(nx/step*nz/step<=slots && nx/step<=int.MaxValue && nz/step<=int.MaxValue)
+                    result.Add(new Window{x=0,z=0,width=(int)(nx/step),height=(int)(nz/step),lod=lod,direct=true});
+                else result.AddRange(ring);
+            }
+            return result.ToArray();
         }
 
         readonly Plan plan;
@@ -290,7 +323,7 @@ namespace SilkyGrass.Editor
                 }
             }
             foreach(var kv in paintSamples)if(!kv.Value.any)maxShare[kv.Key]=0;
-            if(occupied==0 || !maxShare.Any(v=>v>0))throw new InvalidOperationException("No occupied grass field samples. Check masks and filters, or use a finer field spacing.");
+            if(occupied==0 || !maxShare.Any(v=>v>0))throw new EmptyFieldException();
         }
         internal Texture2D[] Textures(List<Object> pending)
         {

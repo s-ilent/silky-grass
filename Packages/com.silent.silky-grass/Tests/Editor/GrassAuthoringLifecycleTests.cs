@@ -43,7 +43,7 @@ namespace SilkyGrass.Editor.Tests
             ground.AddComponent<MeshRenderer>().sharedMaterial = mat;
             authoring = new GameObject("System").AddComponent<SilkyGrassAuthoring>();
             authoring.surfaces = new[] { ground }; authoring.includeChildren = false;
-            authoring.settings = new GrassSettings { density = 32, clumpDensity = 0, clumpOrientation = 0, maxBlades = 1024, nearDistance = 4, midDistance = 8, farDistance = 16, backends = GrassBackend.Camera };
+            authoring.settings = new GrassSettings { placementStorage=GrassPlacementStorage.ExplicitRoots, density = 32, clumpDensity = 0, clumpOrientation = 0, maxBlades = 1024, nearDistance = 4, midDistance = 8, farDistance = 16, backends = GrassBackend.Camera };
             Assert.IsTrue(EditorSceneManager.SaveScene(scene, scenePath));
         }
 
@@ -121,19 +121,83 @@ namespace SilkyGrass.Editor.Tests
         [Test]
         public void AutoSurfaceFieldBakesMeshWithoutExplicitRootAtlas()
         {
-            var s=authoring.settings;s.maxBlades=32;s.inheritGroundColor=false;s.rootOffset=0;
+            var s=authoring.settings;s.placementStorage=GrassPlacementStorage.Auto;s.maxBlades=1024*1024;s.inheritGroundColor=false;s.rootOffset=0;
             if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
             authoring.surfaces[0].transform.localScale=new Vector3(8,1,8);Save();
             var a=Analyze();Assert.AreEqual(2048,a.candidates,1e-5);Assert.IsTrue(GrassSurfaceField.Requested(s,a));
-            var patch=Bake();Assert.AreEqual(2048,patch.rootCount);Assert.AreEqual(1024,patch.blockCount);
+            var patch=Bake();Assert.AreEqual(2048,patch.rootCount);Assert.AreEqual(4096,patch.blockCount);
             Assert.IsFalse(patch.generated.Any(o=>o.name=="roots"));
             var tex=patch.generated.OfType<Texture2D>().Single(t=>t.name=="fieldGeometry");
-            Assert.AreEqual(32,tex.width);Assert.AreEqual(32,tex.height);
+            Assert.AreEqual(64,tex.width);Assert.AreEqual(64,tex.height);
             var words=GrassStorageDiagnostics.ReadRaw<ushort>(tex);for(int i=3;i<words.Length;i+=4)Assert.AreEqual(255,words[i]&255);
             Assert.IsTrue(patch.Materials(false).All(GrassSurfaceField.IsMaterial));
             Assert.AreEqual(a.fingerprint,patch.bakedSourceFingerprint);
             Save();Reload();patch=GrassSceneAuthoring.OwnedPatch(authoring);Assert.IsTrue(patch.OutputIsCurrent(patch.FindOutput()));
             Assert.IsTrue(patch.Materials(false).All(GrassSurfaceField.IsMaterial));
+        }
+        [Test]
+        public void AutoPrefersFineFieldForOrdinaryLawnsAndPreservesLegacyFeatures()
+        {
+            var s=new GrassSettings();
+            if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
+            var a=new GrassSourceAnalysis{area=5184,candidates=2654208,hasBounds=true,minUp=1,bounds=new Bounds(new Vector3(36,0,36),new Vector3(72,0,72))};
+            Assert.Less(a.candidates,s.maxBlades);Assert.IsTrue(GrassSurfaceField.Requested(s,a));
+            var plan=GrassSurfaceField.MakePlan(s,a);Assert.AreEqual(.125f,plan.resolution);Assert.AreEqual(576,plan.width);
+            a.bounds=new Bounds(new Vector3(.5f,0,.5f),new Vector3(1,0,1));
+            var small=GrassSurfaceField.MakePlan(s,a);Assert.IsTrue(small.windows.All(w=>w.direct));
+            Assert.Less(small.Slots,GrassSurfaceField.Windows(s,small.spacing).Sum(w=>w.Slots)/100);
+            s.bakeWindExposure=true;Assert.IsFalse(GrassSurfaceField.Requested(s,a));Assert.IsNotNull(GrassTrianglePlacement.Unsupported(s));
+            s.bakeWindExposure=false;s.aggregateLOD=true;Assert.IsFalse(GrassSurfaceField.Requested(s,a));
+            s.aggregateLOD=false;s.placementStorage=GrassPlacementStorage.ExplicitRoots;Assert.IsFalse(GrassSurfaceField.Requested(s,a));
+            s.placementStorage=GrassPlacementStorage.SurfaceField;Assert.AreEqual(.25f,GrassSurfaceField.MakePlan(s,a).resolution);
+        }
+        [Test]
+        public void AutoFallsBackToTrianglesForSubTexelVerge()
+        {
+            var s=authoring.settings;s.placementStorage=GrassPlacementStorage.Auto;s.density=512;
+            if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
+            authoring.surfaces[0].transform.localScale=new Vector3(.04f,1,2);Save();
+            var patch=Bake();Assert.Greater(patch.rootCount,0);
+            Assert.IsTrue(patch.Materials(false).All(GrassTrianglePlacement.IsMaterial));
+        }
+        [Test]
+        public void SharedCarrierBoundsSurviveRotatedScaledHierarchyAndReload()
+        {
+            var s=authoring.settings;s.placementStorage=GrassPlacementStorage.SurfaceField;
+            if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
+            s.density=512;s.nearDistance=12;s.midDistance=24;s.farDistance=48;
+            authoring.surfaces[0].transform.localScale=new Vector3(40,1,40);
+            var parent=new GameObject("Scaled parent");parent.transform.localScale=new Vector3(2,.7f,3);parent.transform.rotation=Quaternion.Euler(18,42,12);
+            authoring.transform.SetParent(parent.transform,false);authoring.transform.localRotation=Quaternion.Euler(7,21,11);Save();
+            var patch=Bake();
+            void Verify(GrassPatch p)
+            {
+                var filters=p.FindOutput().GetComponentsInChildren<MeshFilter>();
+                Assert.Less(filters.Select(f=>f.sharedMesh).Distinct().Count(),filters.Length);
+                foreach(var f in filters)
+                {
+                    Assert.AreEqual(Vector3.one,f.sharedMesh.bounds.size);
+                    var b=f.GetComponent<MeshRenderer>().bounds;b.Expand(.02f);
+                    foreach(float x in new[]{0f,40f})foreach(float z in new[]{0f,40f})
+                        Assert.IsTrue(b.Contains(new Vector3(x,0,z)),f.name+" bounds "+b);
+                    if(SystemInfo.SupportsVertexAttributeFormat(UnityEngine.Rendering.VertexAttributeFormat.Float16,4))
+                    {
+                        Assert.AreEqual(UnityEngine.Rendering.VertexAttributeFormat.Float16,f.sharedMesh.GetVertexAttributeFormat(UnityEngine.Rendering.VertexAttribute.Position));
+                        Assert.AreEqual(8,f.sharedMesh.GetVertexBufferStride(0));
+                        foreach(var v in f.sharedMesh.vertices.Take(64))Assert.AreEqual(v.x*256,Mathf.Round(v.x*256));
+                    }
+                }
+            }
+            Verify(patch);Save();Reload();Verify(GrassSceneAuthoring.OwnedPatch(authoring));
+        }
+        [Test]
+        public void NullReportBuildStripRemovesAuthoringButNotRenderedChildren()
+        {
+            var patch=Bake();var output=patch.FindOutput();var owner=authoring.gameObject;
+            var meshes=output.GetComponentsInChildren<MeshFilter>().Select(f=>f.sharedMesh).ToArray();
+            new GrassAuthoringBuildStrip().OnProcessScene(Active,null);
+            Assert.IsTrue(owner);Assert.IsTrue(output);Assert.IsFalse(owner.GetComponent<SilkyGrassAuthoring>());
+            CollectionAssert.AreEqual(meshes,output.GetComponentsInChildren<MeshFilter>().Select(f=>f.sharedMesh).ToArray());
         }
         [Test]
         public void GeneratedChildMigratesLegacyRootAndPreservesOtherChildren()
@@ -151,7 +215,7 @@ namespace SilkyGrass.Editor.Tests
         [Test]
         public void AutoFieldSupportsChangingToNonRibbonAndMixedSpecies()
         {
-            var s=authoring.settings;s.maxBlades=32;s.inheritGroundColor=false;
+            var s=authoring.settings;s.placementStorage=GrassPlacementStorage.Auto;s.maxBlades=1024*1024;s.inheritGroundColor=false;
             if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
             authoring.surfaces[0].transform.localScale=new Vector3(8,1,8);Save();
             var p=GrassSpeciesLibrary.Profiles().First(x=>x.geometry!=GrassGeometryFamily.Ribbon && x.geometry!=GrassGeometryFamily.Custom);
@@ -300,9 +364,9 @@ namespace SilkyGrass.Editor.Tests
             Assert.AreEqual(guid,AssetDatabase.AssetPathToGUID(assetPath));
         }
         [Test]
-        public void AutoLargeStackedMeshUsesTrianglesInsteadOfExplicitRoots()
+        public void AutoSmallStackedMeshUsesTrianglesInsteadOfExplicitRoots()
         {
-            var s=authoring.settings;s.maxBlades=32;s.inheritGroundColor=false;s.rootOffset=0;
+            var s=authoring.settings;s.placementStorage=GrassPlacementStorage.Auto;s.maxBlades=1024*1024;s.inheritGroundColor=false;s.rootOffset=0;
             if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
             var copy=Object.Instantiate(authoring.surfaces[0]);copy.transform.position=Vector3.up;
             authoring.surfaces=new[]{authoring.surfaces[0],copy};Save();

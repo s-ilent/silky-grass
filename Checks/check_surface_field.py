@@ -122,6 +122,7 @@ class FieldReference(unittest.TestCase):
         self.assertIn('mixtures[row][i]/maxShare[i]',field)
         self.assertIn('plan.spacing/Mathf.Sqrt(share)',baker)
         self.assertIn('WG_FIELD_CUSTOM',shader)
-        self.assertNotIn('Unsupported(s)==null',field.split('internal static bool Requested')[1].split('internal static bool UsesSurfaceColor')[0])
+        self.assertIn('Unsupported(s)==null',field.split('internal static bool Requested')[1].split('internal static bool UsesSurfaceColor')[0])
+        self.assertNotIn('ExceedsCandidateBudget',field.split('internal static bool Requested')[1].split('internal static bool UsesSurfaceColor')[0])
 
 if __name__=='__main__':unittest.main(verbosity=2)

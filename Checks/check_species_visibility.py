@@ -40,7 +40,7 @@ class Visibility(unittest.TestCase):
         self.assertIn('TargetVertices=32f, MinimumScale=.25f',policy)
         self.assertIn('template.MeshFor(lod).vertexCount',policy)
         self.assertIn('GrassGeometryFamily.Ribbon || family==GrassGeometryFamily.FoldedBlade || family==GrassGeometryFamily.Tuft',policy)
-        self.assertIn('GrassSurfaceField.Windows(distances,spacing)',b)
+        self.assertIn('GrassSurfaceField.PlacementWindows(plan,distances,spacing)',b)
         self.assertIn('GrassSpeciesVisibility.Uniform(entry.distances)',b)
         self.assertIn('var windows=bucket.windows',b)
         self.assertIn('GrassSpeciesVisibility.Uniform(distances)',b)

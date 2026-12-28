@@ -206,12 +206,17 @@ namespace SilkyGrass.Editor
     }
     // Standard Unity scene build pipeline: strip only the authoring component, not its
     // GameObject or children. VRChat's actual build/upload pipeline needs separate validation.
+    #if UNITY_2023_2_OR_NEWER
+    [BuildCallbackVersion(2)]
+    #endif
     public sealed class GrassAuthoringBuildStrip : IProcessSceneWithReport
     {
         public int callbackOrder => 0;
         public void OnProcessScene(Scene scene,BuildReport report)
         {
-            if(report==null)return; // Do not modify the scene on entry to Play Mode.
+            // AssetBundle/Addressables scene processing can also have no report.
+            // Preserve authoring only during actual editor Play Mode, not a null-report build.
+            if(report==null && !BuildPipeline.isBuildingPlayer && EditorApplication.isPlayingOrWillChangePlaymode)return;
             foreach(var root in scene.GetRootGameObjects())
                 foreach(var a in root.GetComponentsInChildren<SilkyGrassAuthoring>(true))
                     Object.DestroyImmediate(a);

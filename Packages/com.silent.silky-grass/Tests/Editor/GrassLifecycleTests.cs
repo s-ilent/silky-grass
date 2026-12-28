@@ -31,7 +31,7 @@ namespace SilkyGrass.Editor.Tests
             var mat=new Material(Shader.Find("Standard"));AssetDatabase.CreateAsset(mat,folder+"/Ground.mat");
             var ground=new GameObject("Ground");ground.AddComponent<MeshFilter>().sharedMesh=mesh;ground.AddComponent<MeshRenderer>().sharedMaterial=mat;
             authoring=new GameObject("System").AddComponent<SilkyGrassAuthoring>();authoring.surfaces=new[]{ground};authoring.includeChildren=false;
-            authoring.settings=new GrassSettings{density=32,clumpDensity=0,maxBlades=1024,nearDistance=4,midDistance=8,farDistance=16};
+            authoring.settings=new GrassSettings{placementStorage=GrassPlacementStorage.ExplicitRoots,density=32,clumpDensity=0,maxBlades=1024,nearDistance=4,midDistance=8,farDistance=16};
             Assert.IsTrue(EditorSceneManager.SaveScene(scene,scenePath));
         }
         [TearDown] public void Teardown()

@@ -268,14 +268,14 @@ namespace SilkyGrass.Editor
             var field=ready?analysisField:null;
             string fieldError=ready && !analysisStale?analysisFieldError:null;
             bool requested=ready && GrassSurfaceField.Requested(analysisSettings,analysis);
-            bool triangles=ready && (analysisSettings.placementStorage==GrassPlacementStorage.TriangleRecords || (analysisFromBake && TriangleBake));
-            EditorGUILayout.LabelField(Label("Estimated placement","Automatic placement uses fields for large landscapes and triangle records if layers overlap. Benchmark overrides are available in Tools > Silky Grass > Benchmarks."),new GUIContent(!ready?unavailable:triangles?"Triangle records":field!=null?"Surface field":requested?"Procedural (plan pending)":"Explicit roots"));
+            bool triangles=ready && (analysisSettings.placementStorage==GrassPlacementStorage.TriangleRecords || (analysisSettings.placementStorage==GrassPlacementStorage.Auto && GrassSurfaceField.Unsupported(analysisSettings)!=null && GrassTrianglePlacement.Unsupported(analysisSettings)==null) || (analysisFromBake && TriangleBake));
+            EditorGUILayout.LabelField(Label("Estimated placement","Automatic placement prefers surface fields and uses triangle records for overlapping layers. Legacy roots are retained for unsupported features. Benchmark overrides are available in Tools > Silky Grass > Benchmarks."),new GUIContent(!ready?unavailable:triangles?"Triangle records":field!=null?"Surface field":requested?"Procedural (plan pending)":"Explicit roots"));
             if(field!=null)
             {
                 EditorGUILayout.LabelField(Label("Field samples","Surface texels, not individual grass roots. Empty samples also occupy storage."),new GUIContent($"{field.width:N0} × {field.height:N0} · {field.resolution:0.###} m"));
                 EditorGUILayout.LabelField(Label("Placement payload","Base field textures only; excludes species paint, geometry, materials and CPU copies."),new GUIContent($"{field.Bytes(analysisSettings)/1048576.0:N2} MiB"));
-                EditorGUILayout.LabelField(Label("Reference camera slots","Reference single-mixture lattice across all distance bands; actual mixed-species slots depend on material eligibility and species weights. Independent of world area."),new GUIContent($"{field.Slots:N0}"));
-                EditorGUILayout.HelpBox("Large landscape: roots are reconstructed near the camera. Placement edges and masks are sampled at the field spacing. Automatic placement can use triangle records for stacked surfaces.",MessageType.Info);
+                EditorGUILayout.LabelField(Label("Reference camera slots","Reference single-mixture lattice across all distance bands; compact fields may use fixed local windows. Actual mixed-species slots depend on material eligibility and species weights."),new GUIContent($"{field.Slots:N0}"));
+                EditorGUILayout.HelpBox("Procedural field: roots are reconstructed on demand. Placement edges and masks are sampled at the field spacing. Automatic placement can use triangle records for stacked surfaces.",MessageType.Info);
             }
             else if(triangles || requested)
             {
@@ -286,7 +286,7 @@ namespace SilkyGrass.Editor
             {
                 EditorGUILayout.LabelField(Label("Placement payload","Unpadded explicit root and attribute texture bytes before thinning. Actual storage depends on accepted roots. Excludes block headers, lookup tables, meshes, materials and CPU copies."),new GUIContent(ready?$"{analysis.placementBytes/1048576.0:N2} MiB":unavailable));
                 if(fieldError!=null)EditorGUILayout.HelpBox(fieldError,MessageType.Warning);
-                if(ready && !analysisStale && !requested && analysis.ExceedsCandidateBudget(analysisSettings))EditorGUILayout.HelpBox("The explicit-root benchmark override may exceed its limit. Reset it in Tools > Silky Grass > Benchmarks > Placement.",MessageType.Warning);
+                if(ready && !analysisStale && !requested && analysis.ExceedsCandidateBudget(analysisSettings))EditorGUILayout.HelpBox("The explicit-root path may exceed its limit. Disable legacy-only features or reset a placement benchmark override.",MessageType.Warning);
             }
             using(new EditorGUI.DisabledScope(analysisPending || !IsOpen))
                 if(GUILayout.Button(Label("Recheck sources","Explicitly recalculate the estimate, source fingerprint and enabled planting preview. This can take time on large landscapes."),EditorStyles.miniButton))RequestAnalysis();

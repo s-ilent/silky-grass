@@ -40,8 +40,11 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     // Far outside the field: reject before any integer coordinate conversion.
     float2 delta=max(max(-localCamera,localCamera-_FieldSize.xy*_FieldGrid.z),0);
     if(dot(delta,delta)>_Distances.z*_Distances.z)return false;
-    int2 cameraCell=(int2)floor(localCamera/(spacing*step));
-    uint index=slot+(uint)_FieldWindow.w, width=(uint)_FieldWindow.z;
+    // Negative width selects a fixed field-local lattice (small plots).
+    // Existing materials use a positive width and retain camera-relative addressing.
+    int2 cameraCell=0;
+    if(_FieldWindow.z>0)cameraCell=(int2)floor(localCamera/(spacing*step));
+    uint index=slot+(uint)_FieldWindow.w, width=(uint)abs(_FieldWindow.z);
     int2 logical=(cameraCell+(int2)_FieldWindow.xy+int2(index%width,index/width))*step;
     uint seed=(uint)_FieldLattice.y | ((uint)_FieldLattice.z<<16);
     // A deterministic XOR permutation within each 4x4 fine-cell group preserves

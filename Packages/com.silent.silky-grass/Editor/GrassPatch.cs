@@ -170,6 +170,26 @@ namespace SilkyGrass.Editor
             if(filters.Length+terrains.Length==0)throw new InvalidOperationException("Add at least one readable mesh or Terrain surface.");
             SilkyGrassBaker.BakePatch(filters,BakeSettings(),this,progress,terrains);
         }
+        // Transform an AABB conservatively, including rotation, nonuniform scale
+        // and shear. No Renderer.localBounds overrides (they are not serialized).
+        internal static Bounds TransformBounds(Matrix4x4 m,Bounds b)
+        {
+            Vector3 e=b.extents;
+            Vector3 x=m.MultiplyVector(new Vector3(e.x,0,0));
+            Vector3 y=m.MultiplyVector(new Vector3(0,e.y,0));
+            Vector3 z=m.MultiplyVector(new Vector3(0,0,e.z));
+            Vector3 ext=new Vector3(Mathf.Abs(x.x)+Mathf.Abs(y.x)+Mathf.Abs(z.x),Mathf.Abs(x.y)+Mathf.Abs(y.y)+Mathf.Abs(z.y),Mathf.Abs(x.z)+Mathf.Abs(y.z)+Mathf.Abs(z.z));
+            return new Bounds(m.MultiplyPoint3x4(b.center),2*ext);
+        }
+        internal static void FitCarrierBounds(Transform t,Bounds world)
+        {
+            var inverse=t.parent.worldToLocalMatrix;
+            if(Mathf.Abs(t.parent.localToWorldMatrix.determinant)<1e-12f)throw new InvalidOperationException("Grass System hierarchy must have a nonzero scale.");
+            var local=TransformBounds(inverse,world);
+            t.localPosition=local.center;t.localRotation=Quaternion.identity;
+            // Inflate slightly to cover transform roundoff. World placement is independent of this transform.
+            t.localScale=local.size*1.00001f;
+        }
         internal void Commit(GameObject output, List<Object> pending, GameObject previous, int roots,int blocks,int renderers,string sourceFingerprint)
         {
             var old=generated;var oldRetired=retired;var oldHistory=previousBakes;var oldGeneration=CurrentGeneration();
@@ -181,7 +201,11 @@ namespace SilkyGrass.Editor
                     if(!owner || owner.gameObject.scene!=output.scene)throw new InvalidOperationException("The owning grass system is missing. Save the scene and rebuild from the system.");
                     // Placement is baked in world space. Preserve renderer transforms and
                     // bounds at the time of parenting, including on legacy rebuilds.
+                    var sharedBounds=output.GetComponentsInChildren<MeshFilter>(true)
+                        .Where(f=>f.sharedMesh && f.sharedMesh.name.StartsWith(SilkyGrassBaker.SharedCarrierPrefix,StringComparison.Ordinal))
+                        .Select(f=>(transform:f.transform,bounds:TransformBounds(f.transform.localToWorldMatrix,f.sharedMesh.bounds))).ToArray();
                     output.transform.SetParent(owner.transform,true);
+                    foreach(var entry in sharedBounds)FitCarrierBounds(entry.transform,entry.bounds);
                 }
                 StorePending(pending);
                 RememberCurrent();

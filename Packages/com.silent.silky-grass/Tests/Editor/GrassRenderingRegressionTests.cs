@@ -59,7 +59,7 @@ namespace SilkyGrass.Editor.Tests
             authoring.surfaces = new[] { ground }; authoring.includeChildren = false;
             authoring.settings = new GrassSettings
             {
-                density = 96, clumpDensity = 0, clumpOrientation = 0, maxBlades = 4096,
+                placementStorage=GrassPlacementStorage.ExplicitRoots, density = 96, clumpDensity = 0, clumpOrientation = 0, maxBlades = 4096,
                 nearDistance = 12, midDistance = 24, farDistance = 48, backends = GrassBackend.Camera
             };
             Assert.IsTrue(EditorSceneManager.SaveScene(scene, scenePath));

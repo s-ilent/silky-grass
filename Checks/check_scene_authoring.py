@@ -52,7 +52,7 @@ class SceneAuthoring(unittest.TestCase):
     def test_strip_component_only(self):
         strip=S.split('class GrassAuthoringBuildStrip',1)[1]
         self.assertIn('IProcessSceneWithReport',strip)
-        self.assertIn('if(report==null)return',strip)
+        self.assertIn('if(report==null && !BuildPipeline.isBuildingPlayer && EditorApplication.isPlayingOrWillChangePlaymode)return',strip)
         self.assertIn('GetComponentsInChildren<SilkyGrassAuthoring>(true)',strip)
         self.assertIn('Object.DestroyImmediate(a);',strip)
         self.assertNotIn('DestroyImmediate(a.gameObject)',strip)
