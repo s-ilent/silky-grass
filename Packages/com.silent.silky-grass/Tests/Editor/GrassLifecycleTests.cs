@@ -79,6 +79,17 @@ namespace SilkyGrass.Editor.Tests
             var patch=Bake();Save();patch.RemoveGrass();Assert.IsFalse(patch.HasBake);Assert.IsTrue(patch.PendingSceneSave);
             Save();patch.RetireAfterSceneSave(SceneManager.GetActiveScene());Assert.IsFalse(patch.PendingSceneSave,patch.cleanupNote);Bake();
         }
+        [Test] public void SuccessfulBuildExposesCommittedSourceAnalysis()
+        {
+            var patch=Bake();Assert.IsNotNull(patch.lastBuildAnalysis);
+            Assert.AreEqual(patch.bakedSourceFingerprint,patch.lastBuildAnalysis.fingerprint);
+            Assert.AreEqual(32,patch.lastBuildAnalysis.candidates,1e-5);
+            Assert.IsNotNull(patch.lastBuildSettings);
+            Save();
+            var prior=patch.lastBuildAnalysis;
+            Assert.Throws<OperationCanceledException>(()=>GrassSceneAuthoring.Build(authoring,(message,fraction)=>{throw new OperationCanceledException();},assetPath));
+            Assert.AreSame(prior,patch.lastBuildAnalysis);
+        }
         [Test] public void GeneratedTexturesReloadWithoutCpuReadability()
         {
             if(!SystemInfo.supportsAsyncGPUReadback)Assert.Ignore("Requires GPU readback for exact texture verification.");

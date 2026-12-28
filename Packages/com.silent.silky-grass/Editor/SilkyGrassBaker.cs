@@ -799,6 +799,7 @@ namespace SilkyGrass.Editor
                 // Carry live material settings forward; only bake-dependent fields come from the recipe.
                 GrassMaterialGUI.CopyLiveSettings(patch,b.pending.OfType<Material>());
                 patch.Commit(b.root,b.pending,previous,b.total,b.blocks.Count,(int)b.rendererCount,sourceAnalysis.fingerprint);committed=true;
+                patch.RememberBuildAnalysis(sourceAnalysis,s);
                 patch.RememberAppearance();
                 if(!patch.SceneManaged)AssetDatabase.SaveAssetIfDirty(patch);
                 Debug.Log($"Silky Grass: {b.total:N0} roots, {b.blocks.Count:N0} blocks, raw root payload {b.total*8/1048576.0:F2} MiB ({(b.wideRoots?"RGBA16 UNorm":"2x RGBA8")}), assets {AssetDatabase.GetAssetPath(patch)}",b.root);
@@ -914,6 +915,7 @@ namespace SilkyGrass.Editor
                 GrassMaterialGUI.CopyLiveSettings(patch,b.pending.OfType<Material>());
                 int estimated=(int)Math.Min(int.MaxValue,Math.Round(field.expectedRoots));
                 patch.Commit(b.root,b.pending,previous,estimated,field.occupied,(int)b.rendererCount,analysis.fingerprint);committed=true;
+                patch.RememberBuildAnalysis(analysis,s,plan);
                 patch.RememberAppearance();if(!patch.SceneManaged)AssetDatabase.SaveAssetIfDirty(patch);
                 Debug.Log($"Silky Grass field: {field.occupied:N0}/{plan.Samples:N0} occupied samples; ~{field.expectedRoots:N0} world roots (procedural); {(plan.Bytes(s)+field.PaintBytes+field.LightmapBytes)/1048576.0:F2} MiB field data; {totalSlots:N0} camera candidate slots; {b.rendererCount:N0} renderers.",b.root);
                 return b.root;
@@ -1005,6 +1007,7 @@ namespace SilkyGrass.Editor
                 progress?.Invoke("Saving generated triangle placement",.95f);
                 GrassMaterialGUI.CopyLiveSettings(patch,b.pending.OfType<Material>());
                 patch.Commit(b.root,b.pending,previous,(int)Math.Min(int.MaxValue,Math.Round(triangles.expectedRoots)),packed.triangleCount,(int)b.rendererCount,analysis.fingerprint);committed=true;
+                patch.RememberBuildAnalysis(analysis,s);
                 patch.RememberAppearance();if(!patch.SceneManaged)AssetDatabase.SaveAssetIfDirty(patch);
                 Debug.Log($"Silky Grass triangles: {packed.triangleCount:N0} stored surface records / {triangles.ProfileRecordCount:N0} profile records; {triangles.workCount:N0} work blocks; ~{triangles.expectedRoots:N0} world roots (procedural); {bytes/1048576.0:F2} MiB placement atlases; {totalSlots:N0} total allocated camera slots across regions; {b.rendererCount:N0} renderers.",b.root);
                 return b.root;

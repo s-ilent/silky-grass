@@ -42,12 +42,22 @@ namespace SilkyGrass.Editor
         [SerializeField, HideInInspector] internal BakeGeneration[] previousBakes=Array.Empty<BakeGeneration>();
         [SerializeField, HideInInspector] internal string bakedHierarchy="";
         [NonSerialized] internal string cleanupNote;
+        [NonSerialized] internal GrassSourceAnalysis lastBuildAnalysis;
+        [NonSerialized] internal GrassSettings lastBuildSettings;
+        [NonSerialized] internal GrassSurfaceField.Plan lastBuildField;
+        internal void RememberBuildAnalysis(GrassSourceAnalysis analysis,GrassSettings settings,GrassSurfaceField.Plan field=null)
+        {
+            // Only committed bakes may supply an inspector estimate. No source rescan.
+            if(analysis==null || analysis.fingerprint!=bakedSourceFingerprint)return;
+            lastBuildAnalysis=analysis;lastBuildSettings=settings;lastBuildField=field;
+        }
         internal Object[] AllGenerated => (generated??Array.Empty<Object>()).Concat(retired??Array.Empty<Object>()).Where(o=>o).Distinct().ToArray();
         internal BakeGeneration CurrentGeneration() => new BakeGeneration { assets=generated??Array.Empty<Object>(),recipe=bakedRecipe,hierarchy=bakedHierarchy,sourceFingerprint=bakedSourceFingerprint,roots=rootCount,blocks=blockCount,renderers=rendererCount,inheritGroundColor=bakedInheritGroundColor };
         void SetGeneration(BakeGeneration g)
         {
             generated=g.assets; bakedRecipe=g.recipe; bakedHierarchy=g.hierarchy; bakedSourceFingerprint=g.sourceFingerprint;
             rootCount=g.roots; blockCount=g.blocks; rendererCount=g.renderers; bakedInheritGroundColor=g.inheritGroundColor;
+            lastBuildAnalysis=null;lastBuildSettings=null;lastBuildField=null;
         }
         // Structural signature, deliberately independent of display names and activation state.
         // A wrapper or unrelated child must never be destroyed as part of a grass rebuild.

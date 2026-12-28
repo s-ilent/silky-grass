@@ -37,6 +37,14 @@ class SourceAnalysis(unittest.TestCase):
         self.assertIn('EditorGUIUtility.editingTextField || GUIUtility.hotControl!=0',I)
         self.assertEqual(I.count('GrassSourceAnalysis.Capture('),1)
         self.assertLess(I.index('switch(tab)'),I.index('if(tab==0)DrawEstimate();'))
+    def test_build_reuses_committed_analysis(self):
+        self.assertIn('patch.RememberBuildAnalysis(sourceAnalysis,s)',B)
+        self.assertIn('patch.RememberBuildAnalysis(analysis,s,plan)',B)
+        self.assertIn('analysis=Patch.lastBuildAnalysis',I)
+        self.assertIn('seedBuild:true',I)
+        self.assertIn('analysisPending=false;analysisStale=false;analysisFromBake=true;',I)
+        self.assertNotIn('analysis==null||analysisStale?"Check sources"',I)
+        self.assertIn('Patch.PendingSceneSave?"Save scene":"Built"',I)
     def test_estimate_scope_is_explicit(self):
         self.assertIn('result.candidates=result.area*s.TotalDensity',A)
         self.assertIn('result.placementBytes=result.candidates*result.bytesPerRoot',A)

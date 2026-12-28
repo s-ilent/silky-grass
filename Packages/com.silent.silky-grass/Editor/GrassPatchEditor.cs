@@ -27,7 +27,7 @@ namespace SilkyGrass.Editor
         GrassSurfaceField.Plan analysisField;
         string analysisFieldError;
         string analysisError;
-        bool analysisPending, analysisStale;
+        bool analysisPending, analysisStale, analysisFromBake;
 
         SilkyGrassAuthoring Authoring => target as SilkyGrassAuthoring;
         GrassPatch Patch => Authoring ? GrassSceneAuthoring.OwnedPatch(Authoring) : target as GrassPatch;
@@ -94,7 +94,7 @@ namespace SilkyGrass.Editor
             if(!analysisPending || !target ||
                 EditorApplication.isCompiling || EditorApplication.isUpdating || EditorApplication.isPlayingOrWillChangePlaymode ||
                 EditorGUIUtility.editingTextField || GUIUtility.hotControl!=0 || brushControl!=0)return;
-            analysisPending=false;analysisStale=false;analysis=null;analysisSettings=null;analysisField=null;analysisFieldError=null;analysisError=null;plantingPreviewError=null;
+            analysisPending=false;analysisStale=false;analysisFromBake=false;analysis=null;analysisSettings=null;analysisField=null;analysisFieldError=null;analysisError=null;plantingPreviewError=null;
             InvalidateBrushPicker();
             ClearPlantingPreview();
             if(!Authoring && Patch.SceneManaged){return;}
@@ -167,14 +167,28 @@ namespace SilkyGrass.Editor
         static void Heading(string name){EditorGUILayout.Space(9);EditorGUILayout.LabelField(name,EditorStyles.boldLabel);}
         void Field(string field,string label,string tip){var p=Settings.FindPropertyRelative(field);if(p!=null)EditorGUILayout.PropertyField(p,Label(label,tip));}
         bool On(string field)=>Settings.FindPropertyRelative(field).boolValue;
-        void Run(Action action,bool invalidatePicker=true)
+        void Run(Action action,bool invalidatePicker=true,bool seedBuild=false)
         {
-            try{serializedObject.ApplyModifiedProperties();action();error=null;serializedObject.Update();}
+            bool succeeded=false;
+            try{serializedObject.ApplyModifiedProperties();action();error=null;serializedObject.Update();succeeded=true;}
             catch(OperationCanceledException){error=null;serializedObject.Update();}
             catch(ArgumentException ex){error=ex.Message;serializedObject.Update();}
             catch(InvalidOperationException ex){error=ex.Message;serializedObject.Update();}
             catch(Exception ex){error=ex.Message;Debug.LogException(ex);serializedObject.Update();}
-            finally{MarkAnalysisStale();if(invalidatePicker)InvalidateBrushPicker();}
+            finally
+            {
+                if(succeeded && seedBuild && Patch && Patch.lastBuildAnalysis!=null)
+                {
+                    analysis=Patch.lastBuildAnalysis;analysisSettings=Patch.lastBuildSettings;analysisField=Patch.lastBuildField;
+                    analysisPending=false;analysisStale=false;analysisFromBake=true;
+                    analysisError=null;analysisFieldError=null;plantingPreviewError=null;
+                    // A preview belongs to its previous sampling operation. Recheck
+                    // explicitly if another preview is needed after building.
+                    ClearPlantingPreview();
+                }
+                else MarkAnalysisStale();
+                if(invalidatePicker)InvalidateBrushPicker();
+            }
         }
         public override void OnInspectorGUI()
         {
@@ -198,8 +212,8 @@ namespace SilkyGrass.Editor
             string blocker=BuildBlocker;
             bool legacy=hasBake && string.IsNullOrEmpty(Patch.bakedSourceFingerprint);
             bool sourcesChanged=hasBake && !analysisPending && !analysisStale && analysis!=null && !legacy && analysis.fingerprint!=Patch.bakedSourceFingerprint;
-            string status=blocker!=null?"Cannot build":!hasBake?"Not built":settingsChanged||sourcesChanged||legacy?"Rebuild needed":analysisPending?"Checking sources":analysis==null||analysisStale?"Check sources":Patch.PendingSceneSave?"Save scene":"Built";
-            string statusTip=blocker??(!hasBake?"Build to generate grass from the current planting recipe.":settingsChanged?"Placement settings changed. Rebuild to update the grass.":legacy?"This bake predates source tracking. Rebuild once to establish a baseline.":sourcesChanged?"Planting geometry, ground appearance, placement masks, exclusions or wind shelter changed. Rebuild to update the grass.":analysisPending?"Checking source changes.":analysis==null||analysisStale?analysisError??"Sources have not been checked for the current recipe. Use Recheck sources in Placement.":Patch.PendingSceneSave?"Save the scene to release previous grass data.":"The current planting recipe and generated data.");
+            string status=blocker!=null?"Cannot build":!hasBake?"Not built":settingsChanged||sourcesChanged||legacy?"Rebuild needed":analysisPending?"Checking sources":Patch.PendingSceneSave?"Save scene":"Built";
+            string statusTip=blocker??(!hasBake?"Build to generate grass from the current planting recipe.":settingsChanged?"Placement settings changed. Rebuild to update the grass.":legacy?"This bake predates source tracking. Rebuild once to establish a baseline.":sourcesChanged?"Planting geometry, ground appearance, placement masks, exclusions or wind shelter changed. Rebuild to update the grass.":analysisPending?"Checking source changes.":Patch.PendingSceneSave?"Save the scene to release previous grass data.":analysis==null||analysisStale?analysisError??"Grass is built. Sources have not been rechecked since the last change notification; use Recheck sources in Placement to verify them.":"The current planting recipe and generated data.");
             EditorGUILayout.LabelField("Last bake",hasBake?$"{((FieldBake||TriangleBake)?"~":"")}{Patch.rootCount:N0} blades · {Patch.rendererCount:N0} renderers":"Not built");
             EditorGUILayout.LabelField(new GUIContent("Status",statusTip),new GUIContent(status,statusTip));
             EditorGUILayout.Space(10);
@@ -208,7 +222,7 @@ namespace SilkyGrass.Editor
                 {
                     if(!hasBake || EditorUtility.DisplayDialog("Rebuild grass?","Replace this system’s generated meshes, materials and scene hierarchy. The planting surfaces are unchanged. Save the scene afterwards to remove the previous bake. Rebuilding is not an Undo operation. Do not reuse generated sub-assets elsewhere.","Rebuild","Cancel"))
                     {
-                        Run(()=>{try{Action<string,float> progress=(message,fraction)=>{if(EditorUtility.DisplayCancelableProgressBar("Build "+target.name,message,fraction))throw new OperationCanceledException();};if(Authoring)GrassSceneAuthoring.Build(Authoring,progress);else Patch.Build(progress);}finally{EditorUtility.ClearProgressBar();}});
+                        Run(()=>{try{Action<string,float> progress=(message,fraction)=>{if(EditorUtility.DisplayCancelableProgressBar("Build "+target.name,message,fraction))throw new OperationCanceledException();};if(Authoring)GrassSceneAuthoring.Build(Authoring,progress);else Patch.Build(progress);}finally{EditorUtility.ClearProgressBar();}},seedBuild:true);
                         GUIUtility.ExitGUI();
                     }
                 }
@@ -248,13 +262,13 @@ namespace SilkyGrass.Editor
             Heading("Estimated build");
             bool ready=!analysisPending && analysis!=null && analysisSettings!=null;
             string unavailable=analysisPending?"Checking…":"Not checked";
-            EditorGUILayout.LabelField("Estimate status",analysisPending?"Checking…":!ready?"Not checked":analysisStale?"Stale — recheck":"Last check");
+            EditorGUILayout.LabelField("Estimate status",analysisPending?"Checking…":!ready?"Not checked":analysisStale?"Stale — recheck":analysisFromBake?"Last build":"Last check");
             EditorGUILayout.LabelField(Label("Eligible surface area","World-space triangle area after material, slope and species filtering."),new GUIContent(ready?$"{analysis.area:N1} m²":unavailable));
             EditorGUILayout.LabelField(Label("Candidate roots","Expected count before stochastic rounding and clump thinning, terrain layer thinning, masks and exclusions; not a hard upper bound."),new GUIContent(ready?$"{analysis.candidates:N0}":unavailable));
             var field=ready?analysisField:null;
             string fieldError=ready && !analysisStale?analysisFieldError:null;
             bool requested=ready && GrassSurfaceField.Requested(analysisSettings,analysis);
-            bool triangles=ready && analysisSettings.placementStorage==GrassPlacementStorage.TriangleRecords;
+            bool triangles=ready && (analysisSettings.placementStorage==GrassPlacementStorage.TriangleRecords || (analysisFromBake && TriangleBake));
             EditorGUILayout.LabelField(Label("Estimated placement","Automatic placement uses fields for large landscapes and triangle records if layers overlap. Benchmark overrides are available in Tools > Silky Grass > Benchmarks."),new GUIContent(!ready?unavailable:triangles?"Triangle records":field!=null?"Surface field":requested?"Procedural (plan pending)":"Explicit roots"));
             if(field!=null)
             {
