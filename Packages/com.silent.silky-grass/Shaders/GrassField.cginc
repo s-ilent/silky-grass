@@ -8,6 +8,11 @@ Texture2D<float4> _FieldGeom, _FieldAttr, _FieldColor;
 float4 _FieldGrid; // world origin XZ, sample spacing, inverse spacing
 float4 _FieldSize; // dimensions
 float4 _FieldPlane, _FieldUniformAttr, _FieldUniformColor;
+#if defined(WG_FIELD_GRADIENT_BC5)
+Texture2D<float4> _FieldGradient;
+float4 _FieldGradientRange; // world gradient offset XY, scale ZW
+#endif
+float4 _FieldAttributePair;
 float4 _FieldHeight; // base Y, range Y, max gradient, root offset
 float4 _FieldLattice; // fine lattice spacing, seed low/high, minimum height
 float4 _FieldClump; // height and orientation correlations
@@ -65,7 +70,7 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     int2 cell=(int2)floor(local*_FieldGrid.w);
     if(any(cell<0)||any(cell>=(int2)_FieldSize.xy))return false;
     float4 data=_FieldGeom.Load(int3(cell,0));
-    #if defined(WG_FIELD_PLANAR) || defined(WG_FIELD_PLANAR_UNIFORM)
+    #if defined(WG_FIELD_PLANAR) || defined(WG_FIELD_PLANAR_UNIFORM) || defined(WG_FIELD_GRADIENT_BC5)
     uint packed=(uint)round(data.y*65535.0);
     #else
     uint packed=(uint)round(data.w*65535.0);
@@ -87,6 +92,8 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     float2 rel=local-(float2(cell)+.5)*_FieldGrid.z;
     #if defined(WG_FIELD_PLANAR) || defined(WG_FIELD_PLANAR_UNIFORM)
     float2 gradient=(_FieldPlane.xy*2-1)*_FieldHeight.z;
+    #elif defined(WG_FIELD_GRADIENT_BC5)
+    float2 gradient=_FieldGradient.Load(int3(cell,0)).rg*_FieldGradientRange.zw+_FieldGradientRange.xy;
     #else
     float2 gradient=(data.yz*2-1)*_FieldHeight.z;
     #endif
@@ -105,6 +112,11 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     float4 attr=_FieldUniformAttr;
     #else
     float4 attr=_FieldAttr.Load(int3(cell,0));
+    #if defined(WG_FIELD_NORMAL_CONSTANT)
+    attr=float4(_FieldAttributePair.xy,attr.rg);
+    #elif defined(WG_FIELD_NORMAL_BC5)
+    attr=float4(attr.rg,_FieldAttributePair.xy);
+    #endif
     #endif
     float clump=(packed>>8)*(1.0/255.0);
     h=lerp(_FieldLattice.w,_HeightMax,lerp(Rand(id^0x165667b1u),clump,_FieldClump.x))*attr.b;

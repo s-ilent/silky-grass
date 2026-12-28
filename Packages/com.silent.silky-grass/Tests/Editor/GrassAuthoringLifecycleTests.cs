@@ -333,6 +333,86 @@ namespace SilkyGrass.Editor.Tests
             Verify(patch);Save();Reload();Verify(GrassSceneAuthoring.OwnedPatch(authoring));
         }
         [Test]
+        public void FieldBC5CodecAndErrorGate()
+        {
+            Assert.AreEqual(120/255f,GrassSurfaceField.DecodeBC4(140,0,2),1e-6f);
+            Assert.AreEqual(20/255f,GrassSurfaceField.DecodeBC4(0,100,2),1e-6f);
+            Assert.AreEqual(0,GrassSurfaceField.DecodeBC4(0,100,6));
+            Assert.AreEqual(1,GrassSurfaceField.DecodeBC4(0,100,7));
+            Assert.IsTrue(GrassSurfaceField.NormalWithinLimit(new Color32(128,128,255,0),128/255f,128/255f));
+            Assert.IsFalse(GrassSurfaceField.NormalWithinLimit(new Color32(128,128,255,0),.6f,.6f));
+            var geom=new ushort[8*8*4];var attr=new Color32[64];
+            for(int i=0;i<64;i++)
+            {
+                geom[4*i+1]=(ushort)(32768+(i%2)*128);geom[4*i+2]=32768;geom[4*i+3]=255;
+                attr[i]=new Color32((byte)(128+i%2),128,255,0);
+            }
+            if(!GrassSurfaceField.CanCompressSurface(TextureFormat.BC5))Assert.Ignore("Requires BC5 sampling");
+            Texture2D g=null,n=null;
+            try
+            {
+                g=GrassSurfaceField.CompressGradients(8,8,geom,1,.25f,out var mapping);
+                Assert.IsNotNull(g,"Two close exact endpoint slopes should fit the error budget");
+                n=GrassSurfaceField.CompressNormals(8,8,geom,attr);Assert.IsNotNull(n);
+                Assert.AreEqual(TextureFormat.BC5,g.format);Assert.AreEqual(TextureFormat.BC5,n.format);
+                Assert.AreEqual(64,g.GetRawTextureData<byte>().Length);Assert.AreEqual(64,n.GetRawTextureData<byte>().Length);
+                Assert.AreEqual(32768/65535f*2-1,mapping.x,1e-6f);
+                Assert.AreEqual(128/65535f*2,mapping.z,1e-6f);
+                // Too large a gradient span even for the decoder rounding allowance.
+                geom[1]=0;geom[2]=0;geom[5]=65535;geom[6]=65535;
+                Assert.IsNull(GrassSurfaceField.CompressGradients(8,8,geom,10,.25f,out _));
+            }
+            finally{if(g)Object.DestroyImmediate(g);if(n)Object.DestroyImmediate(n);}
+        }
+        [Test]
+        public void FieldBC5GradientsKeepExactHeightAndCoverageAfterReload()
+        {
+            var s=authoring.settings;s.placementStorage=GrassPlacementStorage.SurfaceField;s.fieldResolution=.25f;s.inheritGroundColor=false;
+            if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
+            if(!GrassSurfaceField.CanCompressSurface(TextureFormat.BC5) || !SystemInfo.IsFormatSupported(UnityEngine.Experimental.Rendering.GraphicsFormat.R16G16_UNorm,UnityEngine.Experimental.Rendering.FormatUsage.Sample))Assert.Ignore("Requires BC5/RG16 sampling");
+            var ground=authoring.surfaces[0];ground.transform.localScale=new Vector3(8,1,8);
+            var mesh=ground.GetComponent<MeshFilter>().sharedMesh;var vertices=mesh.vertices;vertices[3].y=.08f;
+            mesh.vertices=vertices;mesh.RecalculateNormals();mesh.RecalculateBounds();EditorUtility.SetDirty(mesh);
+            AssetDatabase.SaveAssets();Save();var patch=Bake();
+            void Verify(GrassPatch p)
+            {
+                var g=p.generated.OfType<Texture2D>().Single(t=>t.name=="fieldGradients");
+                var geometry=p.generated.OfType<Texture2D>().Single(t=>t.name=="fieldGeometry");
+                Assert.AreEqual(TextureFormat.BC5,g.format);
+                Assert.AreEqual(UnityEngine.Experimental.Rendering.GraphicsFormat.R16G16_UNorm,geometry.graphicsFormat);
+                Assert.AreEqual(32,g.width);Assert.AreEqual(32,g.height);Assert.IsFalse(GrassStorageDiagnostics.SerializedReadable(g));
+                foreach(var m in p.Materials(false))
+                {
+                    Assert.IsTrue(m.IsKeywordEnabled("WG_FIELD_GRADIENT_BC5"));Assert.AreEqual(g,m.GetTexture("_FieldGradient"));
+                    Assert.AreEqual(32,m.GetVector("_FieldSize").x);Assert.AreEqual(32,m.GetVector("_FieldSize").y);
+                    var map=m.GetVector("_FieldGradientRange");Assert.AreEqual(0,map.x,4e-5f);Assert.AreEqual(.01f,map.z,4e-5f);
+                }
+                var words=GrassStorageDiagnostics.ReadRaw<ushort>(geometry);
+                Assert.AreEqual(0,words[0]);Assert.AreEqual(255,words[1]&255);
+                Assert.Greater(words[2*(32*32-1)],60000);
+                Assert.AreEqual(255,words[2*32*32-1]&255);
+            }
+            Verify(patch);Save();Reload();Verify(GrassSceneAuthoring.OwnedPatch(authoring));
+        }
+        [Test]
+        public void FieldConstantNormalsKeepVaryingOrientationInRG8()
+        {
+            var s=authoring.settings;s.placementStorage=GrassPlacementStorage.SurfaceField;s.fieldResolution=.25f;s.clumpOrientation=.5f;s.inheritGroundColor=false;
+            if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
+            if(!SystemInfo.IsFormatSupported(UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8_UNorm,UnityEngine.Experimental.Rendering.FormatUsage.Sample))Assert.Ignore("Requires RG8 sampling");
+            authoring.surfaces[0].transform.localScale=new Vector3(8,1,8);Save();var patch=Bake();
+            var attr=patch.generated.OfType<Texture2D>().Single(t=>t.name=="fieldAttributes");
+            Assert.AreEqual(UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8_UNorm,attr.graphicsFormat);
+            foreach(var m in patch.Materials(false))
+            {
+                Assert.IsTrue(m.IsKeywordEnabled("WG_FIELD_NORMAL_CONSTANT"));Assert.AreEqual(attr,m.GetTexture("_FieldAttr"));
+                Assert.AreEqual(128/255f,m.GetVector("_FieldAttributePair").x,1e-6f);
+            }
+            var bytes=GrassStorageDiagnostics.ReadRaw<byte>(attr);
+            Assert.IsTrue(bytes.Where((v,i)=>i%2==0).All(v=>v==255));
+            Assert.Greater(bytes.Where((v,i)=>i%2==1).Distinct().Count(),1);
+        }
+        [Test]
         public void FieldDifferentMaterialMixturesRetainLookup()
         {
             var s=authoring.settings;s.placementStorage=GrassPlacementStorage.SurfaceField;s.inheritGroundColor=false;

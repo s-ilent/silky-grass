@@ -9,10 +9,11 @@ def forward_only(text):
     text=raw_forward_only(text)
     # Preview.43 adds only field storage modes; retain the historical shading
     # isolation hash by removing their declarations/aliases, not shader logic.
-    text=re.sub(r'^[ \t]*\[HideInInspector\] _Field(?:Plane|UniformAttr|UniformColor)\([^\n]*\n','',text,flags=re.M)
+    text=re.sub(r'^[ \t]*\[HideInInspector\] _Field(?:Plane|UniformAttr|UniformColor|Gradient|GradientRange|AttributePair)\([^\n]*\n','',text,flags=re.M)
     text=text.replace('#pragma shader_feature_local_vertex _ WG_SURFACE WG_FIELD_CONSTANT_COLOR','#pragma shader_feature_local_vertex _ WG_SURFACE')
-    text=re.sub(r'^[ \t]*#pragma shader_feature_local_vertex _ WG_FIELD_PLANAR WG_FIELD_PLANAR_UNIFORM\n','',text,flags=re.M)
+    text=re.sub(r'^[ \t]*#pragma shader_feature_local_vertex _ WG_FIELD_PLANAR WG_FIELD_PLANAR_UNIFORM(?: WG_FIELD_GRADIENT_BC5)?\n','',text,flags=re.M)
     text=re.sub(r'^[ \t]*#if defined\(WG_FIELD_CONSTANT_COLOR\)\n[ \t]*#define WG_SURFACE 1\n[ \t]*#endif\n','',text,flags=re.M)
+    text=re.sub(r'^[ \t]*#pragma shader_feature_local_vertex _ WG_FIELD_NORMAL_CONSTANT WG_FIELD_NORMAL_BC5\n','',text,flags=re.M)
     # Historical shader hashes precede the separately tested vertical fade.
     text=re.sub(r'^[ \t]*// SG_VERTICAL_VISIBILITY_BEGIN\n.*?^[ \t]*// SG_VERTICAL_VISIBILITY_END\n','',text,flags=re.M|re.S)
     # Historical forward shader baseline predates screen-space shadow correction.

@@ -92,6 +92,9 @@ Shader "Silky Grass/Opaque Surface Field"
         [HideInInspector] _FieldGeom("Field geometry",2D)="black"{}
         [HideInInspector] _FieldAttr("Field attributes",2D)="black"{}
         [HideInInspector] _FieldColor("Field surface",2D)="white"{}
+        [HideInInspector] _FieldGradient("Field gradients",2D)="black"{}
+        [HideInInspector] _FieldGradientRange("Field gradient range",Vector)=(0,0,0,0)
+        [HideInInspector] _FieldAttributePair("Field attribute pair",Vector)=(.5,.5,0,0)
         [HideInInspector] _FieldPlane("Encoded field plane",Vector)=(.5,.5,0,0)
         [HideInInspector] _FieldUniformAttr("Uniform field attributes",Vector)=(.5,.5,1,0)
         [HideInInspector] _FieldUniformColor("Uniform field colour",Vector)=(1,1,1,1)
@@ -190,7 +193,8 @@ Shader "Silky Grass/Opaque Surface Field"
                 #define WG_PLANT 1
             #endif
             #pragma shader_feature_local_vertex _ WG_SURFACE WG_FIELD_CONSTANT_COLOR
-            #pragma shader_feature_local_vertex _ WG_FIELD_PLANAR WG_FIELD_PLANAR_UNIFORM
+            #pragma shader_feature_local_vertex _ WG_FIELD_PLANAR WG_FIELD_PLANAR_UNIFORM WG_FIELD_GRADIENT_BC5
+            #pragma shader_feature_local_vertex _ WG_FIELD_NORMAL_CONSTANT WG_FIELD_NORMAL_BC5
             #pragma shader_feature_local_vertex _ WG_NORMALS
             #pragma shader_feature_local_vertex _ WG_INTERACTION
             #pragma shader_feature_local_vertex _ WG_MIXED_PRECISION
@@ -637,7 +641,8 @@ Shader "Silky Grass/Opaque Surface Field"
             #pragma shader_feature_local_vertex _ WG_FIELD_MIXTURE
             #pragma shader_feature_local_vertex _ WG_FIELD_PAINT
             #pragma shader_feature_local_vertex _ WG_SURFACE WG_FIELD_CONSTANT_COLOR
-            #pragma shader_feature_local_vertex _ WG_FIELD_PLANAR WG_FIELD_PLANAR_UNIFORM
+            #pragma shader_feature_local_vertex _ WG_FIELD_PLANAR WG_FIELD_PLANAR_UNIFORM WG_FIELD_GRADIENT_BC5
+            #pragma shader_feature_local_vertex _ WG_FIELD_NORMAL_CONSTANT WG_FIELD_NORMAL_BC5
             #pragma shader_feature_local_vertex _ WG_INTERACTION
             #pragma shader_feature_local_vertex _ WG_MIXED_PRECISION
             #pragma shader_feature_local_vertex _ WG_RELATIVE_GEOMETRY

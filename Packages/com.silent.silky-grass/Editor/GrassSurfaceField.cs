@@ -178,6 +178,9 @@ namespace SilkyGrass.Editor
         internal bool UniformColor {get;private set;}
         Vector4 uniformAttr,uniformColor;
         Vector2 plane;
+        Vector4 gradientRange; // world slope offset XY, scale ZW
+        Vector2 attributePair;
+        bool constantNormal,compressedNormal;
         static Vector4 Normalized(Color32 c)=>new Vector4(c.r/255f,c.g/255f,c.b/255f,c.a/255f);
         internal void BindStorage(Material m,Texture2D[] textures)
         {
@@ -187,6 +190,16 @@ namespace SilkyGrass.Editor
                 m.EnableKeyword(UniformAttributes?"WG_FIELD_PLANAR_UNIFORM":"WG_FIELD_PLANAR");
                 m.SetVector("_FieldPlane",new Vector4(plane.x,plane.y,0,0));
                 if(UniformAttributes)m.SetVector("_FieldUniformAttr",uniformAttr);
+            }
+            if(textures[6])
+            {
+                m.EnableKeyword("WG_FIELD_GRADIENT_BC5");
+                m.SetTexture("_FieldGradient",textures[6]);m.SetVector("_FieldGradientRange",gradientRange);
+            }
+            if(constantNormal || compressedNormal)
+            {
+                m.EnableKeyword(constantNormal?"WG_FIELD_NORMAL_CONSTANT":"WG_FIELD_NORMAL_BC5");
+                m.SetVector("_FieldAttributePair",new Vector4(attributePair.x,attributePair.y,0,0));
             }
             if(UniformColor)
             {
@@ -264,9 +277,13 @@ namespace SilkyGrass.Editor
         {
             var format=OpaqueSurface(geom,color)?TextureFormat.DXT1:TextureFormat.BC7;
             if(format==TextureFormat.DXT1 && !CanCompressSurface(format))format=TextureFormat.BC7;
+            return CompressBlocks(width,height,geom,color,format,4);
+        }
+        static Texture2D CompressBlocks(int width,int height,ushort[] geom,Color32[] color,TextureFormat format,int originalBytes,Func<Texture2D,bool> validate=null)
+        {
             int w=BlockExtent(width),h=BlockExtent(height);
             long bytes=SurfaceBlockBytes(width,height,format);
-            if(w>SystemInfo.maxTextureSize || h>SystemInfo.maxTextureSize || bytes>=(long)width*height*4 || !CanCompressSurface(format))return null;
+            if(w>SystemInfo.maxTextureSize || h>SystemInfo.maxTextureSize || bytes>=(long)width*height*originalBytes || !CanCompressSurface(format))return null;
             Texture2D tex=null;
             bool accepted=false;
             try
@@ -279,15 +296,107 @@ namespace SilkyGrass.Editor
                 if(tex.format!=format || tex.graphicsFormat!=GraphicsFormatUtility.GetGraphicsFormat(format,false) ||
                    tex.width!=w || tex.height!=h || tex.mipmapCount!=1 || tex.GetRawTextureData<byte>().Length!=bytes)
                     throw new InvalidOperationException("Unexpected compressed surface texture format or payload.");
+                if(validate!=null && !validate(tex))return null;
                 tex.Apply(false,false);accepted=true;return tex;
             }
             catch(Exception ex)
             {
-                Debug.LogWarning("Silky Grass: surface colour compression failed; retaining RGBA32. "+ex.Message);
+                Debug.LogWarning("Silky Grass: field block compression failed; retaining original storage. "+ex.Message);
                 return null;
             }
             finally{if(!accepted && tex)Object.DestroyImmediate(tex);}
         }
+        // BC5_UNORM stores two independent BC4 blocks. Read the actual editor
+        // compressor output, not the 8-bit staging texture. Ideal interpolation
+        // plus a conservative one UNorm8 code allowance for hardware rounding.
+        internal const float GradientErrorLimit=.002f; // additional vertical error, metres
+        internal const float NormalErrorLimit=2f; // additional angular error, degrees
+        const float BCDecodeMargin=1f/255f;
+        internal static float DecodeBC4(byte a,byte b,int code)
+        {
+            if(code==0)return a/255f;if(code==1)return b/255f;
+            if(a>b)return ((8-code)*a+(code-1)*b)/(7f*255f);
+            if(code>=6)return code==6?0:1;
+            return ((6-code)*a+(code-1)*b)/(5f*255f);
+        }
+        static float DecodeBC4(Unity.Collections.NativeArray<byte> bytes,int block,int pixel)
+        {
+            int shift=3*pixel,at=block+2+shift/8;
+            int bits=bytes[at];if(shift%8>5)bits|=bytes[at+1]<<8;
+            return DecodeBC4(bytes[block],bytes[block+1],(bits>>(shift%8))&7);
+        }
+        static bool ValidateBC5(Texture2D tex,int w,int h,ushort[] geom,Func<int,float,float,bool> accept)
+        {
+            var bytes=tex.GetRawTextureData<byte>();int stride=tex.width/4;
+            for(int z=0;z<h;z++)for(int x=0;x<w;x++)
+            {
+                int i=z*w+x;if((geom[i*4+3]&255)==0)continue;
+                int block=((z/4)*stride+x/4)*16,pixel=(z%4)*4+x%4;
+                if(!accept(i,DecodeBC4(bytes,block,pixel),DecodeBC4(bytes,block+8,pixel)))return false;
+            }
+            return true;
+        }
+        internal static float GradientError(float originalX,float originalZ,float x,float z,Vector2 range,float spacing)
+            => .5f*spacing*(Mathf.Abs(originalX-x)+Mathf.Abs(originalZ-z)+BCDecodeMargin*(Mathf.Abs(range.x)+Mathf.Abs(range.y)));
+        internal static Texture2D CompressGradients(int width,int height,ushort[] geom,float maxGradient,float spacing,out Vector4 mapping)
+        {
+            mapping=default;
+            if(!CanCompressSurface(TextureFormat.BC5) || SurfaceBlockBytes(width,height,TextureFormat.BC5)>=(long)width*height*4)return null;
+            int minX=65535,minZ=65535,maxX=0,maxZ=0;
+            for(int i=0;i<geom.Length;i+=4)
+            {
+                if((geom[i+3]&255)==0)continue;
+                minX=Math.Min(minX,geom[i+1]);maxX=Math.Max(maxX,geom[i+1]);
+                minZ=Math.Min(minZ,geom[i+2]);maxZ=Math.Max(maxZ,geom[i+2]);
+            }
+            if(minX>maxX || minZ>maxZ)return null;
+            float Slope(int value)=>(value/65535f*2-1)*maxGradient;
+            var offset=new Vector2(Slope(minX),Slope(minZ));
+            var range=new Vector2(Slope(maxX)-offset.x,Slope(maxZ)-offset.y);
+            // If even the rounding allowance exceeds the budget, avoid compression work.
+            if(GradientError(0,0,0,0,range,spacing)>GradientErrorLimit)return null;
+            var pixels=new Color32[checked(width*height)];
+            for(int i=0;i<pixels.Length;i++)if((geom[i*4+3]&255)!=0)
+                pixels[i]=new Color32(maxX==minX?(byte)0:Q8((geom[i*4+1]-minX)/(float)(maxX-minX)),maxZ==minZ?(byte)0:Q8((geom[i*4+2]-minZ)/(float)(maxZ-minZ)),0,255);
+            var result=CompressBlocks(width,height,geom,pixels,TextureFormat.BC5,4,tex=>ValidateBC5(tex,width,height,geom,(i,x,z)=>
+                GradientError(Slope(geom[i*4+1]),Slope(geom[i*4+2]),offset.x+x*range.x,offset.y+z*range.y,range,spacing)<=GradientErrorLimit));
+            if(result)mapping=new Vector4(offset.x,offset.y,range.x,range.y);
+            return result;
+        }
+        internal static (bool normal,bool shape) ConstantAttributePairs(ushort[] geom,Color32[] attr,int first)
+        {
+            if(first<0)return (false,false);
+            var a=attr[first];bool normal=true,shape=true;
+            for(int i=0;i<attr.Length;i++)
+            {
+                if((geom[i*4+3]&255)==0)continue;
+                normal &= attr[i].r==a.r && attr[i].g==a.g;
+                shape &= attr[i].b==a.b && attr[i].a==a.a;
+                if(!normal && !shape)break;
+            }
+            return (normal,shape);
+        }
+        static Vector3 DecodeNormalRaw(float x,float z)
+        {
+            x=x*2-1;z=z*2-1;float y=1-Mathf.Abs(x)-Mathf.Abs(z),k=Mathf.Clamp01(-y);
+            return new Vector3(x+(x>=0?-k:k),y,z+(z>=0?-k:k));
+        }
+        internal static bool NormalWithinLimit(Color32 original,float x,float z)
+        {
+            var source=DecodeNormalRaw(original.r/255f,original.g/255f);
+            var decoded=DecodeNormalRaw(x,z);
+            // The unnormalised octahedral map is continuous and piecewise
+            // affine. Each encoded-axis derivative has length 2*sqrt(2).
+            // Bound every possible rounding perturbation, including fold lines,
+            // not just a finite set of sampled offsets. A ball of radius d
+            // around decoded subtends at most asin(d/length) radians.
+            float radius=4*Mathf.Sqrt(2)*BCDecodeMargin;
+            float margin=Mathf.Asin(Mathf.Min(1,radius/decoded.magnitude))*Mathf.Rad2Deg;
+            float remaining=NormalErrorLimit-margin;
+            return remaining>0 && Vector3.Dot(source.normalized,decoded.normalized)>=Mathf.Cos(remaining*Mathf.Deg2Rad);
+        }
+        internal static Texture2D CompressNormals(int width,int height,ushort[] geom,Color32[] attr)
+            =>CompressBlocks(width,height,geom,attr,TextureFormat.BC5,4,tex=>ValidateBC5(tex,width,height,geom,(i,x,z)=>NormalWithinLimit(attr[i],x,z)));
         // Each material class has a normalised species distribution. A shared field
         // stores only the class index, never one full surface texture per species.
         int Mixture(Material mat)
@@ -465,15 +574,23 @@ namespace SilkyGrass.Editor
                 if(UniformAttributes)uniformAttr=Normalized(attributes[constants.first]);
             }
             if(UniformColor)uniformColor=Normalized(colors[constants.first]);
-            var geom=Save(new Texture2D(plan.width,plan.height,Planar?GraphicsFormat.R16G16_UNorm:GraphicsFormat.R16G16B16A16_UNorm,TextureCreationFlags.None),"fieldGeometry");
-            if(Planar)
+            Texture2D gradients=null;
+            if(!Planar && SystemInfo.IsFormatSupported(GraphicsFormat.R16G16_UNorm,FormatUsage.Sample))
+            {
+                progress?.Invoke("Checking compressed surface gradients",.70f);
+                gradients=CompressGradients(plan.width,plan.height,geometry,plan.gradient,plan.resolution,out gradientRange);
+                if(gradients)Save(gradients,"fieldGradients");
+            }
+            bool compactGeometry=Planar || gradients;
+            var geom=Save(new Texture2D(plan.width,plan.height,compactGeometry?GraphicsFormat.R16G16_UNorm:GraphicsFormat.R16G16B16A16_UNorm,TextureCreationFlags.None),"fieldGeometry");
+            if(compactGeometry)
             {
                 var words=new ushort[checked((int)plan.Samples*2)];
                 for(int i=0;i<words.Length/2;i++){words[2*i]=geometry[4*i];words[2*i+1]=geometry[4*i+3];}
                 geom.SetPixelData(words,0);
             }
             else geom.SetPixelData(geometry,0);
-            geom.Apply(false,false);BaseTextureBytes=plan.Samples*(Planar?4:8);
+            geom.Apply(false,false);BaseTextureBytes=plan.Samples*(compactGeometry?4:8)+(gradients?SurfaceBlockBytes(plan.width,plan.height,TextureFormat.BC5):0);
             Texture2D Attr(Color32[] data,string name){var tex=Save(new Texture2D(plan.width,plan.height,TextureFormat.RGBA32,false,true),name);tex.SetPixels32(data);tex.Apply(false,false);BaseTextureBytes+=plan.Samples*4;return tex;}
             Texture2D ids=null;
             if(Mixed)
@@ -536,7 +653,36 @@ namespace SilkyGrass.Editor
                 }
                 else surface=Attr(colors,"fieldSurface");
             }
-            return new[]{geom,UniformAttributes?null:Attr(attributes,"fieldAttributes"),surface,ids,weights,lm};
+            Texture2D fieldAttr=null;
+            if(!UniformAttributes)
+            {
+                var pairs=ConstantAttributePairs(geometry,attributes,constants.first);
+                var a=attributes[constants.first];
+                // The usual clump orientation varies. If normals are constant,
+                // keep height/orientation exactly in RG8, with no extra fetch.
+                if(pairs.normal && SystemInfo.IsFormatSupported(GraphicsFormat.R8G8_UNorm,FormatUsage.Sample))
+                {
+                    constantNormal=true;attributePair=new Vector2(a.r/255f,a.g/255f);
+                    fieldAttr=Save(new Texture2D(plan.width,plan.height,GraphicsFormat.R8G8_UNorm,TextureCreationFlags.None),"fieldAttributes");
+                    var bytes=new byte[checked(attributes.Length*2)];
+                    for(int i=0;i<attributes.Length;i++){bytes[i*2]=attributes[i].b;bytes[i*2+1]=attributes[i].a;}
+                    fieldAttr.SetPixelData(bytes,0);fieldAttr.Apply(false,false);BaseTextureBytes+=plan.Samples*2;
+                }
+                // Only compress normal pairs without an extra lookup, and never
+                // change normals used for the original directional lightmap decode.
+                else if(pairs.shape && bakedLight==null && settings.inheritSurfaceNormal)
+                {
+                    progress?.Invoke("Checking compressed surface normals",.80f);
+                    fieldAttr=CompressNormals(plan.width,plan.height,geometry,attributes);
+                    if(fieldAttr)
+                    {
+                        compressedNormal=true;attributePair=new Vector2(a.b/255f,a.a/255f);
+                        Save(fieldAttr,"fieldAttributes");BaseTextureBytes+=SurfaceBlockBytes(plan.width,plan.height,TextureFormat.BC5);
+                    }
+                }
+                if(!fieldAttr)fieldAttr=Attr(attributes,"fieldAttributes");
+            }
+            return new[]{geom,fieldAttr,surface,ids,weights,lm,gradients};
         }
     }
 }
