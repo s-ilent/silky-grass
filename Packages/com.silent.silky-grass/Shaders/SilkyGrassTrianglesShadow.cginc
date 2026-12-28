@@ -129,6 +129,10 @@
                 float d=length(root.xz-camera.xz);
                 #endif
                 if(!LODWeight(d,lod,rank,weight,density,bandFade)) return o;
+                // SG_VERTICAL_VISIBILITY_BEGIN
+                weight*=GrassHeightVisibility(toCamera.y,_Distances.z);
+                if(weight<=0)return o;
+                // SG_VERTICAL_VISIBILITY_END
                 // The baked annuli still own topology. Projected size only thins within
                 // those lists, so no new root can appear outside its conservative list.
                 float r2=Rand(id^0x9e3779b9u);

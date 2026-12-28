@@ -77,6 +77,7 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     float2 rel=local-(float2(cell)+.5)*_FieldGrid.z;
     float2 gradient=(data.yz*2-1)*_FieldHeight.z;
     root=float3(_FieldGrid.x+local.x,_FieldHeight.x+data.x*_FieldHeight.y+dot(rel,gradient)+_FieldHeight.w,_FieldGrid.y+local.y);
+    if(abs(root.y-camera.y)>=_Distances.z)return false;
     // Conservative per-root view rejection, including wind, height and width.
     float pad=_HeightMax+2*max(_WidthRange.y,_BoundsWidthMax)+.025;
     float3 extent=float3(pad,_HeightMax+.025,pad);

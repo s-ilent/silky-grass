@@ -35,6 +35,14 @@ uint Hash(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68
 float Rand(uint x) { return (Hash(x) & 0xffffffu) * (1.0 / 16777216.0); }
 uint Stride(uint lod) { return 1u << (2u * lod); }
 float FadeBefore(float d, float boundary) { return smoothstep(boundary * (1 - clamp(_Transition,.01,.45)), boundary, d); }
+// SG_VERTICAL_VISIBILITY_BEGIN
+// Keep the baked XZ annuli and rank selection intact. Only fade when the
+// camera is vertically approaching the outer visibility limit.
+float GrassHeightVisibility(float deltaY,float boundary)
+{
+    return 1-FadeBefore(abs(deltaY),boundary);
+}
+// SG_VERTICAL_VISIBILITY_END
 // The active annulus owns its topology. Prior boundaries are fully faded;
 // a future boundary can overlap the near fade when distances are tightly spaced.
 bool LODWeight(float d, uint lod, uint rank, out float weight, out float density, out float bandFade)

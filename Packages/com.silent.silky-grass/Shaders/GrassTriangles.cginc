@@ -93,6 +93,7 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     if(bary.x+bary.y>1)bary=1-bary;
     root=a.xyz+e.xyz*bary.x+f.xyz*bary.y;
     root.y+=_TriControl.y;
+    if(abs(root.y-camera.y)>=_Distances.z)return false;
     float2 offset=root.xz-camera.xz;float d2=dot(offset,offset);
     if(d2>=outer*outer)return false;
     if(lod>0u){float inner=_Distances[lod-1u];if(d2<inner*inner)return false;}

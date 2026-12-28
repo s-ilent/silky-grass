@@ -7,6 +7,8 @@ import re
 
 def forward_only(text):
     text=raw_forward_only(text)
+    # Historical shader hashes precede the separately tested vertical fade.
+    text=re.sub(r'^[ \t]*// SG_VERTICAL_VISIBILITY_BEGIN\n.*?^[ \t]*// SG_VERTICAL_VISIBILITY_END\n','',text,flags=re.M|re.S)
     # Historical forward shader baseline predates screen-space shadow correction.
     text=re.sub(r'^[ \t]*#include "GrassScreenShadows.cginc"\n','',text,flags=re.M)
     text=text.replace('SG_SHADOW_ATTENUATION(i)','SHADOW_ATTENUATION(i)')

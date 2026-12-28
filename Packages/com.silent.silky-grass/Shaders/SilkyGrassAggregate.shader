@@ -87,6 +87,9 @@ Shader "Silky Grass/Opaque Aggregate"
                 float inner=FadeBefore(d,_Distances.z);
                 float outer=1-smoothstep(max(_Distances.z,_Distances.w*(1-clamp(_AggregateEndFade,.01,.45))),_Distances.w,d);
                 float weight=inner*outer;
+                // SG_VERTICAL_VISIBILITY_BEGIN
+                weight*=GrassHeightVisibility(ReferenceCamera().y-anchor.y,_Distances.w);
+                // SG_VERTICAL_VISIBILITY_END
                 if(weight<=0)return o;
                 // Scale the footprint about the same anchor for every vertex. Area
                 // approximately follows weight, while height rises with weight.
