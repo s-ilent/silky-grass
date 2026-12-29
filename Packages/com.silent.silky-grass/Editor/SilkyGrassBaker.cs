@@ -1019,6 +1019,10 @@ namespace SilkyGrass.Editor
                 prototype.SetFloat("_BoundsWidthMax",b.WidthMax);
                 prototype.SetFloat("_GroundColorInfluence",s.inheritGroundColor ? .65f : 0);
                 int index=0;long totalSlots=0,legacyDraws=0,logicalVertices=0;
+                int ribbonLimit=GrassSurfaceField.ProductionVertexLimit(GrassSurfaceField.FieldRibbonVertexLimit);
+                int positionStride=SystemInfo.SupportsVertexAttributeFormat(VertexAttributeFormat.Float16,4)?8:12;
+                long ribbonOldBytes=0,ribbonNewBytes=0;
+                long sparseBytes=0,sparseOldSlots=0,sparseOldVertices=0;
                 var speciesWindows=new List<(int profile,float spacing,Vector3 distances,GrassSurfaceField.Window[] windows)>();
                 for(int pi=0;pi<b.profiles.Length;pi++)
                 {
@@ -1028,10 +1032,11 @@ namespace SilkyGrass.Editor
                     var windows=GrassSurfaceField.PlacementWindows(plan,distances,spacing);totalSlots+=windows.Sum(w=>w.Slots);
                     speciesWindows.Add((pi,spacing,distances,windows));
                 }
+                int ribbonSpecies=speciesWindows.Count(e=>b.profiles[e.profile].geometry==GrassGeometryFamily.Ribbon);
                 if(totalSlots>GrassSurfaceField.MaxSlots)throw new InvalidOperationException("Species mixtures exceed 4 million camera candidate slots. Reduce species densities or shorten Rendering > Visibility distances.");
                 // Build one exact logical range per species and LOD before
                 // creating renderers. Pair only compatible unpainted ribbons.
-                var ranges=new List<(int profile,float spacing,Vector3 distances,GrassSurfaceField.Window window,Vector2Int shape,int total)>();
+                var ranges=new List<(int profile,float spacing,Vector3 distances,GrassSurfaceField.Window window,Vector2Int shape,int total,GrassSparseDispatch.Work work)>();
                 foreach(var entry in speciesWindows)
                 {
                     var profile=b.profiles[entry.profile];b.family=profile.geometry;b.customId=b.CustomId(profile);
@@ -1041,9 +1046,41 @@ namespace SilkyGrass.Editor
                         var shape=GrassSurfaceField.RingDimensions(ring);int total=checked((int)ring.Sum(w=>w.Slots));
                         int vpb=b.VerticesPerRoot(window.lod),oldCap=MaxCarrierVertices/vpb;
                         legacyDraws+=ring.Sum(w=>(w.Slots+oldCap-1)/oldCap);logicalVertices+=(long)total*vpb;
-                        ranges.Add((entry.profile,entry.spacing,entry.distances,window,shape,total));
+                        sparseOldSlots+=total;sparseOldVertices+=(long)total*vpb;
+                        if(b.family==GrassGeometryFamily.Ribbon && ribbonSpecies==1)
+                            ribbonOldBytes+=GrassFieldDispatch.MeshBytes(GrassSurfaceField.CarrierSlots(total,vpb,ribbonLimit),window.lod,positionStride);
+                        GrassSparseDispatch.Work work=null;
+                        if(field.Sparse!=null && (ribbonSpecies<=1 || b.family!=GrassGeometryFamily.Ribbon) &&
+                            SystemInfo.IsFormatSupported(GraphicsFormat.R32_UInt,FormatUsage.Sample))
+                        {
+                            float inner=window.lod==0?0:entry.distances[window.lod-1];
+                            work=GrassSparseDispatch.Choose(field.Sparse,plan.width,plan.height,plan.resolution,entry.spacing,
+                                window.lod,inner,entry.distances[window.lod],total,SystemInfo.maxTextureSize,GrassSparseDispatch.MaxFieldBytes-sparseBytes);
+                            if(work!=null)
+                            {
+                                sparseBytes+=work.Bytes;totalSlots-=total-work.slots;
+                                logicalVertices-=(long)(total-work.slots)*vpb;total=work.slots;
+                            }
+                        }
+                        if(b.family==GrassGeometryFamily.Ribbon && ribbonSpecies==1)
+                            ribbonNewBytes+=GrassFieldDispatch.MeshBytes(GrassSurfaceField.CarrierSlots(total,vpb,ribbonLimit),window.lod,positionStride)+(work?.Bytes??0);
+                        ranges.Add((entry.profile,entry.spacing,entry.distances,window,shape,total,work));
                     }
                 }
+                // A reduced draw count may make the remaining unique carrier larger.
+                // Reject a ribbon plan that increases its raw referenced mesh + work
+                // payload across the three LODs. Other systems may still share old meshes.
+                if(ribbonNewBytes>ribbonOldBytes)
+                {
+                    for(int ri=0;ri<ranges.Count;ri++)
+                    {
+                        var r=ranges[ri];if(r.work==null || b.profiles[r.profile].geometry!=GrassGeometryFamily.Ribbon)continue;
+                        int old=checked((int)speciesWindows.First(e=>e.profile==r.profile).windows.Where(w=>w.lod==r.window.lod).Sum(w=>w.Slots));
+                        totalSlots+=old-r.total;logicalVertices+=(long)(old-r.total)*(7-2*r.window.lod);sparseBytes-=r.work.Bytes;
+                        r.total=old;r.work=null;ranges[ri]=r;
+                    }
+                }
+                foreach(var r in ranges)if(r.work!=null)r.work.Save(b.pending);
                 var rangeLookup=ranges.ToDictionary(r=>(r.profile,r.window.lod));
                 int previousDraws=0,pairedDraws=0;
                 Vector4 Lattice(int pi,float spacing)
@@ -1073,6 +1110,7 @@ namespace SilkyGrass.Editor
                     else if(b.family!=GrassGeometryFamily.Ribbon)mat.EnableKeyword("WG_PLANT");
                     mat.SetVector("_FieldWindow",Window(entry.window,start));
                     mat.SetVector("_FieldDispatch",new Vector4(entry.shape.x,entry.shape.y,entry.total,0));
+                    if(entry.work!=null)entry.work.Bind(mat);
                     if(second>=0)
                     {
                         var other=rangeLookup[(second,lod)];var p=b.profiles[second];
@@ -1091,12 +1129,10 @@ namespace SilkyGrass.Editor
                 }
                 // Ribbon LOD distances are identical, but lattice spacing, seed,
                 // height, colour and shape remain per species. No mask sharing.
-                int ribbonLimit=GrassSurfaceField.ProductionVertexLimit(GrassSurfaceField.FieldRibbonVertexLimit);
-                int positionStride=SystemInfo.SupportsVertexAttributeFormat(VertexAttributeFormat.Float16,4)?8:12;
                 foreach(var lodGroup in ranges.Where(r=>b.profiles[r.profile].geometry==GrassGeometryFamily.Ribbon).GroupBy(r=>r.window.lod))
                 {
                     int lod=lodGroup.Key,v=7-2*lod;
-                    var items=lodGroup.Select(r=>new GrassFieldDispatch.Range{profile=r.profile,slots=r.total,pairable=!field.paintTextures.ContainsKey(r.profile)}).ToArray();
+                    var items=lodGroup.Select(r=>new GrassFieldDispatch.Range{profile=r.profile,slots=r.total,pairable=r.work==null && !field.paintTextures.ContainsKey(r.profile)}).ToArray();
                     previousDraws+=items.Sum(r=>GrassSurfaceField.CarrierDraws(r.slots,v,ribbonLimit));
                     foreach(var draw in GrassFieldDispatch.Plan(items,lod,ribbonLimit,positionStride))
                         Emit(draw.profile,lod,draw.start,draw.slots,draw.secondProfile,draw.split);
@@ -1109,6 +1145,7 @@ namespace SilkyGrass.Editor
                     previousDraws+=GrassSurfaceField.CarrierDraws(entry.total,v,limit);
                     for(int start=0;start<entry.total;start+=slots)Emit(entry.profile,lod,start,slots);
                 }
+                if(sparseBytes>0)Debug.Log($"Silky Grass sparse dispatch: {sparseOldSlots:N0} -> {totalSlots:N0} logical candidate slots; {sparseOldVertices:N0} -> {logicalVertices:N0} logical vertices; {sparseBytes/1048576.0:F2} MiB work lookup.",b.root);
                 if(pairedDraws>0)Debug.Log($"Silky Grass species dispatch: {previousDraws:N0} -> {index:N0} field renderers; {pairedDraws:N0} paired draws.",b.root);
                 b.pending.Remove(prototype);Object.DestroyImmediate(prototype);
                 double rendererSeconds=bakeClock.Elapsed.TotalSeconds-rendererBegin;
@@ -1120,7 +1157,7 @@ namespace SilkyGrass.Editor
                 patch.RememberBuildAnalysis(analysis,s,plan);
                 patch.RememberAppearance();if(!patch.SceneManaged)AssetDatabase.SaveAssetIfDirty(patch);
                 Debug.Log($"Silky Grass bake timing: {bakeClock.Elapsed.TotalSeconds:F2}s total; setup {setupSeconds:F2}s, source analysis {analysisSeconds:F2}s, field setup {fieldSetupSeconds:F2}s, raster {rasterSeconds:F2}s, texture packing {packSeconds:F2}s, carriers {rendererSeconds:F2}s, save {bakeClock.Elapsed.TotalSeconds-saveBegin:F2}s. Grid {plan.width}x{plan.height} at {plan.resolution:0.###}m.",b.root);
-                Debug.Log($"Silky Grass field: {field.occupied:N0}/{plan.Samples:N0} occupied samples, {field.StorageSamples:N0} stored cells; ~{field.expectedRoots:N0} world roots (procedural); {(field.BaseTextureBytes+field.PaintBytes+field.LightmapBytes)/1048576.0:F2} MiB field data; {totalSlots:N0} camera candidate slots; {b.rendererCount:N0} renderers.",b.root);
+                Debug.Log($"Silky Grass field: {field.occupied:N0}/{plan.Samples:N0} occupied samples, {field.StorageSamples:N0} stored cells; ~{field.expectedRoots:N0} world roots (procedural); {(field.BaseTextureBytes+field.PaintBytes+field.LightmapBytes+sparseBytes)/1048576.0:F2} MiB field data; {totalSlots:N0} camera candidate slots; {b.rendererCount:N0} renderers.",b.root);
                 LogDispatch(b,patch,legacyDraws,logicalVertices);
                 return b.root;
             }

@@ -77,6 +77,8 @@ class Filtering(unittest.TestCase):
             source=source.replace('            #pragma shader_feature_local_vertex _ WG_FIELD_PAIR\n','')
             # Ignore only the sparse-address metadata declaration and variant pragma.
             source=source.replace('        [HideInInspector] _FieldTileMap("Sparse tile addresses",2D)="black" {}\n','').replace('        [HideInInspector] _FieldTileShift("Sparse atlas column shift",Float)=0\n','').replace('            #pragma shader_feature_local_vertex _ WG_FIELD_SPARSE\n','')
+            # Sparse work dispatch adds only hidden address metadata and a vertex variant.
+            source=source.replace('        [HideInInspector] _FieldWork("Sparse work ranges",2D)="black" {}\n','').replace('        [HideInInspector] _FieldWorkGrid("Work camera bin",Vector)=(0,0,0,0)\n','').replace('        [HideInInspector] _FieldWorkInfo("Work dimensions",Vector)=(0,0,0,0)\n','').replace('            #pragma shader_feature_local_vertex _ WG_FIELD_WORK\n','')
             self.assertEqual(hashlib.sha256(forward_only(source).replace("SilkyGrass","WorldGrass").replace("Silky Grass","World Grass").replace("silky-grass","world-grass").replace("SG_","WG_").encode()).hexdigest(),digest,name)
             if name.endswith('.shader'):
                 self.assertNotIn('_SpecularModel',s)

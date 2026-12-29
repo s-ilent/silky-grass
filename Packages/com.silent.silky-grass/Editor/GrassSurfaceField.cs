@@ -270,6 +270,7 @@ namespace SilkyGrass.Editor
             }
         }
         SparseLayout sparse;
+        internal SparseLayout Sparse=>sparse;
         Texture2D sparseMap;
         internal long StorageSamples=>sparse==null?plan.Samples:(long)sparse.width*sparse.height;
         internal void BindStorage(Material m,Texture2D[] textures)

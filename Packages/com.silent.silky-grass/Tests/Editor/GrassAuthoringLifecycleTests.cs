@@ -454,6 +454,43 @@ namespace SilkyGrass.Editor.Tests
             Assert.IsNull(GrassSurfaceField.SparseLayout.Choose(16,16,Enumerable.Repeat((ushort)255,16*16*4).ToArray(),1024));
         }
         [Test]
+        public void SparseWorkPlannerPreservesEveryCandidateBlockAcrossCameraBins()
+        {
+            const int w=1200,h=1200;const float res=.5f;
+            float spacing=Mathf.Sqrt(1f/512);var distances=new Vector3(12,24,48);
+            var map=new ushort[75*75];map[0]=1;map[74]=2;map[74*75]=3;map[75*75-1]=4;
+            var layout=new GrassSurfaceField.SparseLayout{mapWidth=75,mapHeight=75,map=map};
+            var field=new GrassSurfaceField.Plan{width=w,height=h,resolution=res};
+            var windows=GrassSurfaceField.PlacementWindows(field,distances,spacing);
+            var random=new System.Random(5101);
+            for(int lod=0;lod<3;lod++)
+            {
+                int baseline=(int)windows.Where(x=>x.lod==lod).Sum(x=>x.Slots);
+                float inner=lod==0?0:distances[lod-1],outer=distances[lod];
+                var work=GrassSparseDispatch.Choose(layout,w,h,res,spacing,lod,inner,outer,baseline,16384,GrassSparseDispatch.MaxBytes);
+                Assert.IsNotNull(work);Assert.LessOrEqual(work.slots,baseline*3/4);Assert.LessOrEqual(work.Bytes,GrassSparseDispatch.MaxBytes);
+                int blockSide=1<<work.shift;float world=blockSide*(1<<lod)*spacing;
+                for(int i=0;i<1000;i++)
+                {
+                    float x=(random.Next(2)==0?0:592)+(float)random.NextDouble()*8;
+                    float z=(random.Next(2)==0?0:592)+(float)random.NextDouble()*8;
+                    float radius=inner+(outer-inner)*(float)random.NextDouble(),angle=(float)(random.NextDouble()*Math.PI*2);
+                    float cx=x+radius*Mathf.Cos(angle),cz=z+radius*Mathf.Sin(angle);
+                    int start=0,count=work.slots/(blockSide*blockSide);
+                    if(work.binSize!=0)
+                    {
+                        int bx=Mathf.FloorToInt(cx/work.binSize)-work.binX,bz=Mathf.FloorToInt(cz/work.binSize)-work.binZ;
+                        Assert.IsTrue(bx>=0&&bz>=0&&bx<work.width&&bz<work.height);
+                        uint word=work.data[bz*work.width+bx];start=(int)(word&131071u);count=(int)(word>>17);
+                    }
+                    uint wanted=GrassSparseDispatch.BlockWord(new Vector2Int(Mathf.FloorToInt(x/world),Mathf.FloorToInt(z/world)));
+                    var seen=new HashSet<uint>();bool found=false;
+                    for(int j=0;j<count;j++){uint word=work.data[start+j];Assert.IsTrue(seen.Add(word));found|=word==wanted;}
+                    Assert.IsTrue(found);Assert.LessOrEqual(count*blockSide*blockSide,work.slots);
+                }
+            }
+        }
+        [Test]
         public void SparseFieldIslandAtlasSurvivesReload()
         {
             var s=authoring.settings;s.placementStorage=GrassPlacementStorage.SurfaceField;s.fieldResolution=.25f;
@@ -476,6 +513,16 @@ namespace SilkyGrass.Editor.Tests
                 Assert.AreEqual(2,ids.Count(id=>id!=0));
                 var words=GrassStorageDiagnostics.ReadRaw<ushort>(geo);
                 Assert.AreEqual(512,Enumerable.Range(0,words.Length/2).Count(i=>(words[i*2+1]&255)!=0));
+                bool supportsWork=SystemInfo.IsFormatSupported(UnityEngine.Experimental.Rendering.GraphicsFormat.R32_UInt,UnityEngine.Experimental.Rendering.FormatUsage.Sample);
+                var workMaterials=p.Materials(false).Where(m=>m.IsKeywordEnabled("WG_FIELD_WORK")).ToArray();
+                if(supportsWork)Assert.IsNotEmpty(workMaterials);
+                foreach(var m in workMaterials)
+                {
+                    var tex=(Texture2D)m.GetTexture("_FieldWork");Assert.IsNotNull(tex);
+                    Assert.AreEqual(UnityEngine.Experimental.Rendering.GraphicsFormat.R32_UInt,tex.graphicsFormat);
+                    CollectionAssert.Contains(p.generated,tex);
+                    Assert.IsTrue(GrassStorageDiagnostics.ReadRaw<uint>(tex).Any(word=>word!=0));
+                }
                 foreach(var m in p.Materials(false))
                 {
                     Assert.IsTrue(m.IsKeywordEnabled("WG_FIELD_SPARSE"));Assert.AreEqual(map,m.GetTexture("_FieldTileMap"));

@@ -100,6 +100,9 @@ Shader "Silky Grass/Opaque Surface Field"
         [HideInInspector] _FieldUniformColor("Uniform field colour",Vector)=(1,1,1,1)
         [HideInInspector] _FieldGrid("Field grid",Vector)=(0,0,.25,4)
         [HideInInspector] _FieldTileMap("Sparse tile addresses",2D)="black" {}
+        [HideInInspector] _FieldWork("Sparse work ranges",2D)="black" {}
+        [HideInInspector] _FieldWorkGrid("Work camera bin",Vector)=(0,0,0,0)
+        [HideInInspector] _FieldWorkInfo("Work dimensions",Vector)=(0,0,0,0)
         [HideInInspector] _FieldTileShift("Sparse atlas column shift",Float)=0
         [HideInInspector] _FieldSize("Field size",Vector)=(1,1,0,0)
         [HideInInspector] _FieldHeight("Field height",Vector)=(0,1,1,0)
@@ -203,6 +206,7 @@ Shader "Silky Grass/Opaque Surface Field"
             #pragma shader_feature_local_vertex _ WG_FIELD_PAINT
             #pragma shader_feature_local_vertex _ WG_FIELD_PAIR
             #pragma shader_feature_local_vertex _ WG_FIELD_SPARSE
+            #pragma shader_feature_local_vertex _ WG_FIELD_WORK
             #if defined(WG_FIELD_CUSTOM)
                 #define WG_PLANT 1
             #endif
@@ -667,6 +671,7 @@ Shader "Silky Grass/Opaque Surface Field"
             #pragma shader_feature_local_vertex _ WG_FIELD_PAINT
             #pragma shader_feature_local_vertex _ WG_FIELD_PAIR
             #pragma shader_feature_local_vertex _ WG_FIELD_SPARSE
+            #pragma shader_feature_local_vertex _ WG_FIELD_WORK
             #pragma shader_feature_local_vertex _ WG_SURFACE WG_FIELD_CONSTANT_COLOR
             #pragma shader_feature_local_vertex _ WG_FIELD_PLANAR WG_FIELD_PLANAR_UNIFORM WG_FIELD_GRADIENT_BC5
             #pragma shader_feature_local_vertex _ WG_FIELD_NORMAL_CONSTANT WG_FIELD_NORMAL_BC5

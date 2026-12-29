@@ -39,7 +39,7 @@ class SpeciesPaint(unittest.TestCase):
         self.assertIn('#if defined(WG_FIELD_PAINT)',shader)
         self.assertIn('_FieldPaint.Load',shader)
         self.assertIn('if(field.paintTextures.TryGetValue(pi,out var paintData))',baker)
-        self.assertIn('pairable=!field.paintTextures.ContainsKey(r.profile)',baker)
+        self.assertIn('pairable=r.work==null && !field.paintTextures.ContainsKey(r.profile)',baker)
         self.assertIn('Species paint 1',(P/'Editor/GrassSourceAnalysis.cs').read_text())
         self.assertIn('RefineDetail(lo,hi,detail)',(P/'Editor/GrassPlacementMask.cs').read_text())
         self.assertIn('GrassSpecies BrushSpecies',(P/'Editor/GrassPatchEditor.Paint.cs').read_text())

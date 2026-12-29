@@ -11,6 +11,15 @@ float4 _FieldSize; // logical dimensions
 Texture2D<float4> _FieldTileMap;
 float _FieldTileShift;
 #endif
+#if defined(WG_FIELD_WORK)
+Texture2D<uint> _FieldWork;
+float4 _FieldWorkGrid, _FieldWorkInfo;
+uint FieldWorkLoad(uint i)
+{
+    uint shift=(uint)_FieldWorkInfo.z;
+    return _FieldWork.Load(int3(i&((1u<<shift)-1u),i>>shift,0));
+}
+#endif
 float4 _FieldPlane, _FieldUniformAttr, _FieldUniformColor;
 #if defined(WG_FIELD_GRADIENT_BC5)
 Texture2D<float4> _FieldGradient;
@@ -92,6 +101,24 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     // Far outside the field: reject before any integer coordinate conversion.
     float2 delta=max(max(-localCamera,localCamera-_FieldSize.xy*_FieldGrid.z),0);
     if(dot(delta,delta)>_Distances.z*_Distances.z)return false;
+    #if defined(WG_FIELD_WORK)
+    uint index=slot+(uint)FIELD_WINDOW.w;
+    if(index>=(uint)FIELD_DISPATCH.z)return false;
+    uint workShift=(uint)_FieldWorkInfo.w;
+    uint block=index>>(2u*workShift),workOffset=index&((1u<<(2u*workShift))-1u);
+    uint start=0;
+    UNITY_BRANCH if(_FieldWorkInfo.x>0)
+    {
+        int2 bin=(int2)floor(localCamera*_FieldWorkGrid.z)-(int2)_FieldWorkGrid.xy;
+        if(any(bin<0)||any(bin>=(int2)_FieldWorkInfo.xy))return false;
+        uint header=FieldWorkLoad((uint)bin.y*(uint)_FieldWorkInfo.x+(uint)bin.x);
+        if(block>=(header>>17))return false;
+        start=header&131071u;
+    }
+    uint blockWord=FieldWorkLoad(start+block);
+    int2 blockCell=int2(blockWord&65535u,blockWord>>16);
+    int2 logical=((blockCell<<workShift)+int2(workOffset&((1u<<workShift)-1u),workOffset>>workShift))*step;
+    #else
     // Negative width selects a fixed field-local lattice (small plots).
     // Existing materials use a positive width and retain camera-relative addressing.
     int2 cameraCell=0;
@@ -115,6 +142,7 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
         width=wide?width:edge;
     }
     int2 logical=(cameraCell+origin+int2(index%width,index/width))*step;
+    #endif
     uint seed=(uint)FIELD_LATTICE.y | ((uint)FIELD_LATTICE.z<<16);
     // A deterministic XOR permutation within each 4x4 fine-cell group preserves
     // all 16 near roots, 4 middle roots and 1 far root, with identical positions.
