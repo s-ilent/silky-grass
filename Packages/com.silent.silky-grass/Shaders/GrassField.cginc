@@ -6,7 +6,11 @@
 // and optional constant attributes/colour use the exact encoded material values.
 Texture2D<float4> _FieldGeom, _FieldAttr, _FieldColor;
 float4 _FieldGrid; // world origin XZ, sample spacing, inverse spacing
-float4 _FieldSize; // dimensions
+float4 _FieldSize; // logical dimensions
+#if defined(WG_FIELD_SPARSE)
+Texture2D<float4> _FieldTileMap;
+float _FieldTileShift;
+#endif
 float4 _FieldPlane, _FieldUniformAttr, _FieldUniformColor;
 #if defined(WG_FIELD_GRADIENT_BC5)
 Texture2D<float4> _FieldGradient;
@@ -126,7 +130,15 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     if(lod>0u){float inner=_Distances[lod-1u];if(d2<inner*inner)return false;}
     int2 cell=(int2)floor(local*_FieldGrid.w);
     if(any(cell<0)||any(cell>=(int2)_FieldSize.xy))return false;
-    float4 data=_FieldGeom.Load(int3(cell,0));
+    int2 texel=cell;
+    #if defined(WG_FIELD_SPARSE)
+    uint tile=(uint)round(_FieldTileMap.Load(int3(cell>>4,0)).r*65535.0);
+    if(tile==0u)return false;
+    tile--;
+    uint shift=(uint)_FieldTileShift;
+    texel=int2(tile&((1u<<shift)-1u),tile>>shift)*16+(cell&15);
+    #endif
+    float4 data=_FieldGeom.Load(int3(texel,0));
     #if defined(WG_FIELD_PLANAR) || defined(WG_FIELD_PLANAR_UNIFORM) || defined(WG_FIELD_GRADIENT_BC5)
     uint packed=(uint)round(data.y*65535.0);
     #else
@@ -135,7 +147,7 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     uint density=packed&255u;
     if(density==0u || Rand(id^0x27d4eb2fu)>=density*(1.0/255.0))return false;
     #if defined(WG_FIELD_MIXTURE)
-    uint2 mixtureBytes=(uint2)round(_FieldMixture.Load(int3(cell,0)).rg*255.0);
+    uint2 mixtureBytes=(uint2)round(_FieldMixture.Load(int3(texel,0)).rg*255.0);
     uint mixture=mixtureBytes.x|(mixtureBytes.y<<8);
     float share=_FieldWeights.Load(int3(FIELD_SPECIES,mixture,0)).r;
     if(share<=0 || Rand(id^0x165667b9u)>=share)return false;
@@ -150,7 +162,7 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     #if defined(WG_FIELD_PLANAR) || defined(WG_FIELD_PLANAR_UNIFORM)
     float2 gradient=(_FieldPlane.xy*2-1)*_FieldHeight.z;
     #elif defined(WG_FIELD_GRADIENT_BC5)
-    float2 gradient=_FieldGradient.Load(int3(cell,0)).rg*_FieldGradientRange.zw+_FieldGradientRange.xy;
+    float2 gradient=_FieldGradient.Load(int3(texel,0)).rg*_FieldGradientRange.zw+_FieldGradientRange.xy;
     #else
     float2 gradient=(data.yz*2-1)*_FieldHeight.z;
     #endif
@@ -163,12 +175,16 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     if(OutsidePlane(vp[3]+vp[0],root,extent)||OutsidePlane(vp[3]-vp[0],root,extent)||
        OutsidePlane(vp[3]+vp[1],root,extent)||OutsidePlane(vp[3]-vp[1],root,extent))return false;
     #if defined(WG_GROUND_LIGHTMAP)
+    #if defined(WG_GROUND_LIGHTMAP_AFFINE)
     bakedLightCell=cell;
+    #else
+    bakedLightCell=texel;
+    #endif
     #endif
     #if defined(WG_FIELD_PLANAR_UNIFORM)
     float4 attr=_FieldUniformAttr;
     #else
-    float4 attr=_FieldAttr.Load(int3(cell,0));
+    float4 attr=_FieldAttr.Load(int3(texel,0));
     #if defined(WG_FIELD_NORMAL_CONSTANT)
     attr=float4(_FieldAttributePair.xy,attr.rg);
     #elif defined(WG_FIELD_NORMAL_BC5)
@@ -184,7 +200,7 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     #if defined(WG_FIELD_CONSTANT_COLOR)
     color=_FieldUniformColor;
     #elif defined(WG_SURFACE)
-    color=_FieldColor.Load(int3(cell,0));
+    color=_FieldColor.Load(int3(texel,0));
     #endif
     #undef FIELD_LATTICE
     #undef FIELD_WINDOW

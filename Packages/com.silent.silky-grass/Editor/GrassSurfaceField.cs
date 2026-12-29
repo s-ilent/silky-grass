@@ -188,7 +188,7 @@ namespace SilkyGrass.Editor
         Color[] bakedLight;
         GrassGroundLightmap.Affine affine;
         bool reuseLightmapNormals;
-        internal long LightmapBytes=>bakedLight==null || affine.Valid?0:plan.Samples*(sampler.lightmaps.NeedsWide(reuseLightmapNormals)?8:4);
+        internal long LightmapBytes=>bakedLight==null || affine.Valid?0:StorageSamples*(sampler.lightmaps.NeedsWide(reuseLightmapNormals)?8:4);
         internal void BindLightmap(Material material,Texture2D addresses)
         {
             if(affine.Valid)sampler.lightmaps.BindAffine(material,affine);
@@ -221,8 +221,64 @@ namespace SilkyGrass.Editor
         Vector2 attributePair;
         bool constantNormal,compressedNormal;
         static Vector4 Normalized(Color32 c)=>new Vector4(c.r/255f,c.g/255f,c.b/255f,c.a/255f);
+        // Sparse storage changes addresses only. The original grid still owns
+        // placement, paint, affine lightmaps and deterministic lattice IDs.
+        internal const int SparseTile=16;
+        internal sealed class SparseLayout
+        {
+            internal int mapWidth,mapHeight,width,height,columns;
+            internal ushort[] map;
+            internal static SparseLayout Choose(int width,int height,ushort[] geom,int limit)
+            {
+                int mw=(width+SparseTile-1)/SparseTile,mh=(height+SparseTile-1)/SparseTile;
+                if(mw>limit || mh>limit || limit<SparseTile)return null;
+                var map=new ushort[checked(mw*mh)];int count=0;
+                for(int y=0;y<height;y++)for(int x=0;x<width;x++)
+                {
+                    if((geom[(y*width+x)*4+3]&255)==0)continue;
+                    int i=(y/SparseTile)*mw+x/SparseTile;
+                    if(map[i]!=0)continue;
+                    if(count==ushort.MaxValue)return null;
+                    map[i]=(ushort)++count;
+                }
+                if(count==0)return null;
+                // Pack whole 16x16 tiles so BC blocks never cross a tile boundary.
+                int cap=limit/SparseTile;
+                int cols=Mathf.NextPowerOfTwo(Mathf.CeilToInt(Mathf.Sqrt(count)));
+                while(cols>cap)cols>>=1;
+                int rows=(count+cols-1)/cols;
+                if(rows>cap)return null;
+                int w=cols*SparseTile,h=rows*SparseTile;
+                // Demand >=50% saving even with a minimum four-byte geometry
+                // texture. Avoid adding an indirection for largely dense fields.
+                if((long)w*h*4+2L*map.Length>2L*width*height)return null;
+                return new SparseLayout{mapWidth=mw,mapHeight=mh,width=w,height=h,columns=cols,map=map};
+            }
+            internal T[] Pack<T>(T[] source,int sourceWidth,int sourceHeight,int stride)
+            {
+                if(source==null)return null;
+                var packed=new T[checked(width*height*stride)];
+                for(int i=0;i<map.Length;i++)
+                {
+                    if(map[i]==0)continue;
+                    int tile=map[i]-1,sx=i%mapWidth*SparseTile,sy=i/mapWidth*SparseTile;
+                    int dx=tile%columns*SparseTile,dy=tile/columns*SparseTile;
+                    int w=Math.Min(SparseTile,sourceWidth-sx),h=Math.Min(SparseTile,sourceHeight-sy);
+                    for(int y=0;y<h;y++)Array.Copy(source,((sy+y)*sourceWidth+sx)*stride,packed,((dy+y)*width+dx)*stride,w*stride);
+                }
+                return packed;
+            }
+        }
+        SparseLayout sparse;
+        Texture2D sparseMap;
+        internal long StorageSamples=>sparse==null?plan.Samples:(long)sparse.width*sparse.height;
         internal void BindStorage(Material m,Texture2D[] textures)
         {
+            if(sparse!=null)
+            {
+                m.EnableKeyword("WG_FIELD_SPARSE");m.SetTexture("_FieldTileMap",sparseMap);
+                m.SetFloat("_FieldTileShift",Mathf.RoundToInt(Mathf.Log(sparse.columns,2)));
+            }
             m.SetTexture("_FieldGeom",textures[0]);m.SetTexture("_FieldAttr",textures[1]);
             if(Planar)
             {
@@ -622,35 +678,52 @@ namespace SilkyGrass.Editor
         internal Texture2D[] Textures(List<Object> pending)
         {
             Texture2D Save(Texture2D tex,string name){tex.name=name;tex.filterMode=FilterMode.Point;tex.wrapMode=TextureWrapMode.Clamp;pending.Add(tex);return tex;}
-            var constants=ConstantChannels(geometry,attributes,colors);
+            // Fit lightmap coordinates on the original logical grid before moving data.
+            if(bakedLight!=null)affine=sampler.lightmaps.TryAffine(plan.width,geometry,attributes,bakedLight);
+            sparse=occupied*2L<=plan.Samples && SystemInfo.IsFormatSupported(GraphicsFormat.R16_UNorm,FormatUsage.Sample)?
+                SparseLayout.Choose(plan.width,plan.height,geometry,SystemInfo.maxTextureSize):null;
+            int storageWidth=sparse==null?plan.width:sparse.width,storageHeight=sparse==null?plan.height:sparse.height;
+            long storageSamples=StorageSamples;
+            var packedGeometry=sparse==null?geometry:sparse.Pack(geometry,plan.width,plan.height,4);
+            var packedAttributes=sparse==null?attributes:sparse.Pack(attributes,plan.width,plan.height,1);
+            var packedColors=sparse==null?colors:sparse.Pack(colors,plan.width,plan.height,1);
+            var packedMixtures=sparse==null?mixtureIds:sparse.Pack(mixtureIds,plan.width,plan.height,1);
+            var constants=ConstantChannels(packedGeometry,packedAttributes,packedColors);
+            long mapBytes=0;
+            if(sparse!=null)
+            {
+                sparseMap=Save(new Texture2D(sparse.mapWidth,sparse.mapHeight,GraphicsFormat.R16_UNorm,TextureCreationFlags.None),"fieldTileMap");
+                sparseMap.SetPixelData(sparse.map,0);sparseMap.Apply(false,false);
+                mapBytes=2L*sparse.map.Length;
+            }
             Planar=constants.planar && SystemInfo.IsFormatSupported(GraphicsFormat.R16G16_UNorm,FormatUsage.Sample);
             UniformAttributes=Planar && constants.attributes;
             UniformColor=constants.color;
             if(Planar)
             {
                 int k=constants.first*4;
-                plane=new Vector2(geometry[k+1]/65535f,geometry[k+2]/65535f);
-                if(UniformAttributes)uniformAttr=Normalized(attributes[constants.first]);
+                plane=new Vector2(packedGeometry[k+1]/65535f,packedGeometry[k+2]/65535f);
+                if(UniformAttributes)uniformAttr=Normalized(packedAttributes[constants.first]);
             }
-            if(UniformColor)uniformColor=Normalized(colors[constants.first]);
+            if(UniformColor)uniformColor=Normalized(packedColors[constants.first]);
             Texture2D gradients=null;
             if(!Planar && SystemInfo.IsFormatSupported(GraphicsFormat.R16G16_UNorm,FormatUsage.Sample))
             {
                 progress?.Invoke("Checking compressed surface gradients",.70f);
-                gradients=CompressGradients(plan.width,plan.height,geometry,plan.gradient,plan.resolution,out gradientRange);
+                gradients=CompressGradients(storageWidth,storageHeight,packedGeometry,plan.gradient,plan.resolution,out gradientRange);
                 if(gradients)Save(gradients,"fieldGradients");
             }
             bool compactGeometry=Planar || gradients;
-            var geom=Save(new Texture2D(plan.width,plan.height,compactGeometry?GraphicsFormat.R16G16_UNorm:GraphicsFormat.R16G16B16A16_UNorm,TextureCreationFlags.None),"fieldGeometry");
+            var geom=Save(new Texture2D(storageWidth,storageHeight,compactGeometry?GraphicsFormat.R16G16_UNorm:GraphicsFormat.R16G16B16A16_UNorm,TextureCreationFlags.None),"fieldGeometry");
             if(compactGeometry)
             {
-                var words=new ushort[checked((int)plan.Samples*2)];
-                for(int i=0;i<words.Length/2;i++){words[2*i]=geometry[4*i];words[2*i+1]=geometry[4*i+3];}
+                var words=new ushort[checked((int)storageSamples*2)];
+                for(int i=0;i<words.Length/2;i++){words[2*i]=packedGeometry[4*i];words[2*i+1]=packedGeometry[4*i+3];}
                 geom.SetPixelData(words,0);
             }
-            else geom.SetPixelData(geometry,0);
-            geom.Apply(false,false);BaseTextureBytes=plan.Samples*(compactGeometry?4:8)+(gradients?SurfaceBlockBytes(plan.width,plan.height,TextureFormat.BC5):0);
-            Texture2D Attr(Color32[] data,string name){var tex=Save(new Texture2D(plan.width,plan.height,TextureFormat.RGBA32,false,true),name);tex.SetPixels32(data);tex.Apply(false,false);BaseTextureBytes+=plan.Samples*4;return tex;}
+            else geom.SetPixelData(packedGeometry,0);
+            geom.Apply(false,false);BaseTextureBytes=mapBytes+storageSamples*(compactGeometry?4:8)+(gradients?SurfaceBlockBytes(storageWidth,storageHeight,TextureFormat.BC5):0);
+            Texture2D Attr(Color32[] data,string name){var tex=Save(new Texture2D(storageWidth,storageHeight,TextureFormat.RGBA32,false,true),name);tex.SetPixels32(data);tex.Apply(false,false);BaseTextureBytes+=storageSamples*4;return tex;}
             Texture2D ids=null;
             if(Mixed)
             {
@@ -658,14 +731,14 @@ namespace SilkyGrass.Editor
                 // zero in G; select it only when every occupied class fits in R.
                 int channels=usedMixtures.Max()<=255 && SystemInfo.IsFormatSupported(GraphicsFormat.R8_UNorm,FormatUsage.Sample)?1:
                     SystemInfo.IsFormatSupported(GraphicsFormat.R8G8_UNorm,FormatUsage.Sample)?2:4;
-                if(channels==4)ids=Attr(mixtureIds,"fieldMixtureIds");
+                if(channels==4)ids=Attr(packedMixtures,"fieldMixtureIds");
                 else
                 {
                     var format=channels==1?GraphicsFormat.R8_UNorm:GraphicsFormat.R8G8_UNorm;
-                    ids=Save(new Texture2D(plan.width,plan.height,format,TextureCreationFlags.None),"fieldMixtureIds");
-                    var bytes=new byte[checked((int)plan.Samples*channels)];
-                    for(int i=0;i<mixtureIds.Length;i++){bytes[i*channels]=mixtureIds[i].r;if(channels==2)bytes[i*channels+1]=mixtureIds[i].g;}
-                    ids.SetPixelData(bytes,0);ids.Apply(false,false);BaseTextureBytes+=plan.Samples*channels;
+                    ids=Save(new Texture2D(storageWidth,storageHeight,format,TextureCreationFlags.None),"fieldMixtureIds");
+                    var bytes=new byte[checked((int)storageSamples*channels)];
+                    for(int i=0;i<packedMixtures.Length;i++){bytes[i*channels]=packedMixtures[i].r;if(channels==2)bytes[i*channels+1]=packedMixtures[i].g;}
+                    ids.SetPixelData(bytes,0);ids.Apply(false,false);BaseTextureBytes+=storageSamples*channels;
                 }
             }
             foreach(var kv in paintSamples)
@@ -693,50 +766,50 @@ namespace SilkyGrass.Editor
             Texture2D lm=null;
             if(bakedLight!=null)
             {
-                affine=sampler.lightmaps.TryAffine(plan.width,geometry,attributes,bakedLight);
                 if(!affine.Valid)
                 {
                     reuseLightmapNormals=true;
                     for(int i=0;i<bakedLight.Length;i++)if(!sampler.lightmaps.CanReuseNormal(bakedLight[i],attributes[i])){reuseLightmapNormals=false;break;}
-                    lm=sampler.lightmaps.Texture(plan.width,plan.height,bakedLight,"fieldLightmapAddress",reuseLightmapNormals);pending.Add(lm);
+                    var packedLight=sparse==null?bakedLight:sparse.Pack(bakedLight,plan.width,plan.height,1);
+                    lm=sampler.lightmaps.Texture(storageWidth,storageHeight,packedLight,"fieldLightmapAddress",reuseLightmapNormals);pending.Add(lm);
                 }
             }
             Texture2D surface=null;
-            if(colors!=null && !UniformColor)
+            if(packedColors!=null && !UniformColor)
             {
                 progress?.Invoke("Compressing inherited surface colour / AO",.78f);
-                surface=CompressSurface(plan.width,plan.height,geometry,colors);
+                surface=CompressSurface(storageWidth,storageHeight,packedGeometry,packedColors);
                 if(surface)
                 {
-                    Save(surface,"fieldSurface");BaseTextureBytes+=SurfaceBlockBytes(plan.width,plan.height,surface.format);
+                    Save(surface,"fieldSurface");BaseTextureBytes+=SurfaceBlockBytes(storageWidth,storageHeight,surface.format);
                 }
-                else surface=Attr(colors,"fieldSurface");
+                else surface=Attr(packedColors,"fieldSurface");
             }
             Texture2D fieldAttr=null;
             if(!UniformAttributes)
             {
-                var pairs=ConstantAttributePairs(geometry,attributes,constants.first);
-                var a=attributes[constants.first];
+                var pairs=ConstantAttributePairs(packedGeometry,packedAttributes,constants.first);
+                var a=packedAttributes[constants.first];
                 // The usual clump orientation varies. If normals are constant,
                 // keep height/orientation exactly in RG8, with no extra fetch.
                 if(pairs.normal && SystemInfo.IsFormatSupported(GraphicsFormat.R8G8_UNorm,FormatUsage.Sample))
                 {
                     constantNormal=true;attributePair=new Vector2(a.r/255f,a.g/255f);
-                    fieldAttr=Save(new Texture2D(plan.width,plan.height,GraphicsFormat.R8G8_UNorm,TextureCreationFlags.None),"fieldAttributes");
-                    var bytes=new byte[checked(attributes.Length*2)];
-                    for(int i=0;i<attributes.Length;i++){bytes[i*2]=attributes[i].b;bytes[i*2+1]=attributes[i].a;}
-                    fieldAttr.SetPixelData(bytes,0);fieldAttr.Apply(false,false);BaseTextureBytes+=plan.Samples*2;
+                    fieldAttr=Save(new Texture2D(storageWidth,storageHeight,GraphicsFormat.R8G8_UNorm,TextureCreationFlags.None),"fieldAttributes");
+                    var bytes=new byte[checked(packedAttributes.Length*2)];
+                    for(int i=0;i<packedAttributes.Length;i++){bytes[i*2]=packedAttributes[i].b;bytes[i*2+1]=packedAttributes[i].a;}
+                    fieldAttr.SetPixelData(bytes,0);fieldAttr.Apply(false,false);BaseTextureBytes+=storageSamples*2;
                 }
                 // Only compress normal pairs without an extra lookup, and never
                 // change normals used for the original directional lightmap decode.
                 else if(pairs.shape && !sampler.lightmaps.HasDirectional && settings.inheritSurfaceNormal)
                 {
                     progress?.Invoke("Checking compressed surface normals",.80f);
-                    fieldAttr=CompressNormals(plan.width,plan.height,geometry,attributes);
+                    fieldAttr=CompressNormals(storageWidth,storageHeight,packedGeometry,packedAttributes);
                     if(fieldAttr)
                     {
                         compressedNormal=true;attributePair=new Vector2(a.b/255f,a.a/255f);
-                        Save(fieldAttr,"fieldAttributes");BaseTextureBytes+=SurfaceBlockBytes(plan.width,plan.height,TextureFormat.BC5);
+                        Save(fieldAttr,"fieldAttributes");BaseTextureBytes+=SurfaceBlockBytes(storageWidth,storageHeight,TextureFormat.BC5);
                     }
                 }
                 // Mixed varying normal/shape channels already use one RGBA fetch.
@@ -745,10 +818,10 @@ namespace SilkyGrass.Editor
                 if(!fieldAttr && !pairs.shape && !sampler.lightmaps.HasDirectional)
                 {
                     progress?.Invoke("Compressing varying field attributes",.82f);
-                    fieldAttr=CompressBlocks(plan.width,plan.height,geometry,attributes,TextureFormat.BC7,4);
-                    if(fieldAttr){Save(fieldAttr,"fieldAttributes");BaseTextureBytes+=SurfaceBlockBytes(plan.width,plan.height,TextureFormat.BC7);}
+                    fieldAttr=CompressBlocks(storageWidth,storageHeight,packedGeometry,packedAttributes,TextureFormat.BC7,4);
+                    if(fieldAttr){Save(fieldAttr,"fieldAttributes");BaseTextureBytes+=SurfaceBlockBytes(storageWidth,storageHeight,TextureFormat.BC7);}
                 }
-                if(!fieldAttr)fieldAttr=Attr(attributes,"fieldAttributes");
+                if(!fieldAttr)fieldAttr=Attr(packedAttributes,"fieldAttributes");
             }
             return new[]{geom,fieldAttr,surface,ids,weights,lm,gradients};
         }

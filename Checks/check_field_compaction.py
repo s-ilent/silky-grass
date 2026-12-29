@@ -62,7 +62,7 @@ class FieldCompaction(unittest.TestCase):
         self.assertAlmostEqual(n*4/2**20,21.97265625)
     def test_source_contract(self):
         f=(P/'Editor/GrassSurfaceField.cs').read_text();s=(P/'Shaders/GrassField.cginc').read_text();b=(P/'Editor/SilkyGrassBaker.cs').read_text()
-        for token in ('usedMixtures.Count>1','geom[j+1]==geom[k+1] && geom[j+2]==geom[k+2]','if((geom[j+3]&255)==0)continue','words[2*i+1]=geometry[4*i+3]','GraphicsFormat.R16G16_UNorm','GraphicsFormat.R8_UNorm','GraphicsFormat.R8G8_UNorm','GraphicsFormat.R32_SFloat','m.SetVector("_FieldUniformColor"','BaseTextureBytes'):
+        for token in ('usedMixtures.Count>1','geom[j+1]==geom[k+1] && geom[j+2]==geom[k+2]','if((geom[j+3]&255)==0)continue','words[2*i+1]=packedGeometry[4*i+3]','GraphicsFormat.R16G16_UNorm','GraphicsFormat.R8_UNorm','GraphicsFormat.R8G8_UNorm','GraphicsFormat.R32_SFloat','m.SetVector("_FieldUniformColor"','BaseTextureBytes'):
             self.assertIn(token,f)
         for token in ('round(data.y*65535.0)','round(data.w*65535.0)','_FieldUniformAttr','_FieldUniformColor','_FieldAttr.Load','_FieldColor.Load'):
             self.assertIn(token,s)

@@ -71,9 +71,9 @@ class FieldBC5(unittest.TestCase):
         self.assertGreaterEqual(16,4*1*1) # no compression for one cell
     def test_source_contract(self):
         f=(P/'Editor/GrassSurfaceField.cs').read_text();s=(P/'Shaders/GrassField.cginc').read_text()
-        for token in ('GradientErrorLimit=.05f','NormalErrorLimit=15f','tex.GetRawTextureData<byte>()','if(validate!=null && !validate(tex))return null','words[2*i+1]=geometry[4*i+3]','pairs.shape && !sampler.lightmaps.HasDirectional','bytes[i*2]=attributes[i].b;bytes[i*2+1]=attributes[i].a','if(!fieldAttr)fieldAttr=Attr','if(gradients)Save(gradients,"fieldGradients")'):
+        for token in ('GradientErrorLimit=.05f','NormalErrorLimit=15f','tex.GetRawTextureData<byte>()','if(validate!=null && !validate(tex))return null','words[2*i+1]=packedGeometry[4*i+3]','pairs.shape && !sampler.lightmaps.HasDirectional','bytes[i*2]=packedAttributes[i].b;bytes[i*2+1]=packedAttributes[i].a','if(!fieldAttr)fieldAttr=Attr','if(gradients)Save(gradients,"fieldGradients")'):
             self.assertIn(token,f)
-        for token in ('WG_FIELD_GRADIENT_BC5','_FieldGradient.Load(int3(cell,0)).rg*_FieldGradientRange.zw+_FieldGradientRange.xy','attr=float4(_FieldAttributePair.xy,attr.rg)','attr=float4(attr.rg,_FieldAttributePair.xy)','round(data.y*65535.0)','round(data.w*65535.0)'):
+        for token in ('WG_FIELD_GRADIENT_BC5','_FieldGradient.Load(int3(texel,0)).rg*_FieldGradientRange.zw+_FieldGradientRange.xy','attr=float4(_FieldAttributePair.xy,attr.rg)','attr=float4(attr.rg,_FieldAttributePair.xy)','round(data.y*65535.0)','round(data.w*65535.0)'):
             self.assertIn(token,s)
         shader=(P/'Shaders/SilkyGrassField.shader').read_text()
         self.assertEqual(shader.count('#pragma shader_feature_local_vertex _ WG_FIELD_PLANAR WG_FIELD_PLANAR_UNIFORM WG_FIELD_GRADIENT_BC5'),2)

@@ -68,12 +68,12 @@ class SurfaceCompression(unittest.TestCase):
         self.assertEqual(out[12:],out[:4])
     def test_source_contract(self):
         s=(P/'Editor/GrassSurfaceField.cs').read_text()
-        for token in ('color[i].a!=255','(geom[i*4+3]&255)!=0','OpaqueSurface(geom,color)?TextureFormat.DXT1:TextureFormat.BC7','GraphicsFormatUtility.GetGraphicsFormat(format,false)','TextureCompressionQuality.Fast','new Texture2D(w,h,TextureFormat.RGBA32,false,true)','tex.GetRawTextureData<byte>().Length!=bytes','bytes>=(long)width*height*originalBytes','if(colors!=null && !UniformColor)','else surface=Attr(colors,"fieldSurface")','BaseTextureBytes+=SurfaceBlockBytes','if(!accepted && tex)Object.DestroyImmediate(tex)'):
+        for token in ('color[i].a!=255','(geom[i*4+3]&255)!=0','OpaqueSurface(geom,color)?TextureFormat.DXT1:TextureFormat.BC7','GraphicsFormatUtility.GetGraphicsFormat(format,false)','TextureCompressionQuality.Fast','new Texture2D(w,h,TextureFormat.RGBA32,false,true)','tex.GetRawTextureData<byte>().Length!=bytes','bytes>=(long)width*height*originalBytes','if(packedColors!=null && !UniformColor)','else surface=Attr(packedColors,"fieldSurface")','BaseTextureBytes+=SurfaceBlockBytes','if(!accepted && tex)Object.DestroyImmediate(tex)'):
             self.assertIn(token,s)
-        self.assertIn('color=_FieldColor.Load(int3(cell,0));',(P/'Shaders/GrassField.cginc').read_text())
+        self.assertIn('color=_FieldColor.Load(int3(texel,0));',(P/'Shaders/GrassField.cginc').read_text())
         self.assertIn('prototype.SetVector("_FieldSize",new Vector4(plan.width,plan.height,0,0))',(P/'Editor/SilkyGrassBaker.cs').read_text())
         self.assertEqual(s.count('EditorUtility.CompressTexture('),1)
-        self.assertIn('if(!fieldAttr)fieldAttr=Attr(attributes,"fieldAttributes")',s)
-        self.assertIn('ids=Attr(mixtureIds,"fieldMixtureIds")',s)
+        self.assertIn('if(!fieldAttr)fieldAttr=Attr(packedAttributes,"fieldAttributes")',s)
+        self.assertIn('ids=Attr(packedMixtures,"fieldMixtureIds")',s)
 
 if __name__=='__main__': unittest.main(verbosity=2)

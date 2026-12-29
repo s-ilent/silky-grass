@@ -434,6 +434,58 @@ namespace SilkyGrass.Editor.Tests
             Assert.IsFalse(k.planar);Assert.IsFalse(k.attributes);Assert.IsFalse(k.color);
         }
         [Test]
+        public void SparseFieldPackingPreservesExactCellsAndPartialTiles()
+        {
+            const int w=129,h=145;var source=new ushort[w*h*4];
+            foreach(int cell in new[]{0,41*w+27,144*w+128})
+            {source[cell*4]=(ushort)cell;source[cell*4+1]=32768;source[cell*4+2]=12345;source[cell*4+3]=0xABFF;}
+            var layout=GrassSurfaceField.SparseLayout.Choose(w,h,source,1024);Assert.IsNotNull(layout);
+            var packed=layout.Pack(source,w,h,4);int live=0;
+            for(int y=0;y<h;y++)for(int x=0;x<w;x++)
+            {
+                int old=(y*w+x)*4,tile=layout.map[(y/16)*layout.mapWidth+x/16]-1;
+                if(tile<0){Assert.AreEqual(0,source[old+3]&255);continue;}
+                int px=(tile%layout.columns)*16+(x&15),py=(tile/layout.columns)*16+(y&15),index=(py*layout.width+px)*4;
+                for(int c=0;c<4;c++)Assert.AreEqual(source[old+c],packed[index+c]);
+                if((packed[index+3]&255)!=0)live++;
+            }
+            Assert.AreEqual(3,live);
+            Assert.AreEqual(3,Enumerable.Range(0,packed.Length/4).Count(i=>(packed[i*4+3]&255)!=0));
+            Assert.IsNull(GrassSurfaceField.SparseLayout.Choose(16,16,Enumerable.Repeat((ushort)255,16*16*4).ToArray(),1024));
+        }
+        [Test]
+        public void SparseFieldIslandAtlasSurvivesReload()
+        {
+            var s=authoring.settings;s.placementStorage=GrassPlacementStorage.SurfaceField;s.fieldResolution=.25f;
+            s.inheritGroundColor=false;s.clumpDensity=0;s.clumpOrientation=0;
+            if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
+            if(!SystemInfo.IsFormatSupported(UnityEngine.Experimental.Rendering.GraphicsFormat.R16_UNorm,UnityEngine.Experimental.Rendering.FormatUsage.Sample) ||
+               !SystemInfo.IsFormatSupported(UnityEngine.Experimental.Rendering.GraphicsFormat.R16G16_UNorm,UnityEngine.Experimental.Rendering.FormatUsage.Sample))Assert.Ignore("Requires R16/RG16 sampling");
+            if(!SystemInfo.supportsAsyncGPUReadback)Assert.Ignore("Requires raw texture readback");
+            var ground=authoring.surfaces[0];ground.transform.localScale=new Vector3(4,1,4);
+            var other=Object.Instantiate(ground);other.transform.position=new Vector3(64,0,64);
+            authoring.surfaces=new[]{ground,other};Save();var patch=Bake();
+            void Verify(GrassPatch p)
+            {
+                var map=p.generated.OfType<Texture2D>().Single(t=>t.name=="fieldTileMap");
+                var geo=p.generated.OfType<Texture2D>().Single(t=>t.name=="fieldGeometry");
+                Assert.AreEqual(17,map.width);Assert.AreEqual(17,map.height);
+                Assert.AreEqual(32,geo.width);Assert.AreEqual(16,geo.height);
+                var ids=GrassStorageDiagnostics.ReadRaw<ushort>(map);
+                Assert.AreEqual(1,ids[0]);Assert.AreEqual(2,ids[288]);Assert.AreEqual(0,ids[144]);
+                Assert.AreEqual(2,ids.Count(id=>id!=0));
+                var words=GrassStorageDiagnostics.ReadRaw<ushort>(geo);
+                Assert.AreEqual(512,Enumerable.Range(0,words.Length/2).Count(i=>(words[i*2+1]&255)!=0));
+                foreach(var m in p.Materials(false))
+                {
+                    Assert.IsTrue(m.IsKeywordEnabled("WG_FIELD_SPARSE"));Assert.AreEqual(map,m.GetTexture("_FieldTileMap"));
+                    Assert.AreEqual(1,m.GetFloat("_FieldTileShift"));Assert.AreEqual(272,m.GetVector("_FieldSize").x);
+                    Assert.AreEqual(272,m.GetVector("_FieldSize").y);Assert.IsFalse(m.enableInstancing);
+                }
+            }
+            Verify(patch);Save();Reload();Verify(GrassSceneAuthoring.OwnedPatch(authoring));
+        }
+        [Test]
         public void FieldConstantStorageSurvivesSceneReload()
         {
             var s=authoring.settings;s.placementStorage=GrassPlacementStorage.SurfaceField;s.inheritGroundColor=true;s.sampleAlbedoTexture=false;

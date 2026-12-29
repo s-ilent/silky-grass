@@ -75,6 +75,8 @@ class Filtering(unittest.TestCase):
             for section in ('PROPERTIES','SHAPE','TINT'):
                 source=re.sub(r'^ *// SG_FIELD_PAIR_'+section+r'_BEGIN\n.*?^ *// SG_FIELD_PAIR_'+section+r'_END\n','',source,flags=re.M|re.S)
             source=source.replace('            #pragma shader_feature_local_vertex _ WG_FIELD_PAIR\n','')
+            # Ignore only the sparse-address metadata declaration and variant pragma.
+            source=source.replace('        [HideInInspector] _FieldTileMap("Sparse tile addresses",2D)="black" {}\n','').replace('        [HideInInspector] _FieldTileShift("Sparse atlas column shift",Float)=0\n','').replace('            #pragma shader_feature_local_vertex _ WG_FIELD_SPARSE\n','')
             self.assertEqual(hashlib.sha256(forward_only(source).replace("SilkyGrass","WorldGrass").replace("Silky Grass","World Grass").replace("silky-grass","world-grass").replace("SG_","WG_").encode()).hexdigest(),digest,name)
             if name.endswith('.shader'):
                 self.assertNotIn('_SpecularModel',s)
