@@ -263,6 +263,44 @@ namespace SilkyGrass.Editor.Tests
             Verify(patch);Save();Reload();Verify(GrassSceneAuthoring.OwnedPatch(authoring));
         }
         [Test]
+        public void LargeRibbonCarriersShareAcrossSystemsWithoutSharingOwnership()
+        {
+            var settings=authoring.settings;settings.placementStorage=GrassPlacementStorage.SurfaceField;
+            if(GrassSurfaceField.Unsupported(settings)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(settings));
+            if(!SystemInfo.supports32bitsIndexBuffer)Assert.Ignore("Requires 32-bit mesh indices.");
+            settings.density=512;settings.nearDistance=12;settings.midDistance=24;settings.farDistance=48;
+            authoring.surfaces[0].transform.localScale=new Vector3(24,1,24);
+            var other=new GameObject("Other system").AddComponent<SilkyGrassAuthoring>();
+            other.settings=JsonUtility.FromJson<GrassSettings>(JsonUtility.ToJson(settings));
+            other.surfaces=authoring.surfaces;other.includeChildren=false;Save();
+            var first=Bake();Save();
+            GrassSceneAuthoring.Build(other,null,folder+"/Other.asset");
+            var second=GrassSceneAuthoring.OwnedPatch(other);
+            Assert.IsNotNull(second);Assert.AreNotEqual(first,second);
+            var shared=first.generated.OfType<Mesh>().Where(GrassCarrierCache.IsShared).ToArray();
+            Assert.IsNotEmpty(shared,"Expected large project-shared ribbon carriers.");
+            CollectionAssert.AreEquivalent(shared,second.generated.OfType<Mesh>().Where(GrassCarrierCache.IsShared));
+            Assert.IsFalse(first.generated.OfType<Material>().Intersect(second.generated.OfType<Material>()).Any());
+            Assert.AreEqual(authoring.transform,first.FindOutput().transform.parent);
+            var otherOutput=second.FindOutput();Assert.AreEqual(other.transform,otherOutput.transform.parent);
+            Save();
+            // A duplicated hierarchy still has private materials and must be rejected,
+            // while another system with the same meshes is not a duplicate.
+            var copy=Object.Instantiate(first.FindOutput());copy.name="Copied output";
+            Assert.Throws<InvalidOperationException>(()=>first.FindOutput());Object.DestroyImmediate(copy);
+            var old=first.generated.ToArray();Bake();Assert.AreSame(otherOutput,second.FindOutput());
+            Assert.IsTrue(shared.All(m=>m && GrassCarrierCache.IsShared(m)));
+            Reload();first=GrassSceneAuthoring.OwnedPatch(Object.FindObjectsOfType<SilkyGrassAuthoring>().Single(a=>a.name=="System"));
+            second=GrassSceneAuthoring.OwnedPatch(Object.FindObjectsOfType<SilkyGrassAuthoring>().Single(a=>a.name=="Other system"));
+            Assert.IsNotNull(first);Assert.IsNotNull(second);
+            first.RetireAfterSceneSave(Active);CollectionAssert.AreEquivalent(old,first.generated);
+            first.RemoveGrass();Save();first.RetireAfterSceneSave(Active);
+            Assert.IsFalse(first.HasBake);Assert.IsTrue(second.OutputIsCurrent(second.FindOutput()));
+            Assert.IsTrue(shared.All(m=>m && GrassCarrierCache.IsShared(m)));
+            var unused=(Mesh[])CleanupMethod("UnusedCarriers").Invoke(null,null);
+            Assert.IsFalse(unused.Intersect(shared).Any(),"Another system still references these carriers.");
+        }
+        [Test]
         public void TriangleDispatchGroupsKeepExactIndexBudget()
         {
             var windows=new[]{

@@ -110,6 +110,8 @@ namespace SilkyGrass.Editor
         {
             public GrassSettings s; public Shader shader; public GameObject root;
             public readonly List<Object> pending=new List<Object>();
+            public bool shareProjectCarriers;
+            public int sharedCarrierHits,sharedCarrierCreated;
             public GrassAggregateBuilder aggregate;
             public GrassGroundLightmap lightmaps;
             public List<Block> blocks=new List<Block>(); public Texture2D roots, headers, surface, normals, traits, palette, exposure, bakedLight;
@@ -317,9 +319,19 @@ namespace SilkyGrass.Editor
             public Mesh SharedCarrier(int lod,int slots,bool large=false)
             {
                 // Identical code/topology streams across regions, draw offsets and materials.
-                // Keep meshes private to a generation so retirement never affects another patch.
                 string key=$"shared_{family}_{customId}_{lod}_{slots}";
-                return Carrier(lod,slots,new Bounds(Vector3.zero,Vector3.one),key,large);
+                var bounds=new Bounds(Vector3.zero,Vector3.one);
+                if(!shareProjectCarriers || !large || family!=GrassGeometryFamily.Ribbon || !GrassCarrierCache.Eligible(lod,slots))
+                    return Carrier(lod,slots,bounds,key,large);
+                if(meshes.TryGetValue(key,out var existing))return existing;
+                var mesh=GrassCarrierCache.GetOrCreate(lod,slots,()=>BuildMesh(lod,slots,bounds,null,large),out bool reused);
+                if(GrassCarrierCache.IsShared(mesh))
+                {
+                    if(reused){sharedCarrierHits++;carrierVertices+=mesh.vertexCount;carrierIndices+=mesh.GetIndexCount(0);}
+                    else sharedCarrierCreated++;
+                }
+                else Save(mesh,"carrier_"+key);
+                meshes.Add(key,mesh);return mesh;
             }
             Mesh BuildMesh(int lod,int slots,Bounds bounds,List<(Root r,int rank,int id)> baked,bool large=false)
             {
@@ -980,7 +992,7 @@ namespace SilkyGrass.Editor
             bool committed=false;
             try
             {
-                b.root=new GameObject(patch.name);b.root.SetActive(false);
+                b.root=new GameObject(patch.name);b.root.SetActive(false);b.shareProjectCarriers=patch.SceneManaged;
                 double packBegin=bakeClock.Elapsed.TotalSeconds;
                 progress?.Invoke("Packing surface field textures",.6f);var textures=field.Textures(b.pending);
                 double packSeconds=bakeClock.Elapsed.TotalSeconds-packBegin;
@@ -1091,7 +1103,7 @@ namespace SilkyGrass.Editor
             bool committed=false;
             try
             {
-                b.root=new GameObject(patch.name);b.root.SetActive(false);b.useTraits=false;
+                b.root=new GameObject(patch.name);b.root.SetActive(false);b.useTraits=false;b.shareProjectCarriers=patch.SceneManaged;
                 var group=b.Group("Triangle Records",b.root.transform);
                 var packed=triangles.PackRecords();
                 var records=b.FloatTexture(packed.records,"triangleRecords");
@@ -1197,16 +1209,18 @@ namespace SilkyGrass.Editor
         }
         static void LogDispatch(Baker b,GrassPatch patch,long legacyDraws,long logicalVertices)
         {
-            long carrierBytes=0;
-            foreach(var mesh in b.pending.OfType<Mesh>())
+            long carrierBytes=0,sharedBytes=0;
+            foreach(var mesh in patch.generated.OfType<Mesh>().Distinct())
             {
-                for(int stream=0;stream<mesh.vertexBufferCount;stream++)carrierBytes+=(long)mesh.vertexCount*mesh.GetVertexBufferStride(stream);
-                for(int sub=0;sub<mesh.subMeshCount;sub++)carrierBytes+=(long)mesh.GetIndexCount(sub)*(mesh.indexFormat==IndexFormat.UInt16?2:4);
+                long bytes=0;
+                for(int stream=0;stream<mesh.vertexBufferCount;stream++)bytes+=(long)mesh.vertexCount*mesh.GetVertexBufferStride(stream);
+                for(int sub=0;sub<mesh.subMeshCount;sub++)bytes+=(long)mesh.GetIndexCount(sub)*(mesh.indexFormat==IndexFormat.UInt16?2:4);
+                carrierBytes+=bytes;if(GrassCarrierCache.IsShared(mesh))sharedBytes+=bytes;
             }
             string path=AssetDatabase.GetAssetPath(patch);
             string editorSize=System.IO.File.Exists(path)?$"{new System.IO.FileInfo(path).Length/1048576.0:F2} MiB":"unavailable";
             Debug.Log($"Silky Grass dispatch: {legacyDraws:N0} equivalent 16-bit rectangle renderers -> {b.rendererCount:N0} current renderers; {logicalVertices:N0} logical -> {b.submittedSlots:N0} allocated vertices before culling, {b.carrierVertices:N0} unique carrier vertices. This is not a measured frame batch count.",b.root);
-            Debug.Log($"Silky Grass storage: {carrierBytes/1048576.0:F2} MiB current carrier vertex/index payload; editor asset {editorSize}; {patch.retired?.Count(o=>o!=null)??0} retired subassets pending safe cleanup. Editor asset size is not the VRChat bundle size.",b.root);
+            Debug.Log($"Silky Grass storage: {carrierBytes/1048576.0:F2} MiB current carrier vertex/index payload ({sharedBytes/1048576.0:F2} MiB project-shared, {b.sharedCarrierHits} reused / {b.sharedCarrierCreated} new shared meshes); editor asset {editorSize}; {patch.retired?.Count(o=>o!=null)??0} retired subassets pending safe cleanup. Editor asset size is not the VRChat bundle size.",b.root);
         }
         static void Rollback(Baker b,GrassPatch patch)
         {

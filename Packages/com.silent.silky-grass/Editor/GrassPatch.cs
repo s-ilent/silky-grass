@@ -129,10 +129,31 @@ namespace SilkyGrass.Editor
             copy.exclusionVolumes=ResolveRequired(exclusionIds??Array.Empty<string>(),"grass blockers");
             return copy;
         }
+        // Shared carrier geometry cannot identify a patch. Private meshes and
+        // generation-local materials still can, including copied or retired output.
+        internal sealed class OutputReferences
+        {
+            internal readonly HashSet<Mesh> meshes,privateMeshes;
+            internal readonly HashSet<Material> materials;
+            internal OutputReferences(IEnumerable<Object> assets)
+            {
+                meshes=new HashSet<Mesh>(assets.OfType<Mesh>().Where(m=>m));
+                privateMeshes=new HashSet<Mesh>(meshes.Where(m=>!GrassCarrierCache.IsExternal(m)));
+                materials=new HashSet<Material>(assets.OfType<Material>().Where(m=>m));
+            }
+            internal bool Matches(MeshFilter filter)
+            {
+                if(!filter)return false;
+                if(privateMeshes.Contains(filter.sharedMesh))return true;
+                var renderer=filter.GetComponent<MeshRenderer>();
+                return renderer && renderer.sharedMaterials.Any(materials.Contains);
+            }
+        }
+        internal OutputReferences References()=>new OutputReferences(AllGenerated);
         internal GameObject FindOutput()
         {
-            var meshes=new HashSet<Mesh>(AllGenerated.OfType<Mesh>());
-            if(meshes.Count==0)return null;
+            var references=References();var meshes=references.meshes;
+            if(meshes.Count==0 && references.materials.Count==0)return null;
             var roots=new HashSet<GameObject>();
             var owner=SceneManaged?SceneOwner:null;
             for(int i=0;i<SceneManager.sceneCount;i++)
@@ -141,7 +162,11 @@ namespace SilkyGrass.Editor
                 foreach(var go in scene.GetRootGameObjects())
                 foreach(var f in go.GetComponentsInChildren<MeshFilter>(true))
                 {
-                    if(!meshes.Contains(f.sharedMesh))continue;
+                    // Within the actual owner, also detect an edited generated child
+                    // whose materials have all been replaced. Exclude nested systems.
+                    bool ownerCarrier=owner && meshes.Contains(f.sharedMesh) &&
+                        f.GetComponentInParent<SilkyGrassAuthoring>(true)==owner;
+                    if(!references.Matches(f) && !ownerCarrier)continue;
                     // The generated container is either a direct child of its owning
                     // system or a legacy scene root. Never select the owner itself.
                     var t=f.transform;
@@ -150,9 +175,9 @@ namespace SilkyGrass.Editor
                 }
             }
             if(roots.Count==0)return null;
-            if(roots.Count!=1)throw new InvalidOperationException("This patch's meshes are used by more than one generated hierarchy. Remove copied grass output before rebuilding.");
+            if(roots.Count!=1)throw new InvalidOperationException("This patch's private meshes or materials are used by more than one generated hierarchy. Remove copied grass output before rebuilding.");
             var output=roots.First();
-            var materials=new HashSet<Material>(AllGenerated.OfType<Material>());
+            var materials=references.materials;
             if(output.scene.path!=ScenePath || output.GetComponentsInChildren<MeshFilter>(true).Any(f=>!meshes.Contains(f.sharedMesh)) ||
                 output.GetComponentsInChildren<Renderer>(true).Any(r=>r.sharedMaterials.Any(m=>!materials.Contains(m))) ||
                 output.GetComponentsInChildren<Component>(true).Any(c=>!(c is Transform || c is MeshFilter || c is MeshRenderer)))
@@ -210,10 +235,18 @@ namespace SilkyGrass.Editor
                     output.transform.SetParent(owner.transform,true);
                     foreach(var entry in sharedBounds)FitCarrierBounds(entry.transform,entry.bounds);
                 }
+                // Cache meshes are already persistent main assets, not objects owned
+                // by this generation. Track their references for exact recovery, but
+                // never add them as sub-assets or destroy them in rollback/retirement.
+                var privateAssets=new HashSet<Object>(pending);
+                var sharedMeshes=output.GetComponentsInChildren<MeshFilter>(true).Select(f=>f.sharedMesh)
+                    .Where(m=>m && !privateAssets.Contains(m)).Distinct().ToArray();
+                if(sharedMeshes.Any(m=>!GrassCarrierCache.IsShared(m)))
+                    throw new InvalidOperationException("Unexpected external mesh in grass bake.");
                 StorePending(pending,false);
                 RememberCurrent();
                 retired=(retired??Array.Empty<Object>()).Concat(old??Array.Empty<Object>()).Distinct().ToArray();
-                generated=pending.ToArray();bakedRecipe=Recipe;bakedSourceFingerprint=sourceFingerprint;bakedHierarchy=HierarchySignature(output);bakedInheritGroundColor=settings.inheritGroundColor;rootCount=roots;blockCount=blocks;rendererCount=renderers;
+                generated=pending.Concat(sharedMeshes.Cast<Object>()).ToArray();bakedRecipe=Recipe;bakedSourceFingerprint=sourceFingerprint;bakedHierarchy=HierarchySignature(output);bakedInheritGroundColor=settings.inheritGroundColor;rootCount=roots;blockCount=blocks;rendererCount=renderers;
                 EditorUtility.SetDirty(this);AssetDatabase.SaveAssetIfDirty(this);
             }
             catch

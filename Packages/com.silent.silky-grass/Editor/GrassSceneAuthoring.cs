@@ -31,8 +31,8 @@ namespace SilkyGrass.Editor
         // Only used on explicit Build, never in the inspector's repaint path.
         static bool UsesGeneratedChild(SilkyGrassAuthoring a,GrassPatch p)
         {
-            var meshes=new HashSet<Mesh>(p.AllGenerated.OfType<Mesh>());
-            return meshes.Count>0 && a.GetComponentsInChildren<MeshFilter>(true).Any(f=>meshes.Contains(f.sharedMesh));
+            var references=p.References();
+            return a.GetComponentsInChildren<MeshFilter>(true).Any(references.Matches);
         }
         static bool CanRecover(SilkyGrassAuthoring a,GrassPatch p,bool explicitlySelected=false)
         {
@@ -95,8 +95,8 @@ namespace SilkyGrass.Editor
             var linked=a.outputAsset as GrassPatch;
             if(linked && linked.ScenePath!=a.gameObject.scene.path)
             {
-                var meshes=new HashSet<Mesh>(linked.generated.Concat(linked.retired??Array.Empty<Object>()).OfType<Mesh>());
-                if(a.gameObject.scene.GetRootGameObjects().Any(go=>go.GetComponentsInChildren<MeshFilter>(true).Any(f=>meshes.Contains(f.sharedMesh))))
+                var references=linked.References();
+                if(a.gameObject.scene.GetRootGameObjects().Any(go=>go.GetComponentsInChildren<MeshFilter>(true).Any(references.Matches)))
                     return "This copied scene contains grass from another scene. Remove the copied generated grass root before building separate data.";
             }
             if(GrassPatch.Filters(surfaces,a.includeChildren).Length+GrassPatch.Terrains(surfaces,a.includeChildren).Length==0)return "Add a mesh with a MeshFilter and MeshRenderer, or a Terrain with TerrainData.";
@@ -104,8 +104,7 @@ namespace SilkyGrass.Editor
             // duplicate of the system may carry a copy of another owner's output.
             if(linked && linked!=OwnedPatch(a) && !CanRecover(a,linked))
             {
-                var meshes=new HashSet<Mesh>(linked.AllGenerated.OfType<Mesh>());
-                if(a.GetComponentsInChildren<MeshFilter>(true).Any(f=>meshes.Contains(f.sharedMesh)))
+                if(UsesGeneratedChild(a,linked))
                     return "This duplicated system contains copied grass output. Remove its generated child before building independent data.";
             }
             if(a.GetComponentsInParent<MeshFilter>(true).Any(GrassPatch.IsGrass))return "Keep the authoring component outside generated grass hierarchies.";
@@ -129,8 +128,8 @@ namespace SilkyGrass.Editor
                 if(!p && CanRecover(a,a.outputAsset as GrassPatch))p=a.outputAsset as GrassPatch;
                 if(!p)
                 {
-                    var childMeshes=new HashSet<Mesh>(a.GetComponentsInChildren<MeshFilter>(true).Select(f=>f.sharedMesh).Where(m=>m));
-                    var attached=patches.Where(x=>x.AllGenerated.OfType<Mesh>().Any(childMeshes.Contains)).ToArray();
+                    var children=a.GetComponentsInChildren<MeshFilter>(true);
+                    var attached=patches.Where(x=>children.Any(x.References().Matches)).ToArray();
                     if(attached.Length>1)throw new InvalidOperationException("More than one existing grass asset is attached to this system. Resolve the conflicting generated children first.");
                     if(attached.Length==1)
                     {
