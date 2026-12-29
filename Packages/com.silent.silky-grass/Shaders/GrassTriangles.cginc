@@ -9,6 +9,8 @@ Texture2D<float4> _TriRecords, _TriHeaders, _TriWork;
 float4 _TriGrid;    // region tile origin XZ, width, height
 float4 _TriAtlas;   // record, header and work atlas widths; peak work blocks/tile
 float4 _TriWindow;  // relative tile rectangle XZ, width, draw slot offset
+float4 _TriDispatch; // window offset atlas width (0 = rectangle), total slots (0 = old bake)
+Texture2D<float4> _TriWindowMap;
 float4 _TriControl; // work block capacity, root offset, clump size, clump density
 float4 _FieldLattice; // negative descriptor offset (0 = legacy), global seed halves, minimum height
 float4 _FieldClump;
@@ -46,13 +48,20 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     float outer=_Distances[lod];
     if(dot(delta,delta)>(outer+tile*1.415)*(outer+tile*1.415))return false;
     uint index=slot+(uint)_TriWindow.w;
+    if(_TriDispatch.y>0 && index>=(uint)_TriDispatch.y)return false;
     uint lodShift=2u*lod;
     uint stride=1u<<lodShift,blockShift=(uint)firstbithigh((uint)_TriControl.x)-lodShift;
     uint perBlock=1u<<blockShift,peak=(uint)_TriAtlas.w;
     uint linearBlock=index>>blockShift;
     uint tileSlot=linearBlock/peak,width=(uint)abs(_TriWindow.z);
-    int2 cell=int2(tileSlot%width,tileSlot/width);
-    if(_TriWindow.z>0)cell+=(int2)floor(local/tile)+(int2)_TriWindow.xy;
+    int2 cell;
+    UNITY_BRANCH if(_TriDispatch.x>0)
+        cell=(int2)floor(local/tile)+(int2)TriLoad(_TriWindowMap,(uint)_TriDispatch.x,tileSlot).xy;
+    else
+    {
+        cell=int2(tileSlot%width,tileSlot/width);
+        if(_TriWindow.z>0)cell+=(int2)floor(local/tile)+(int2)_TriWindow.xy;
+    }
     if(any(cell<0)||any(cell>=(int2)_TriGrid.zw))return false;
     // Coherent rejection of a tile expanded by one tile on either side.
     float2 low=float2(cell)*tile-local-tile,high=low+3*tile;

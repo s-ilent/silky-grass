@@ -237,6 +237,22 @@ namespace SilkyGrass.Editor
             return result.ToArray();
         }
         internal static bool DirectWindow(int width,int height,IEnumerable<GrassSurfaceField.Window> ring)=>(long)width*height<ring.Sum(w=>w.Slots);
+        internal static IEnumerable<GrassSurfaceField.Window[]> DispatchGroups(IEnumerable<GrassSurfaceField.Window> windows,int peak,int capacity)
+        {
+            foreach(var lodGroup in windows.GroupBy(w=>w.lod))
+            {
+                long multiplier=(long)peak*(capacity>>(2*lodGroup.Key));
+                var group=new List<GrassSurfaceField.Window>();long slots=0;
+                foreach(var w in lodGroup)
+                {
+                    long n=w.Slots*multiplier;
+                    if(group.Count>0 && slots+n>=MaxExactIndex)
+                    {yield return group.ToArray();group.Clear();slots=0;}
+                    group.Add(w);slots+=n;
+                }
+                if(group.Count>0)yield return group.ToArray();
+            }
+        }
         internal struct CarrierCost
         {
             internal long vertices,draws,atlasTexels;
@@ -256,14 +272,24 @@ namespace SilkyGrass.Editor
             var cost=new CarrierCost{valid=work<MaxExactIndex};
             if(!cost.valid)return cost;
             cost.atlasTexels=AtlasTexels(width*height)+AtlasTexels((int)work);
-            foreach(var w in BucketWindows(width,height,rings))
+            foreach(var lodGroup in DispatchGroups(BucketWindows(width,height,rings),peak,bucket.capacity))
             {
-                int v=verticesPerRoot[w.lod],maxSlots=vertexLimit/v;
-                long slots=w.Slots*peak*(bucket.capacity>>(2*w.lod));
-                if(slots>=MaxExactIndex || maxSlots<=0){cost.valid=false;return cost;}
-                cost.vertices+=slots*v;cost.draws+=(slots+maxSlots-1)/maxSlots;
+                int lod=lodGroup[0].lod,v=verticesPerRoot[lod],maxSlots=vertexLimit/v;
+                long tiles=lodGroup.Sum(w=>w.Slots),slots=tiles*peak*(bucket.capacity>>(2*lod));
+                if(slots>=MaxExactIndex || slots<1 || maxSlots<=0){cost.valid=false;return cost;}
+                int draws=GrassSurfaceField.CarrierDraws(slots,v,vertexLimit);
+                int count=GrassSurfaceField.CarrierSlots(slots,v,vertexLimit);
+                cost.vertices+=(long)draws*count*v;cost.draws+=draws;
+                // Conservative: shared window tables are counted per bucket here.
+                if(lodGroup.Length>1)cost.atlasTexels+=AtlasTexels((int)tiles);
             }
             return cost;
+        }
+        static long ExtraDrawBudget(long vertices,long baseline,bool complexPlant)
+        {
+            if(vertices<=baseline/4)return 3;
+            if(complexPlant && vertices<=baseline/2)return 2;
+            return 0;
         }
         // At most one disjoint split per original region/capacity/profile. Try
         // spatial and occupancy splits, but retain the original if the actual
@@ -285,9 +311,10 @@ namespace SilkyGrass.Editor
                 var cost=new CarrierCost{valid=true,vertices=ca.vertices+cb.vertices,draws=ca.draws+cb.draws,atlasTexels=ca.atlasTexels+cb.atlasTexels};
                 if(baseline.valid)
                 {
-                    // No extra grass draws. Expensive plants may trade at most two
-                    // additional draws for a >=50% reduction in submitted vertices.
-                    long extra=complexPlant && cost.vertices*2<=baseline.vertices?2:0;
+                    // Large carriers can collapse a region to three LOD draws.
+                    // Do not force a widely separated island or occupancy hotspot
+                    // back into an enormous padded buffer merely to save three draws.
+                    long extra=ExtraDrawBudget(cost.vertices,baseline.vertices,complexPlant);
                     if(cost.draws>baseline.draws+extra || cost.atlasTexels>baseline.atlasTexels*2)return;
                     if(cost.vertices*100>baseline.vertices*85)return;
                 }
@@ -364,7 +391,7 @@ namespace SilkyGrass.Editor
                     var candidate=Evaluate(blocks,windows,vertices,vertexLimit,complexPlant);
                     var c=candidate.cost;var b=baseline.cost;
                     if(!c.valid)continue;
-                    long extra=complexPlant && c.vertices*2<=b.vertices?2:0;
+                    long extra=ExtraDrawBudget(c.vertices,b.vertices,complexPlant);
                     if(b.valid && (c.draws>b.draws+extra || c.atlasTexels>b.atlasTexels*2))continue;
                     if(!best.cost.valid || c.vertices<best.cost.vertices ||
                         (c.vertices==best.cost.vertices && (c.draws<best.cost.draws ||
@@ -373,13 +400,13 @@ namespace SilkyGrass.Editor
             }
             return best;
         }
-        internal IEnumerable<PackedBucket> Pack(Func<int,Vector3> distances,Func<int,int,int> verticesPerRoot,int vertexLimit,Func<int,bool> complexPlant)
+        internal IEnumerable<PackedBucket> Pack(Func<int,Vector3> distances,Func<int,int,int> verticesPerRoot,Func<int,int> vertexLimit,Func<int,bool> complexPlant)
         {
             workCount=0;
             foreach(var source in ranges.Values.OrderBy(b=>b.profile).ThenBy(b=>b.region.x).ThenBy(b=>b.region.y))
             {
                 var vertices=Enumerable.Range(0,3).Select(lod=>verticesPerRoot(source.profile,lod)).ToArray();
-                var plan=PlanRanges(source,distances(source.profile),vertices,vertexLimit,complexPlant(source.profile));
+                var plan=PlanRanges(source,distances(source.profile),vertices,vertexLimit(source.profile),complexPlant(source.profile));
                 if(!plan.cost.valid)throw new InvalidOperationException("Triangle camera window exceeds its candidate precision budget. Reduce density or visibility distances.");
                 foreach(var bucket in plan.buckets)
                 {

@@ -28,6 +28,7 @@ float4 _FieldPaintRect;
 float _FieldPaintInitial;
 #endif
 float4 _FieldWindow; // camera-relative coarse grid rectangle origin, width, draw start
+float4 _FieldDispatch; // ring edge, ring hole, total logical slots (0 = old bake), reserved
 uint FieldHash(int2 coord,uint seed)
 {
     return Hash(asuint(coord.x)*0x9e3779b9u ^ asuint(coord.y)*0x85ebca6bu ^ seed);
@@ -53,7 +54,24 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     int2 cameraCell=0;
     if(_FieldWindow.z>0)cameraCell=(int2)floor(localCamera/(spacing*step));
     uint index=slot+(uint)_FieldWindow.w, width=(uint)abs(_FieldWindow.z);
-    int2 logical=(cameraCell+(int2)_FieldWindow.xy+int2(index%width,index/width))*step;
+    if(_FieldDispatch.z>0 && index>=(uint)_FieldDispatch.z)return false;
+    int2 origin=(int2)_FieldWindow.xy;
+    // All four disjoint strips in one draw range. Choose the rectangle
+    // before division; each index addresses exactly the old logical cell.
+    UNITY_BRANCH if(_FieldDispatch.x>0)
+    {
+        uint edge=(uint)_FieldDispatch.x,hole=(uint)_FieldDispatch.y;
+        uint strip=width*edge;
+        bool wide=index<2u*strip;
+        uint offset=wide?index:index-2u*strip;
+        uint span=wide?strip:edge*hole;
+        bool second=offset>=span;
+        index=second?offset-span:offset;
+        uint gap=edge+hole;
+        origin+=int2(!wide && second?gap:0,wide?(second?gap:0):edge);
+        width=wide?width:edge;
+    }
+    int2 logical=(cameraCell+origin+int2(index%width,index/width))*step;
     uint seed=(uint)_FieldLattice.y | ((uint)_FieldLattice.z<<16);
     // A deterministic XOR permutation within each 4x4 fine-cell group preserves
     // all 16 near roots, 4 middle roots and 1 far root, with identical positions.

@@ -66,7 +66,11 @@ class Filtering(unittest.TestCase):
         self.assertLess(abs(filtered(v,l,n(eps),g,8,0)-filtered(v,l,n(-eps),g,8,0)),1e-5)
     def test_source_isolation(self):
         for name,digest in json.loads((Path(__file__).parent/'specular_preview21_sha256.json').read_text()).items():
-            s=(P/'Shaders'/name).read_text();self.assertEqual(hashlib.sha256(forward_only(s).replace("SilkyGrass","WorldGrass").replace("Silky Grass","World Grass").replace("silky-grass","world-grass").replace("SG_","WG_").encode()).hexdigest(),digest,name)
+            s=(P/'Shaders'/name).read_text()
+            # Dispatch is placement metadata only. Retain the historic digest of
+            # the actual forward program and every other shader property.
+            source=s.replace('        [HideInInspector] _FieldDispatch("Field dispatch",Vector)=(0,0,0,0)\n','').replace('        [HideInInspector] _TriDispatch("Triangle dispatch",Vector)=(0,0,0,0)\n','').replace('        [HideInInspector] _TriWindowMap("Triangle window offsets",2D)="black" {}\n','')
+            self.assertEqual(hashlib.sha256(forward_only(source).replace("SilkyGrass","WorldGrass").replace("Silky Grass","World Grass").replace("silky-grass","world-grass").replace("SG_","WG_").encode()).hexdigest(),digest,name)
             if name.endswith('.shader'):
                 self.assertNotIn('_SpecularModel',s)
                 self.assertEqual(s.count('GrassVegetationSpecular('),1)

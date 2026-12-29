@@ -44,6 +44,39 @@ namespace SilkyGrass.Editor
             public bool direct;
             public long Slots=>(long)width*height;
         }
+        // Production carriers are indexed ordinary meshes, not hardware instances.
+        // Preserve the 16-bit comparison backends; larger meshes are used only by
+        // procedural fields and triangle records on 32-bit index capable hardware.
+        internal const int FieldRibbonVertexLimit=524288;
+        internal const int FieldPlantVertexLimit=131072;
+        internal const int TriangleVertexLimit=262144;
+        internal static int ProductionVertexLimit(int requested)=>SystemInfo.supports32bitsIndexBuffer?requested:65535;
+        internal static int CarrierDraws(long slots,int verticesPerRoot,int vertexLimit)
+        {
+            int capacity=vertexLimit/verticesPerRoot;
+            if(capacity<1 || slots<1)throw new InvalidOperationException("Invalid procedural carrier range.");
+            return checked((int)((slots+capacity-1)/capacity));
+        }
+        internal static int CarrierSlots(long slots,int verticesPerRoot,int vertexLimit)
+        {
+            int draws=CarrierDraws(slots,verticesPerRoot,vertexLimit);
+            return checked((int)((slots+draws-1)/draws));
+        }
+        // Windows() emits either a single rectangle or the four disjoint strips
+        // of a square ring in top/bottom/left/right order. Match that order in HLSL.
+        internal static Vector2Int RingDimensions(Window[] ring)
+        {
+            if(ring.Length==1)return Vector2Int.zero;
+            if(ring.Length!=4 || ring.Any(w=>w.direct))throw new InvalidOperationException("Unexpected surface field window layout.");
+            int edge=ring[0].height,hole=ring[2].height,side=ring[0].width;
+            if(edge<=0 || hole<=0 || side!=2*edge+hole ||
+                ring[1].width!=side || ring[1].height!=edge || ring[2].width!=edge || ring[3].width!=edge || ring[3].height!=hole ||
+                ring[1].x!=ring[0].x || ring[1].z!=ring[0].z+edge+hole ||
+                ring[2].x!=ring[0].x || ring[2].z!=ring[0].z+edge ||
+                ring[3].x!=ring[0].x+edge+hole || ring[3].z!=ring[2].z)
+                throw new InvalidOperationException("Invalid surface field ring.");
+            return new Vector2Int(edge,hole);
+        }
         internal sealed class Plan
         {
             internal int width,height;

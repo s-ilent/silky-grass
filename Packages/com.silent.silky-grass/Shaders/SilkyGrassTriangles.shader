@@ -93,6 +93,8 @@ Shader "Silky Grass/Opaque Triangle Records"
         [HideInInspector] _TriGrid("Tile grid",Vector)=(0,0,1,1)
         [HideInInspector] _TriAtlas("Atlas widths and peak",Vector)=(1,1,1,1)
         [HideInInspector] _TriWindow("Camera window",Vector)=(0,0,1,0)
+        [HideInInspector] _TriDispatch("Triangle dispatch",Vector)=(0,0,0,0)
+        [HideInInspector] _TriWindowMap("Triangle window offsets",2D)="black" {}
         [HideInInspector] _TriControl("Work capacity and clumping",Vector)=(16,0,1.2,.2)
         [HideInInspector] _FieldLattice("Field lattice",Vector)=(.05,0,0,.09)
         [HideInInspector] _FieldClump("Field clump",Vector)=(0,0,0,0)

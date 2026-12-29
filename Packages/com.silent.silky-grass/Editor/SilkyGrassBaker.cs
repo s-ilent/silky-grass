@@ -14,6 +14,7 @@ namespace SilkyGrass.Editor
     public static class SilkyGrassBaker
     {
         const string Folder="Assets/Grass Patches";
+        // Legacy comparison and baked backends retain their original 16-bit carrier budget.
         const int AtlasWidth=1024, MaxCarrierVertices=65535;
         const float NaturalBend=.22f;
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
@@ -306,42 +307,56 @@ namespace SilkyGrass.Editor
             static void Setup(Texture2D t){t.filterMode=FilterMode.Point;t.wrapMode=TextureWrapMode.Clamp;t.anisoLevel=0;}
             static int Height(int count,int width)
             { int h=Mathf.Max(1,(count+width-1)/width);if(width>SystemInfo.maxTextureSize||h>SystemInfo.maxTextureSize)throw new InvalidOperationException("Data atlas exceeds maximum texture dimensions.");return h; }
-            public Mesh Carrier(int lod,int slots,Bounds bounds,string key)
+            public Mesh Carrier(int lod,int slots,Bounds bounds,string key,bool large=false)
             {
                 bool shared=key.StartsWith("shared_",StringComparison.Ordinal);
                 if(!shared)key=family==GrassGeometryFamily.Ribbon?key:family+"_"+(family==GrassGeometryFamily.Custom?customId+"_":"")+key;
                 if(meshes.TryGetValue(key,out var existing))return existing;
-                var m=BuildMesh(lod,slots,bounds,null);meshes.Add(key,Save(m,"carrier_"+key));return m;
+                var m=BuildMesh(lod,slots,bounds,null,large);meshes.Add(key,Save(m,"carrier_"+key));return m;
             }
-            public Mesh SharedCarrier(int lod,int slots)
+            public Mesh SharedCarrier(int lod,int slots,bool large=false)
             {
                 // Identical code/topology streams across regions, draw offsets and materials.
                 // Keep meshes private to a generation so retirement never affects another patch.
                 string key=$"shared_{family}_{customId}_{lod}_{slots}";
-                return Carrier(lod,slots,new Bounds(Vector3.zero,Vector3.one),key);
+                return Carrier(lod,slots,new Bounds(Vector3.zero,Vector3.one),key,large);
             }
-            Mesh BuildMesh(int lod,int slots,Bounds bounds,List<(Root r,int rank,int id)> baked)
+            Mesh BuildMesh(int lod,int slots,Bounds bounds,List<(Root r,int rank,int id)> baked,bool large=false)
             {
                 var plant=family!=GrassGeometryFamily.Ribbon?Plant(lod):null;
                 int sections=3-lod,vpb=VerticesPerRoot(lod);
-                if((long)slots*vpb>MaxCarrierVertices)throw new InvalidOperationException("Carrier exceeds 16-bit vertex limit.");
+                int vertexLimit=large && baked==null?GrassSurfaceField.ProductionVertexLimit(GrassSurfaceField.FieldRibbonVertexLimit):MaxCarrierVertices;
+                // POSITION codes are exact half fractions for slots 0..524287.
+                // The production vertex limit is lower than that slot limit for any mesh.
+                if((long)slots*vpb>vertexLimit || slots>524288)throw new InvalidOperationException("Carrier exceeds its vertex or code limit.");
                 bool custom=family==GrassGeometryFamily.Custom;
                 bool packPlant=baked==null && plant!=null && CanPackPlant(plant,custom);
                 var plantUV=plant==null||packPlant?null:new List<Vector4>(slots*vpb);
                 var plantNormals=plant==null||packPlant?null:new List<Vector3>(slots*vpb);
                 var plantColors=family==GrassGeometryFamily.Custom && !packPlant?new List<Vector4>(slots*vpb):null;
-                var verts=new Vector3[slots*vpb];var uv=baked==null?null:new List<Vector4>(verts.Length);
-                var uv1=baked==null?null:new List<Vector4>(verts.Length);var uv2=baked==null?null:new List<Vector2>(verts.Length);
-                var colors=baked!=null&&surface?new List<Color32>(verts.Length):null;
-                var uv3=baked!=null&&normals?new List<Vector2>(verts.Length):null;
-                var uv4=baked!=null&&exposure?new List<Vector4>(verts.Length):null;
+                int vertexCount=checked(slots*vpb);
+                bool packRibbon=baked==null && plant==null && SystemInfo.SupportsVertexAttributeFormat(VertexAttributeFormat.Float16,4);
+                var packedRibbon=packRibbon?new CarrierPosition[vertexCount]:null;
+                var verts=packRibbon?null:new Vector3[vertexCount];var uv=baked==null?null:new List<Vector4>(vertexCount);
+                var uv1=baked==null?null:new List<Vector4>(vertexCount);var uv2=baked==null?null:new List<Vector2>(vertexCount);
+                var colors=baked!=null&&surface?new List<Color32>(vertexCount):null;
+                var uv3=baked!=null&&normals?new List<Vector2>(vertexCount):null;
+                var uv4=baked!=null&&exposure?new List<Vector4>(vertexCount):null;
+                var ribbonCodes=packRibbon?Enumerable.Range(0,vpb).Select(j=>EncodeCarrierPosition(new Vector3(0,0,(j+lod*8)/32f))).ToArray():null;
                 var ix=new int[slots*(plant==null?(sections*2-1)*3:plant.indices.Count)];int cursor=0;
                 for(int i=0;i<slots;i++)
                 {
                     var br=baked==null?default:baked[i];Vector2 sideDir=default,lean=default;float width=0;
                     if(baked!=null){float rnd=Random01((uint)br.id),r2=Random01((uint)br.id^0x9e3779b9u);var profile=profiles[br.r.species];float angle=(useTraits?br.r.angle/256f:rnd)*2*Mathf.PI;var dir=new Vector2(Mathf.Cos(angle),Mathf.Sin(angle));sideDir=new Vector2(-dir.y,dir.x);width=Mathf.Lerp(profile.widthMin,profile.widthMax,r2);lean=dir*profile.bend*Mathf.Lerp(.4f,1,r2);}
+                    ushort slotX=0,slotY=0;
+                    if(packRibbon){slotX=Mathf.FloatToHalf((i%256)/256f);slotY=Mathf.FloatToHalf((i/256)/256f);}
                     for(int j=0;j<vpb;j++)
                     {
+                        if(packRibbon)
+                        {
+                            var code=ribbonCodes[j];code.x=slotX;code.y=slotY;packedRibbon[i*vpb+j]=code;
+                            continue;
+                        }
                         float t=j==vpb-1?1:(j/2)/(float)sections, side=j==vpb-1?0:(j%2==0?-1:1);
                         int vi=i*vpb+j;
                         if(plant!=null){t=plant.vertices[j].y;side=0;if(!packPlant){plantUV.Add(plant.vertices[j]);plantNormals.Add(plant.normals[j]);if(plantColors!=null)plantColors.Add((Vector4)plant.colors[j]);}}
@@ -364,25 +379,23 @@ namespace SilkyGrass.Editor
                     for(int j=0;j<sections-1;j++){int a=start+j*2;ix[cursor++]=a;ix[cursor++]=a+2;ix[cursor++]=a+1;ix[cursor++]=a+1;ix[cursor++]=a+2;ix[cursor++]=a+3;}
                     ix[cursor++]=start+vpb-3;ix[cursor++]=start+vpb-1;ix[cursor++]=start+vpb-2;
                 }
-                var mesh=new Mesh {indexFormat=IndexFormat.UInt16};
+                var mesh=new Mesh {indexFormat=vertexCount>MaxCarrierVertices?IndexFormat.UInt32:IndexFormat.UInt16};
                 // Position is a code, not geometry. Every component is an exact binary fraction
                 // with at most 8 fractional bits. FP16x4 preserves it and the implicit w=1.
                 if(packPlant)SetPackedPlantCarrier(mesh,verts,plant,custom);
-                else if(baked==null && plant==null && SystemInfo.SupportsVertexAttributeFormat(VertexAttributeFormat.Float16,4))
+                else if(packRibbon)
                 {
-                    var packed=new CarrierPosition[verts.Length];
-                    for(int i=0;i<verts.Length;i++)packed[i]=EncodeCarrierPosition(verts[i]);
-                    mesh.SetVertexBufferParams(verts.Length,new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float16,4));
-                    mesh.SetVertexBufferData(packed,0,0,packed.Length,0,MeshUpdateFlags.DontRecalculateBounds);
+                    mesh.SetVertexBufferParams(vertexCount,new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float16,4));
+                    mesh.SetVertexBufferData(packedRibbon,0,0,packedRibbon.Length,0,MeshUpdateFlags.DontRecalculateBounds);
                 }
                 else mesh.vertices=verts;
                 if(baked!=null)mesh.SetUVs(0,uv);
                 if(baked!=null){mesh.SetUVs(1,uv1);mesh.SetUVs(2,uv2);if(colors!=null)mesh.SetColors(colors);if(uv3!=null)mesh.SetUVs(3,uv3);if(uv4!=null)mesh.SetUVs(4,uv4);}
                 if(plant!=null && !packPlant){mesh.SetUVs(5,plantUV);mesh.SetUVs(6,plantNormals);if(plantColors!=null)mesh.SetUVs(7,plantColors);}
                 mesh.subMeshCount=1;mesh.SetIndices(ix,MeshTopology.Triangles,0,false);
-                var sub=mesh.GetSubMesh(0);sub.bounds=bounds;sub.firstVertex=0;sub.vertexCount=verts.Length;
+                var sub=mesh.GetSubMesh(0);sub.bounds=bounds;sub.firstVertex=0;sub.vertexCount=vertexCount;
                 mesh.SetSubMesh(0,sub,MeshUpdateFlags.DontRecalculateBounds);mesh.bounds=bounds;
-                carrierVertices+=verts.Length;carrierIndices+=ix.Length;return mesh;
+                carrierVertices+=vertexCount;carrierIndices+=ix.Length;return mesh;
             }
             public void Camera(Transform parent,List<Block> group,string label,bool allowViewPartition=false)
             {
@@ -993,7 +1006,7 @@ namespace SilkyGrass.Editor
                 prototype.SetVector("_Distances",new Vector4(s.nearDistance,s.midDistance,s.farDistance,0));
                 prototype.SetFloat("_BoundsWidthMax",b.WidthMax);
                 prototype.SetFloat("_GroundColorInfluence",s.inheritGroundColor ? .65f : 0);
-                int index=0;long totalSlots=0;
+                int index=0;long totalSlots=0,legacyDraws=0,logicalVertices=0;
                 var speciesWindows=new List<(int profile,float spacing,Vector3 distances,GrassSurfaceField.Window[] windows)>();
                 for(int pi=0;pi<b.profiles.Length;pi++)
                 {
@@ -1025,15 +1038,24 @@ namespace SilkyGrass.Editor
                     prototype.DisableKeyword("WG_PLANT");prototype.DisableKeyword("WG_FIELD_CUSTOM");
                     if(b.family==GrassGeometryFamily.Custom)prototype.EnableKeyword("WG_FIELD_CUSTOM");
                     else if(b.family!=GrassGeometryFamily.Ribbon)prototype.EnableKeyword("WG_PLANT");
-                    foreach(var window in entry.windows)
+                    int vertexLimit=GrassSurfaceField.ProductionVertexLimit(b.family==GrassGeometryFamily.Ribbon?GrassSurfaceField.FieldRibbonVertexLimit:GrassSurfaceField.FieldPlantVertexLimit);
+                    // One linear work range per LOD; preserve every old rectangle's
+                    // logical cells and ID. Balance chunks to share one mesh per range.
+                    foreach(var lodGroup in entry.windows.GroupBy(w=>w.lod))
                     {
-                        int maxSlots=MaxCarrierVertices/b.VerticesPerRoot(window.lod);
-                        for(long start=0;start<window.Slots;start+=maxSlots)
+                        var ring=lodGroup.ToArray();var window=ring[0];
+                        var shape=GrassSurfaceField.RingDimensions(ring);
+                        long total=ring.Sum(w=>w.Slots);
+                        int vpb=b.VerticesPerRoot(window.lod),oldCap=MaxCarrierVertices/vpb;
+                        legacyDraws+=ring.Sum(w=>(w.Slots+oldCap-1)/oldCap);logicalVertices+=total*vpb;
+                        int slots=GrassSurfaceField.CarrierSlots(total,vpb,vertexLimit);
+                        var mesh=b.SharedCarrier(window.lod,slots,true);
+                        for(long start=0;start<total;start+=slots)
                         {
-                            int slots=(int)Math.Min(maxSlots,window.Slots-start);
                             var mat=b.Save(new Material(prototype),"fieldMaterial_"+index);
+                            mat.enableInstancing=false;
                             mat.SetVector("_FieldWindow",new Vector4(window.x,window.z,window.direct?-window.width:window.width,start));
-                            var mesh=b.SharedCarrier(window.lod,slots);
+                            mat.SetVector("_FieldDispatch",new Vector4(shape.x,shape.y,total,0));
                             b.Renderer(group.transform,profile.name+" L"+window.lod+" / "+index++,mesh,mat,bounds.center,bounds.size);
                         }
                     }
@@ -1049,15 +1071,7 @@ namespace SilkyGrass.Editor
                 patch.RememberAppearance();if(!patch.SceneManaged)AssetDatabase.SaveAssetIfDirty(patch);
                 Debug.Log($"Silky Grass bake timing: {bakeClock.Elapsed.TotalSeconds:F2}s total; setup {setupSeconds:F2}s, source analysis {analysisSeconds:F2}s, field setup {fieldSetupSeconds:F2}s, raster {rasterSeconds:F2}s, texture packing {packSeconds:F2}s, carriers {rendererSeconds:F2}s, save {bakeClock.Elapsed.TotalSeconds-saveBegin:F2}s. Grid {plan.width}x{plan.height} at {plan.resolution:0.###}m.",b.root);
                 Debug.Log($"Silky Grass field: {field.occupied:N0}/{plan.Samples:N0} occupied samples; ~{field.expectedRoots:N0} world roots (procedural); {(field.BaseTextureBytes+field.PaintBytes+field.LightmapBytes)/1048576.0:F2} MiB field data; {totalSlots:N0} camera candidate slots; {b.rendererCount:N0} renderers.",b.root);
-                long carrierBytes=0;
-                foreach(var mesh in b.pending.OfType<Mesh>())
-                {
-                    for(int stream=0;stream<mesh.vertexBufferCount;stream++)carrierBytes+=(long)mesh.vertexCount*mesh.GetVertexBufferStride(stream);
-                    for(int sub=0;sub<mesh.subMeshCount;sub++)carrierBytes+=(long)mesh.GetIndexCount(sub)*(mesh.indexFormat==IndexFormat.UInt16?2:4);
-                }
-                string path=AssetDatabase.GetAssetPath(patch);
-                string editorSize=System.IO.File.Exists(path)?$"{new System.IO.FileInfo(path).Length/1048576.0:F2} MiB":"unavailable";
-                Debug.Log($"Silky Grass storage: {carrierBytes/1048576.0:F2} MiB current carrier vertex/index payload; editor asset {editorSize}; {patch.retired?.Count(o=>o!=null)??0} retired subassets pending safe cleanup. Editor asset size is not the VRChat bundle size.",b.root);
+                LogDispatch(b,patch,legacyDraws,logicalVertices);
                 return b.root;
             }
             catch
@@ -1081,12 +1095,14 @@ namespace SilkyGrass.Editor
                 var group=b.Group("Triangle Records",b.root.transform);
                 var packed=triangles.PackRecords();
                 var records=b.FloatTexture(packed.records,"triangleRecords");
-                long bytes=(long)records.width*records.height*16,totalSlots=0;int index=0;
+                long bytes=(long)records.width*records.height*16,totalSlots=0,legacyDraws=0,logicalVertices=0;int index=0;
                 Texture2D bakedLight=null;if(packed.bakedLight!=null){int w=Mathf.Min(AtlasWidth,Mathf.NextPowerOfTwo(Mathf.Max(1,packed.triangleCount))),h=(packed.triangleCount+w-1)/w;var data=packed.bakedLight;Array.Resize(ref data,w*h);bakedLight=b.Save(sampler.lightmaps.Texture(w,h,data,"triangleLightmapAddress"),"triangleLightmapAddress");bytes+=(long)w*h*sampler.lightmaps.BytesPerReference;}
                 uint seed=unchecked((uint)s.seed);
+                int VertexLimit(int pi)=>GrassSurfaceField.ProductionVertexLimit(b.profiles[pi].geometry==GrassGeometryFamily.Ribbon?GrassSurfaceField.TriangleVertexLimit:GrassSurfaceField.FieldPlantVertexLimit);
+                var windowMaps=new Dictionary<string,Texture2D>();
                 foreach(var bucket in triangles.Pack(pi=>GrassSpeciesVisibility.Distances(s,b.profiles[pi]),
                     (pi,lod)=>b.profiles[pi].geometry==GrassGeometryFamily.Custom?b.Custom(b.profiles[pi])[lod].vertices.Count:GrassPlantGeometry.VertexCount(b.profiles[pi].geometry,lod),
-                    MaxCarrierVertices,pi=>b.profiles[pi].geometry!=GrassGeometryFamily.Ribbon && b.profiles[pi].geometry!=GrassGeometryFamily.FoldedBlade && b.profiles[pi].geometry!=GrassGeometryFamily.Tuft))
+                    VertexLimit,pi=>b.profiles[pi].geometry!=GrassGeometryFamily.Ribbon && b.profiles[pi].geometry!=GrassGeometryFamily.FoldedBlade && b.profiles[pi].geometry!=GrassGeometryFamily.Tuft))
                 {
                     progress?.Invoke("Packing triangle work blocks",.65f);
                     var headers=b.PairTexture(bucket.headers,"triangleTileHeaders_"+index);
@@ -1123,19 +1139,42 @@ namespace SilkyGrass.Editor
                     prototype.SetFloat("_GroundColorInfluence",s.inheritGroundColor ? .65f : 0);
                     // Tiny regions are cheaper to enumerate directly than to scan a
                     // large camera window. Each LOD still uses exactly the same rank IDs.
-                    foreach(var window in GrassTrianglePlacement.BucketWindows(bucket.width,bucket.height,windows))
+                    var bucketWindows=GrassTrianglePlacement.BucketWindows(bucket.width,bucket.height,windows);
+                    foreach(var ring in GrassTrianglePlacement.DispatchGroups(bucketWindows,bucket.peak,bucket.capacity))
                     {
+                        var window=ring[0];
                         bool direct=GrassTrianglePlacement.DirectWindow(bucket.width,bucket.height,windows.Where(w=>w.lod==window.lod));
-                        long slots=window.Slots*bucket.peak*(bucket.capacity>>(2*window.lod));
+                        long slots=ring.Sum(w=>w.Slots)*bucket.peak*(bucket.capacity>>(2*window.lod));
                         if(slots>=GrassTrianglePlacement.MaxExactIndex)throw new InvalidOperationException("Triangle camera window exceeds its candidate precision budget. Reduce density or visibility distances.");
                         totalSlots+=slots;
-                        int maxSlots=MaxCarrierVertices/b.VerticesPerRoot(window.lod);
-                        for(long start=0;start<slots;start+=maxSlots)
+                        int vpb=b.VerticesPerRoot(window.lod),oldCap=MaxCarrierVertices/vpb;
+                        long perTile=(long)bucket.peak*(bucket.capacity>>(2*window.lod));
+                        legacyDraws+=ring.Sum(w=>(w.Slots*perTile+oldCap-1)/oldCap);logicalVertices+=slots*vpb;
+                        // Tight windows may contain many strips. Concatenate their
+                        // tile coordinates, not their root candidates. Single rects
+                        // (including fixed local regions) still need no offset texture.
+                        Texture2D map=null;
+                        if(ring.Length>1)
                         {
-                            int count=(int)Math.Min(maxSlots,slots-start);
+                            string key=string.Join(";",ring.Select(w=>$"{w.x},{w.z},{w.width},{w.height}"));
+                            if(!windowMaps.TryGetValue(key,out map))
+                            {
+                                var offsets=new Color[checked((int)ring.Sum(w=>w.Slots))];int cursor=0;
+                                foreach(var w in ring)for(int z=0;z<w.height;z++)for(int x=0;x<w.width;x++)
+                                    offsets[cursor++]=new Color(w.x+x,w.z+z,0,0);
+                                map=b.PairTexture(offsets,"triangleWindow_"+windowMaps.Count);windowMaps.Add(key,map);
+                                bytes+=(map.format==TextureFormat.RGFloat?8L:16L)*map.width*map.height;
+                            }
+                        }
+                        int count=GrassSurfaceField.CarrierSlots(slots,vpb,VertexLimit(bucket.profile));
+                        var mesh=b.SharedCarrier(window.lod,count,true);
+                        for(long start=0;start<slots;start+=count)
+                        {
                             var mat=b.Save(new Material(prototype),"triangleMaterial_"+index);
+                            mat.enableInstancing=false;
                             mat.SetVector("_TriWindow",new Vector4(window.x,window.z,direct?-window.width:window.width,start));
-                            var mesh=b.SharedCarrier(window.lod,count);
+                            mat.SetVector("_TriDispatch",new Vector4(map?map.width:0,slots,0,0));
+                            if(map)mat.SetTexture("_TriWindowMap",map);
                             b.Renderer(group.transform,profile.name+" L"+window.lod+" / "+index++,mesh,mat,pivot,bounds.size);
                         }
                     }
@@ -1147,6 +1186,7 @@ namespace SilkyGrass.Editor
                 patch.RememberBuildAnalysis(analysis,s);
                 patch.RememberAppearance();if(!patch.SceneManaged)AssetDatabase.SaveAssetIfDirty(patch);
                 Debug.Log($"Silky Grass triangles: {packed.triangleCount:N0} stored surface records / {triangles.ProfileRecordCount:N0} profile records; {triangles.workCount:N0} work blocks; ~{triangles.expectedRoots:N0} world roots (procedural); {bytes/1048576.0:F2} MiB placement atlases; {totalSlots:N0} total allocated camera slots across regions; {b.rendererCount:N0} renderers.",b.root);
+                LogDispatch(b,patch,legacyDraws,logicalVertices);
                 return b.root;
             }
             catch
@@ -1154,6 +1194,19 @@ namespace SilkyGrass.Editor
                 if(committed){Debug.LogWarning("Silky Grass: triangle bake committed, but a later diagnostic failed.",b.root);return b.root;}
                 Rollback(b,patch);throw;
             }
+        }
+        static void LogDispatch(Baker b,GrassPatch patch,long legacyDraws,long logicalVertices)
+        {
+            long carrierBytes=0;
+            foreach(var mesh in b.pending.OfType<Mesh>())
+            {
+                for(int stream=0;stream<mesh.vertexBufferCount;stream++)carrierBytes+=(long)mesh.vertexCount*mesh.GetVertexBufferStride(stream);
+                for(int sub=0;sub<mesh.subMeshCount;sub++)carrierBytes+=(long)mesh.GetIndexCount(sub)*(mesh.indexFormat==IndexFormat.UInt16?2:4);
+            }
+            string path=AssetDatabase.GetAssetPath(patch);
+            string editorSize=System.IO.File.Exists(path)?$"{new System.IO.FileInfo(path).Length/1048576.0:F2} MiB":"unavailable";
+            Debug.Log($"Silky Grass dispatch: {legacyDraws:N0} equivalent 16-bit rectangle renderers -> {b.rendererCount:N0} current renderers; {logicalVertices:N0} logical -> {b.submittedSlots:N0} allocated vertices before culling, {b.carrierVertices:N0} unique carrier vertices. This is not a measured frame batch count.",b.root);
+            Debug.Log($"Silky Grass storage: {carrierBytes/1048576.0:F2} MiB current carrier vertex/index payload; editor asset {editorSize}; {patch.retired?.Count(o=>o!=null)??0} retired subassets pending safe cleanup. Editor asset size is not the VRChat bundle size.",b.root);
         }
         static void Rollback(Baker b,GrassPatch patch)
         {

@@ -112,6 +112,7 @@ Shader "Silky Grass/Opaque Surface Field"
         [HideInInspector] _FieldWindResponse("Field wind response",Float)=1
         [HideInInspector] _FieldBloom("Field bloom",Color)=(.95,.85,.55,1)
         [HideInInspector] _FieldWindow("Field window",Vector)=(0,0,1,0)
+        [HideInInspector] _FieldDispatch("Field dispatch",Vector)=(0,0,0,0)
         [HideInInspector] _PackedNormalTraits("Packed normals and traits",Float)=0
         [HideInInspector] _PackedSurfaceExposure("Packed surface and exposure",Float)=0
         [HideInInspector] _WindExposure("Wind exposure",2D)="white"{}

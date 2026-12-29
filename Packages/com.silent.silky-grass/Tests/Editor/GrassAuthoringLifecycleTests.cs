@@ -219,6 +219,64 @@ namespace SilkyGrass.Editor.Tests
             Verify(patch);Save();Reload();Verify(GrassSceneAuthoring.OwnedPatch(authoring));
         }
         [Test]
+        public void LargeFieldConsolidatesWindowsAndPreservesCarrierDispatchAfterReload()
+        {
+            var s=authoring.settings;s.placementStorage=GrassPlacementStorage.SurfaceField;
+            if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
+            if(!SystemInfo.supports32bitsIndexBuffer)Assert.Ignore("Requires 32-bit mesh indices.");
+            s.density=512;s.nearDistance=12;s.midDistance=24;s.farDistance=48;
+            authoring.surfaces[0].transform.localScale=new Vector3(72,1,72);Save();
+            var plan=GrassSurfaceField.MakePlan(s,Analyze());
+            var expected=plan.windows.GroupBy(w=>w.lod).ToDictionary(g=>g.Key,g=>g.Sum(w=>w.Slots));
+            var patch=Bake();
+            void Verify(GrassPatch p)
+            {
+                var renderers=p.FindOutput().GetComponentsInChildren<MeshRenderer>();
+                Assert.IsTrue(renderers.Any(r=>r.GetComponent<MeshFilter>().sharedMesh.indexFormat==UnityEngine.Rendering.IndexFormat.UInt32));
+                Assert.IsTrue(renderers.All(r=>!r.sharedMaterial.enableInstancing));
+                Assert.IsTrue(renderers.All(r=>r.GetComponent<MeshFilter>().sharedMesh.subMeshCount==1));
+                Assert.IsTrue(renderers.All(r=>r.GetComponent<MeshFilter>().sharedMesh.bounds.size==Vector3.one));
+                var lods=renderers.GroupBy(r=>Mathf.RoundToInt(r.GetComponent<MeshFilter>().sharedMesh.vertices[0].z*32)/8);
+                int count=0;
+                foreach(var lod in lods)
+                {
+                    int v=7-2*lod.Key;long total=expected[lod.Key];
+                    int draws=GrassSurfaceField.CarrierDraws(total,v,GrassSurfaceField.FieldRibbonVertexLimit);
+                    Assert.AreEqual(draws,lod.Count());count+=draws;
+                    var ordered=lod.OrderBy(r=>r.sharedMaterial.GetVector("_FieldWindow").w).ToArray();
+                    var mesh=ordered[0].GetComponent<MeshFilter>().sharedMesh;
+                    Assert.IsTrue(ordered.All(r=>r.GetComponent<MeshFilter>().sharedMesh==mesh));
+                    int slots=mesh.vertexCount/v;long end=0;
+                    foreach(var r in ordered)
+                    {
+                        Assert.AreEqual(end,r.sharedMaterial.GetVector("_FieldWindow").w);
+                        Assert.AreEqual(total,r.sharedMaterial.GetVector("_FieldDispatch").z);
+                        end+=slots;
+                    }
+                    Assert.GreaterOrEqual(end,total);Assert.Less(end-total,draws);
+                    var last=mesh.vertices[mesh.vertexCount-1];
+                    Assert.AreEqual(slots-1,Mathf.RoundToInt(last.x*256)+256*Mathf.RoundToInt(last.y*256));
+                    Assert.AreEqual(mesh.vertexCount-1,mesh.GetIndices(0).Max());
+                }
+                Assert.AreEqual(count,renderers.Length);Assert.LessOrEqual(count,12);
+            }
+            Verify(patch);Save();Reload();Verify(GrassSceneAuthoring.OwnedPatch(authoring));
+        }
+        [Test]
+        public void TriangleDispatchGroupsKeepExactIndexBudget()
+        {
+            var windows=new[]{
+                new GrassSurfaceField.Window{x=-2,z=0,width=2,height=2,lod=0},
+                new GrassSurfaceField.Window{x=0,z=0,width=2,height=2,lod=0},
+                new GrassSurfaceField.Window{x=2,z=0,width=2,height=2,lod=0},
+                new GrassSurfaceField.Window{x=0,z=0,width=1,height=1,lod=1}};
+            // Each near rectangle is individually valid, but two would overflow the exact index range.
+            var groups=GrassTrianglePlacement.DispatchGroups(windows,8192,256).ToArray();
+            Assert.AreEqual(4,groups.Length);
+            CollectionAssert.AreEqual(windows,groups.SelectMany(g=>g));
+            Assert.IsTrue(groups.All(g=>g.Sum(w=>w.Slots)*8192L*(256>>(2*g[0].lod))<GrassTrianglePlacement.MaxExactIndex));
+        }
+        [Test]
         public void NullReportBuildStripRemovesAuthoringButNotRenderedChildren()
         {
             var patch=Bake();var output=patch.FindOutput();var owner=authoring.gameObject;
