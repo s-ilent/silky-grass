@@ -1,0 +1,3 @@
+# Direct lightmap reference compiler comparison
+
+Run `python Validation/benchmarks/direct-lightmap/harness/run.py Packages/com.silent.silky-grass/Shaders /path/to/rga-min-cost-lab-v13` from the repository root with the extracted cost lab available. The harness regenerates extracted HLSL, SPIR-V, ISA and reports; only the summary is committed. Unity compatibility headers are simplified. The legacy shader mode is the same copied-illumination path used by previous bakes. All 81 native vertex runs succeeded, zero scratch. Weights are static instruction-class estimates, not measured cycles or frame times; alternate atlas switch cases are included in static counts. Real Unity/Light Volumes/VR compilation and profiling remain necessary.

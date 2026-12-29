@@ -1,0 +1,26 @@
+{
+  "name": "com.silent.silky-grass",
+  "displayName": "Silky Grass",
+  "version": "0.31.0-preview.54",
+  "unity": "2022.3",
+  "description": "Silky Grass is an opaque procedural grass system for PC VRChat worlds, with scene-based authoring or editable grass patches and a script-free renderer.",
+  "samples": [
+    {
+      "displayName": "Interactive Grass (VRChat UdonSharp)",
+      "description": "Optional local player and vehicle interaction field driver. Requires the VRChat Worlds SDK.",
+      "path": "Samples~/InteractiveGrass"
+    },
+    {
+      "displayName": "Silky Grass Renderer Benchmark (not for VRChat)",
+      "description": "Six saved benchmark scenes and desktop frame-timing runner. Bake each fixture before running. Not for VRChat.",
+      "path": "Samples~/RendererBenchmark"
+    },
+    {
+      "displayName": "Silky Grass Visual Test Range",
+      "description": "One saved scene containing ten visual test stations, preconfigured grass systems and inspection cameras, plus three custom plant import fixtures. No SDK needed for core cases.",
+      "path": "Samples~/TestRange"
+    }
+  ],
+  "icon": "Editor/Branding/SilkyGrass.png",
+  "license": "MIT"
+}

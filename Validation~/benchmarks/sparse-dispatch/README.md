@@ -1,0 +1,3 @@
+# Sparse dispatch native benchmark
+
+`preview51.csv` contains 69 native compilation rows from the same Unity stand-in headers and RGA v13 DXC/LLPC harness as preview.50. Compare the 48 matching rows against `../sparse-field/preview50.csv`; all listed instruction, register, texture and resource metrics match exactly. `work_sparse_*` modes exercise the new work-table path. Static counts do not measure GPU time. Reproduce with `python harness/run.py <absolute shader directory> <absolute extracted rga-min v13 directory>`; generated sources and temporary compiler outputs are not committed. `allocation.txt` is the Python capacity reference, not a Unity measurement.

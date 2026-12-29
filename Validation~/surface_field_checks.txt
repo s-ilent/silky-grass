@@ -1,0 +1,33 @@
+PASS check_appearance_recipe.py
+PASS check_authoring.py
+PASS check_cleanup.py
+PASS check_custom_plants.py
+PASS check_flower_library.py
+PASS check_inspector_refinement.py
+PASS check_layout.py
+PASS check_painted_density.py
+PASS check_placement_masks.py
+PASS check_plant_geometry.py
+PASS check_planting_preview.py
+PASS check_precision.py
+PASS check_scene_authoring.py
+PASS check_source_analysis.py
+PASS check_specular.py
+PASS check_storage.py
+PASS check_surface_field.py
+PASS check_terrain.py
+PASS check_test_range.py
+PASS check_transmission.py
+
+test_camera_windows_conservative_and_disjoint (__main__.FieldReference.test_camera_windows_conservative_and_disjoint) ... ok
+test_lod_identity_and_permutation (__main__.FieldReference.test_lod_identity_and_permutation) ... ok
+test_packed_height_and_coverage (__main__.FieldReference.test_packed_height_and_coverage) ... ok
+test_reported_landscape_budget (__main__.FieldReference.test_reported_landscape_budget) ... ok
+test_separate_shader_and_storage (__main__.FieldReference.test_separate_shader_and_storage) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.633s
+
+OK
+up=1.0000: 845,313 fixed slots, field 88.18 MiB
+up=0.6428: 1,302,785 fixed slots, field 88.18 MiB

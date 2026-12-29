@@ -1,0 +1,1017 @@
+{
+  "Flowering meadow": {
+    "density": 282,
+    "nominal_per_m2": [
+      [
+        6771,
+        7184
+      ],
+      [
+        3863,
+        3268
+      ],
+      [
+        2291,
+        1608
+      ]
+    ],
+    "plot": [
+      {
+        "roots": 4048,
+        "vertices": 98774,
+        "triangles": 104742,
+        "species": {
+          "Common Daisy": 79,
+          "Field Poppy": 23,
+          "Long verge grass": 713,
+          "Lush meadow": 3133,
+          "Meadow Buttercup": 54,
+          "White Clover": 46
+        },
+        "blocks": 32,
+        "legacy_full_block_vertices": 612608
+      },
+      {
+        "roots": 1020,
+        "vertices": 15254,
+        "triangles": 13107,
+        "species": {
+          "Common Daisy": 21,
+          "Field Poppy": 7,
+          "Long verge grass": 186,
+          "Lush meadow": 777,
+          "Meadow Buttercup": 16,
+          "White Clover": 13
+        },
+        "blocks": 32,
+        "legacy_full_block_vertices": 77824
+      },
+      {
+        "roots": 262,
+        "vertices": 2807,
+        "triangles": 2114,
+        "species": {
+          "Common Daisy": 7,
+          "Field Poppy": 4,
+          "Long verge grass": 48,
+          "Lush meadow": 194,
+          "Meadow Buttercup": 5,
+          "White Clover": 4
+        },
+        "blocks": 32,
+        "legacy_full_block_vertices": 12000
+      }
+    ],
+    "plot_plan_coverage": [
+      0.16646875,
+      0.10516875,
+      0.03409375
+    ],
+    "mean_8m": [
+      {
+        "roots": 16258.5,
+        "vertices": 394827.4375,
+        "triangles": 419791.125,
+        "blocks": 129.125,
+        "legacy_full_block_vertices": 2452448.0,
+        "species": {
+          "Lush meadow": 12684.375,
+          "Long verge grass": 2754.875,
+          "Common Daisy": 287.0625,
+          "Meadow Buttercup": 235.5625,
+          "White Clover": 178.5,
+          "Field Poppy": 118.125
+        }
+      },
+      {
+        "roots": 4094.3125,
+        "vertices": 60226.9375,
+        "triangles": 51600.5625,
+        "blocks": 129.125,
+        "legacy_full_block_vertices": 311656.0,
+        "species": {
+          "Lush meadow": 3176.375,
+          "Long verge grass": 689.1875,
+          "Common Daisy": 77.5625,
+          "Meadow Buttercup": 64.6875,
+          "White Clover": 50.6875,
+          "Field Poppy": 35.8125
+        }
+      },
+      {
+        "roots": 1051.625,
+        "vertices": 11215.1875,
+        "triangles": 8463.125,
+        "blocks": 129.125,
+        "legacy_full_block_vertices": 48054.0,
+        "species": {
+          "Lush meadow": 796.9375,
+          "Long verge grass": 175.1875,
+          "Common Daisy": 25.8125,
+          "Meadow Buttercup": 20.875,
+          "White Clover": 16.8125,
+          "Field Poppy": 16.0
+        }
+      }
+    ],
+    "cluster_experiment": {
+      "existing_variance_mean": {
+        "Common Daisy": 0.442246835443038,
+        "Field Poppy": 1.0407608695652173,
+        "Meadow Buttercup": 0.625,
+        "White Clover": 0.8206521739130435
+      },
+      "spatial_variance_mean": {
+        "Common Daisy": 6.619462025316456,
+        "Field Poppy": 3.3885869565217392,
+        "Meadow Buttercup": 5.143518518518518,
+        "White Clover": 4.342391304347826
+      },
+      "alternative_plot": [
+        {
+          "roots": 4048,
+          "vertices": 98774,
+          "triangles": 104742,
+          "species": {
+            "Common Daisy": 79,
+            "Field Poppy": 23,
+            "Long verge grass": 713,
+            "Lush meadow": 3133,
+            "Meadow Buttercup": 54,
+            "White Clover": 46
+          },
+          "blocks": 30,
+          "legacy_full_block_vertices": 544512
+        },
+        {
+          "roots": 1018,
+          "vertices": 14881,
+          "triangles": 12764,
+          "species": {
+            "Common Daisy": 21,
+            "Field Poppy": 6,
+            "Long verge grass": 175,
+            "Lush meadow": 789,
+            "Meadow Buttercup": 14,
+            "White Clover": 13
+          },
+          "blocks": 30,
+          "legacy_full_block_vertices": 71680
+        },
+        {
+          "roots": 261,
+          "vertices": 2787,
+          "triangles": 2116,
+          "species": {
+            "Common Daisy": 7,
+            "Field Poppy": 2,
+            "Long verge grass": 46,
+            "Lush meadow": 196,
+            "Meadow Buttercup": 5,
+            "White Clover": 5
+          },
+          "blocks": 30,
+          "legacy_full_block_vertices": 10800
+        }
+      ]
+    }
+  },
+  "Roadside verge": {
+    "density": 234,
+    "nominal_per_m2": [
+      [
+        5213,
+        5451
+      ],
+      [
+        3018,
+        2741
+      ],
+      [
+        1889,
+        1379
+      ]
+    ],
+    "plot": [
+      {
+        "roots": 3404,
+        "vertices": 80846,
+        "triangles": 85389,
+        "species": {
+          "Broadleaf Plantain": 47,
+          "Common Daisy": 27,
+          "Dry golden grass": 888,
+          "Fine lawn": 578,
+          "Long verge grass": 1797,
+          "Meadow Foxtail": 67
+        },
+        "blocks": 28,
+        "legacy_full_block_vertices": 569088
+      },
+      {
+        "roots": 858,
+        "vertices": 12542,
+        "triangles": 11688,
+        "species": {
+          "Broadleaf Plantain": 13,
+          "Common Daisy": 9,
+          "Dry golden grass": 228,
+          "Fine lawn": 137,
+          "Long verge grass": 453,
+          "Meadow Foxtail": 18
+        },
+        "blocks": 28,
+        "legacy_full_block_vertices": 84096
+      },
+      {
+        "roots": 220,
+        "vertices": 2595,
+        "triangles": 2071,
+        "species": {
+          "Broadleaf Plantain": 5,
+          "Common Daisy": 4,
+          "Dry golden grass": 58,
+          "Fine lawn": 38,
+          "Long verge grass": 109,
+          "Meadow Foxtail": 6
+        },
+        "blocks": 28,
+        "legacy_full_block_vertices": 13920
+      }
+    ],
+    "plot_plan_coverage": [
+      0.215325,
+      0.13765625,
+      0.04500625
+    ],
+    "mean_8m": [
+      {
+        "roots": 13495.0625,
+        "vertices": 301015.375,
+        "triangles": 314813.3125,
+        "blocks": 109.875,
+        "legacy_full_block_vertices": 2272544.0,
+        "species": {
+          "Long verge grass": 7220.125,
+          "Dry golden grass": 3432.4375,
+          "Fine lawn": 2321.625,
+          "Meadow Foxtail": 230.3125,
+          "Broadleaf Plantain": 174.1875,
+          "Common Daisy": 116.375
+        }
+      },
+      {
+        "roots": 3398.5,
+        "vertices": 47388.9375,
+        "triangles": 43609.5625,
+        "blocks": 109.875,
+        "legacy_full_block_vertices": 335704.0,
+        "species": {
+          "Long verge grass": 1809.5,
+          "Dry golden grass": 860.1875,
+          "Fine lawn": 580.25,
+          "Meadow Foxtail": 63.9375,
+          "Broadleaf Plantain": 49.6875,
+          "Common Daisy": 34.9375
+        }
+      },
+      {
+        "roots": 871.875,
+        "vertices": 9448.0,
+        "triangles": 7388.125,
+        "blocks": 109.875,
+        "legacy_full_block_vertices": 55578.0,
+        "species": {
+          "Long verge grass": 454.8125,
+          "Dry golden grass": 220.875,
+          "Fine lawn": 142.8125,
+          "Meadow Foxtail": 20.6875,
+          "Broadleaf Plantain": 16.6875,
+          "Common Daisy": 16.0
+        }
+      }
+    ],
+    "cluster_experiment": {
+      "existing_variance_mean": {
+        "Broadleaf Plantain": 0.9986702127659575,
+        "Common Daisy": 0.9421296296296297,
+        "Meadow Foxtail": 0.6632462686567164
+      },
+      "spatial_variance_mean": {
+        "Broadleaf Plantain": 5.509308510638298,
+        "Common Daisy": 3.5347222222222223,
+        "Meadow Foxtail": 5.737873134328358
+      },
+      "alternative_plot": [
+        {
+          "roots": 3404,
+          "vertices": 80846,
+          "triangles": 85389,
+          "species": {
+            "Broadleaf Plantain": 47,
+            "Common Daisy": 27,
+            "Dry golden grass": 888,
+            "Fine lawn": 578,
+            "Long verge grass": 1797,
+            "Meadow Foxtail": 67
+          },
+          "blocks": 27,
+          "legacy_full_block_vertices": 524800
+        },
+        {
+          "roots": 858,
+          "vertices": 12456,
+          "triangles": 11606,
+          "species": {
+            "Broadleaf Plantain": 14,
+            "Common Daisy": 8,
+            "Dry golden grass": 229,
+            "Fine lawn": 136,
+            "Long verge grass": 453,
+            "Meadow Foxtail": 18
+          },
+          "blocks": 27,
+          "legacy_full_block_vertices": 77088
+        },
+        {
+          "roots": 220,
+          "vertices": 2495,
+          "triangles": 1986,
+          "species": {
+            "Broadleaf Plantain": 5,
+            "Common Daisy": 3,
+            "Dry golden grass": 53,
+            "Fine lawn": 39,
+            "Long verge grass": 114,
+            "Meadow Foxtail": 6
+          },
+          "blocks": 27,
+          "legacy_full_block_vertices": 13096
+        }
+      ]
+    }
+  },
+  "Woodland floor": {
+    "density": 70,
+    "nominal_per_m2": [
+      [
+        9944,
+        11206
+      ],
+      [
+        5295,
+        4766
+      ],
+      [
+        3877,
+        3266
+      ]
+    ],
+    "plot": [
+      {
+        "roots": 1002,
+        "vertices": 145318,
+        "triangles": 161471,
+        "species": {
+          "Broadleaf Plantain": 162,
+          "Fine lawn": 637,
+          "Sweet Violet": 104,
+          "White Clover": 48,
+          "Woodland Fern": 51
+        },
+        "blocks": 20,
+        "legacy_full_block_vertices": 762368
+      },
+      {
+        "roots": 258,
+        "vertices": 21050,
+        "triangles": 18699,
+        "species": {
+          "Broadleaf Plantain": 43,
+          "Fine lawn": 161,
+          "Sweet Violet": 27,
+          "White Clover": 12,
+          "Woodland Fern": 15
+        },
+        "blocks": 20,
+        "legacy_full_block_vertices": 102336
+      },
+      {
+        "roots": 70,
+        "vertices": 4688,
+        "triangles": 3917,
+        "species": {
+          "Broadleaf Plantain": 12,
+          "Fine lawn": 41,
+          "Sweet Violet": 8,
+          "White Clover": 4,
+          "Woodland Fern": 5
+        },
+        "blocks": 20,
+        "legacy_full_block_vertices": 18864
+      }
+    ],
+    "plot_plan_coverage": [
+      0.3773375,
+      0.22696875,
+      0.05681875
+    ],
+    "mean_8m": [
+      {
+        "roots": 4030.4375,
+        "vertices": 573579.6875,
+        "triangles": 646677.625,
+        "blocks": 80.0,
+        "legacy_full_block_vertices": 3049472.0,
+        "species": {
+          "Fine lawn": 2533.875,
+          "Broadleaf Plantain": 687.625,
+          "Sweet Violet": 457.625,
+          "Woodland Fern": 172.25,
+          "White Clover": 179.0625
+        }
+      },
+      {
+        "roots": 1036.8125,
+        "vertices": 82168.25,
+        "triangles": 73952.625,
+        "blocks": 80.0,
+        "legacy_full_block_vertices": 409344.0,
+        "species": {
+          "Fine lawn": 639.25,
+          "Broadleaf Plantain": 178.0,
+          "Sweet Violet": 120.4375,
+          "Woodland Fern": 48.8125,
+          "White Clover": 50.3125
+        }
+      },
+      {
+        "roots": 286.25,
+        "vertices": 18597.4375,
+        "triangles": 15673.1875,
+        "blocks": 80.0,
+        "legacy_full_block_vertices": 75456.0,
+        "species": {
+          "Fine lawn": 166.1875,
+          "Broadleaf Plantain": 50.3125,
+          "Sweet Violet": 35.6875,
+          "Woodland Fern": 17.125,
+          "White Clover": 16.9375
+        }
+      }
+    ],
+    "cluster_experiment": {
+      "existing_variance_mean": {
+        "Broadleaf Plantain": 1.0108024691358024,
+        "Sweet Violet": 0.5576923076923077,
+        "White Clover": 0.6666666666666666,
+        "Woodland Fern": 1.1458333333333333
+      },
+      "spatial_variance_mean": {
+        "Broadleaf Plantain": 13.13425925925926,
+        "Sweet Violet": 5.288461538461538,
+        "White Clover": 4.666666666666667,
+        "Woodland Fern": 4.949754901960785
+      },
+      "alternative_plot": [
+        {
+          "roots": 1002,
+          "vertices": 145318,
+          "triangles": 161471,
+          "species": {
+            "Broadleaf Plantain": 162,
+            "Fine lawn": 637,
+            "Sweet Violet": 104,
+            "White Clover": 48,
+            "Woodland Fern": 51
+          },
+          "blocks": 18,
+          "legacy_full_block_vertices": 677632
+        },
+        {
+          "roots": 256,
+          "vertices": 20651,
+          "triangles": 18444,
+          "species": {
+            "Broadleaf Plantain": 42,
+            "Fine lawn": 160,
+            "Sweet Violet": 27,
+            "White Clover": 13,
+            "Woodland Fern": 14
+          },
+          "blocks": 18,
+          "legacy_full_block_vertices": 90992
+        },
+        {
+          "roots": 71,
+          "vertices": 4810,
+          "triangles": 4025,
+          "species": {
+            "Broadleaf Plantain": 12,
+            "Fine lawn": 41,
+            "Sweet Violet": 9,
+            "White Clover": 4,
+            "Woodland Fern": 5
+          },
+          "blocks": 18,
+          "legacy_full_block_vertices": 16964
+        }
+      ]
+    }
+  },
+  "Wet meadow": {
+    "density": 163,
+    "nominal_per_m2": [
+      [
+        8217,
+        9162
+      ],
+      [
+        4428,
+        4614
+      ],
+      [
+        2739,
+        2602
+      ]
+    ],
+    "plot": [
+      {
+        "roots": 2352,
+        "vertices": 109152,
+        "triangles": 121064,
+        "species": {
+          "Broad sedge": 1315,
+          "Cotton Grass": 68,
+          "Lush meadow": 869,
+          "Meadow Buttercup": 36,
+          "Meadow Foxtail": 64
+        },
+        "blocks": 24,
+        "legacy_full_block_vertices": 484864
+      },
+      {
+        "roots": 594,
+        "vertices": 16127,
+        "triangles": 16777,
+        "species": {
+          "Broad sedge": 332,
+          "Cotton Grass": 19,
+          "Lush meadow": 215,
+          "Meadow Buttercup": 11,
+          "Meadow Foxtail": 17
+        },
+        "blocks": 24,
+        "legacy_full_block_vertices": 63552
+      },
+      {
+        "roots": 155,
+        "vertices": 3429,
+        "triangles": 3380,
+        "species": {
+          "Broad sedge": 80,
+          "Cotton Grass": 7,
+          "Lush meadow": 58,
+          "Meadow Buttercup": 4,
+          "Meadow Foxtail": 6
+        },
+        "blocks": 24,
+        "legacy_full_block_vertices": 10320
+      }
+    ],
+    "plot_plan_coverage": [
+      0.200775,
+      0.12758125,
+      0.04089375
+    ],
+    "mean_8m": [
+      {
+        "roots": 9399.875,
+        "vertices": 476795.125,
+        "triangles": 531762.75,
+        "blocks": 92.6875,
+        "legacy_full_block_vertices": 1933520.0,
+        "species": {
+          "Broad sedge": 5192.0,
+          "Lush meadow": 3452.5,
+          "Meadow Foxtail": 286.375,
+          "Cotton Grass": 293.1875,
+          "Meadow Buttercup": 175.8125
+        }
+      },
+      {
+        "roots": 2372.875,
+        "vertices": 68957.75,
+        "triangles": 72224.875,
+        "blocks": 92.6875,
+        "legacy_full_block_vertices": 253148.0,
+        "species": {
+          "Broad sedge": 1301.4375,
+          "Lush meadow": 865.1875,
+          "Meadow Foxtail": 77.875,
+          "Cotton Grass": 79.125,
+          "Meadow Buttercup": 49.25
+        }
+      },
+      {
+        "roots": 616.3125,
+        "vertices": 13638.5625,
+        "triangles": 13367.0625,
+        "blocks": 92.6875,
+        "legacy_full_block_vertices": 41121.0,
+        "species": {
+          "Broad sedge": 324.125,
+          "Lush meadow": 223.5625,
+          "Meadow Foxtail": 26.1875,
+          "Cotton Grass": 25.75,
+          "Meadow Buttercup": 16.6875
+        }
+      }
+    ],
+    "cluster_experiment": {
+      "existing_variance_mean": {
+        "Cotton Grass": 1.4558823529411764,
+        "Meadow Buttercup": 0.75,
+        "Meadow Foxtail": 1.09375
+      },
+      "spatial_variance_mean": {
+        "Cotton Grass": 6.073529411764706,
+        "Meadow Buttercup": 4.027777777777778,
+        "Meadow Foxtail": 4.75
+      },
+      "alternative_plot": [
+        {
+          "roots": 2352,
+          "vertices": 109152,
+          "triangles": 121064,
+          "species": {
+            "Broad sedge": 1315,
+            "Cotton Grass": 68,
+            "Lush meadow": 869,
+            "Meadow Buttercup": 36,
+            "Meadow Foxtail": 64
+          },
+          "blocks": 23,
+          "legacy_full_block_vertices": 450432
+        },
+        {
+          "roots": 593,
+          "vertices": 15863,
+          "triangles": 16529,
+          "species": {
+            "Broad sedge": 339,
+            "Cotton Grass": 18,
+            "Lush meadow": 208,
+            "Meadow Buttercup": 10,
+            "Meadow Foxtail": 18
+          },
+          "blocks": 23,
+          "legacy_full_block_vertices": 59040
+        },
+        {
+          "roots": 155,
+          "vertices": 3207,
+          "triangles": 3119,
+          "species": {
+            "Broad sedge": 82,
+            "Cotton Grass": 6,
+            "Lush meadow": 57,
+            "Meadow Buttercup": 4,
+            "Meadow Foxtail": 6
+          },
+          "blocks": 23,
+          "legacy_full_block_vertices": 9456
+        }
+      ]
+    }
+  },
+  "Blue and white flower bed": {
+    "density": 74,
+    "nominal_per_m2": [
+      [
+        26598,
+        31760
+      ],
+      [
+        14036,
+        13752
+      ],
+      [
+        8300,
+        7556
+      ]
+    ],
+    "plot": [
+      {
+        "roots": 1061,
+        "vertices": 382148,
+        "triangles": 457204,
+        "species": {
+          "Baby Blue Eyes": 479,
+          "Common Daisy": 323,
+          "Sweet Violet": 164,
+          "White Clover": 95
+        },
+        "blocks": 16,
+        "legacy_full_block_vertices": 678656
+      },
+      {
+        "roots": 270,
+        "vertices": 51105,
+        "triangles": 50204,
+        "species": {
+          "Baby Blue Eyes": 121,
+          "Common Daisy": 82,
+          "Sweet Violet": 42,
+          "White Clover": 25
+        },
+        "blocks": 16,
+        "legacy_full_block_vertices": 85632
+      },
+      {
+        "roots": 75,
+        "vertices": 8457,
+        "triangles": 7738,
+        "species": {
+          "Baby Blue Eyes": 32,
+          "Common Daisy": 23,
+          "Sweet Violet": 12,
+          "White Clover": 8
+        },
+        "blocks": 16,
+        "legacy_full_block_vertices": 12864
+      }
+    ],
+    "plot_plan_coverage": [
+      0.200225,
+      0.1039,
+      0.02435
+    ],
+    "mean_8m": [
+      {
+        "roots": 4262.375,
+        "vertices": 1532350.1875,
+        "triangles": 1830183.25,
+        "blocks": 66.3125,
+        "legacy_full_block_vertices": 2811416.0,
+        "species": {
+          "Baby Blue Eyes": 1848.75,
+          "Common Daisy": 1370.3125,
+          "Sweet Violet": 696.8125,
+          "White Clover": 346.5
+        }
+      },
+      {
+        "roots": 1089.4375,
+        "vertices": 206616.5,
+        "triangles": 202534.25,
+        "blocks": 66.3125,
+        "legacy_full_block_vertices": 355034.0,
+        "species": {
+          "Baby Blue Eyes": 468.3125,
+          "Common Daisy": 348.625,
+          "Sweet Violet": 180.3125,
+          "White Clover": 92.1875
+        }
+      },
+      {
+        "roots": 297.0,
+        "vertices": 33474.375,
+        "triangles": 30556.625,
+        "blocks": 66.3125,
+        "legacy_full_block_vertices": 53528.0,
+        "species": {
+          "Baby Blue Eyes": 122.875,
+          "Common Daisy": 93.125,
+          "Sweet Violet": 51.1875,
+          "White Clover": 29.8125
+        }
+      }
+    ],
+    "cluster_experiment": {
+      "existing_variance_mean": {
+        "Baby Blue Eyes": 0.9915187891440501,
+        "Common Daisy": 0.6019736842105263,
+        "Sweet Violet": 0.6646341463414634,
+        "White Clover": 0.9782894736842105
+      },
+      "spatial_variance_mean": {
+        "Baby Blue Eyes": 16.327635699373694,
+        "Common Daisy": 14.137577399380804,
+        "Sweet Violet": 16.823170731707318,
+        "White Clover": 8.999342105263159
+      },
+      "alternative_plot": [
+        {
+          "roots": 1061,
+          "vertices": 382148,
+          "triangles": 457204,
+          "species": {
+            "Baby Blue Eyes": 479,
+            "Common Daisy": 323,
+            "Sweet Violet": 164,
+            "White Clover": 95
+          },
+          "blocks": 19,
+          "legacy_full_block_vertices": 806656
+        },
+        {
+          "roots": 274,
+          "vertices": 51886,
+          "triangles": 50984,
+          "species": {
+            "Baby Blue Eyes": 122,
+            "Common Daisy": 83,
+            "Sweet Violet": 43,
+            "White Clover": 26
+          },
+          "blocks": 19,
+          "legacy_full_block_vertices": 103456
+        },
+        {
+          "roots": 75,
+          "vertices": 8466,
+          "triangles": 7758,
+          "species": {
+            "Baby Blue Eyes": 33,
+            "Common Daisy": 22,
+            "Sweet Violet": 12,
+            "White Clover": 8
+          },
+          "blocks": 19,
+          "legacy_full_block_vertices": 15480
+        }
+      ]
+    }
+  },
+  "Ornamental border": {
+    "density": 32,
+    "nominal_per_m2": [
+      [
+        14858,
+        17950
+      ],
+      [
+        7700,
+        7614
+      ],
+      [
+        5111,
+        4714
+      ]
+    ],
+    "plot": [
+      {
+        "roots": 471,
+        "vertices": 219796,
+        "triangles": 264664,
+        "species": {
+          "Broadleaf Plantain": 87,
+          "English Lavender": 79,
+          "Garden Cosmos": 81,
+          "Red Spider Lily": 47,
+          "Sweet Violet": 177
+        },
+        "blocks": 20,
+        "legacy_full_block_vertices": 930048
+      },
+      {
+        "roots": 123,
+        "vertices": 30196,
+        "triangles": 29754,
+        "species": {
+          "Broadleaf Plantain": 23,
+          "English Lavender": 20,
+          "Garden Cosmos": 21,
+          "Red Spider Lily": 14,
+          "Sweet Violet": 45
+        },
+        "blocks": 20,
+        "legacy_full_block_vertices": 126080
+      },
+      {
+        "roots": 38,
+        "vertices": 6329,
+        "triangles": 5836,
+        "species": {
+          "Broadleaf Plantain": 8,
+          "English Lavender": 7,
+          "Garden Cosmos": 6,
+          "Red Spider Lily": 5,
+          "Sweet Violet": 12
+        },
+        "blocks": 20,
+        "legacy_full_block_vertices": 22032
+      }
+    ],
+    "plot_plan_coverage": [
+      0.23375,
+      0.13830625,
+      0.0433875
+    ],
+    "mean_8m": [
+      {
+        "roots": 1842.3125,
+        "vertices": 852343.375,
+        "triangles": 1030011.75,
+        "blocks": 80.0,
+        "legacy_full_block_vertices": 3720192.0,
+        "species": {
+          "English Lavender": 342.625,
+          "Garden Cosmos": 290.9375,
+          "Red Spider Lily": 168.25,
+          "Sweet Violet": 689.875,
+          "Broadleaf Plantain": 350.625
+        }
+      },
+      {
+        "roots": 490.5625,
+        "vertices": 118889.625,
+        "triangles": 117540.25,
+        "blocks": 80.0,
+        "legacy_full_block_vertices": 504320.0,
+        "species": {
+          "English Lavender": 91.1875,
+          "Garden Cosmos": 78.875,
+          "Red Spider Lily": 48.25,
+          "Sweet Violet": 178.375,
+          "Broadleaf Plantain": 93.875
+        }
+      },
+      {
+        "roots": 154.1875,
+        "vertices": 25308.0,
+        "triangles": 23379.25,
+        "blocks": 80.0,
+        "legacy_full_block_vertices": 88128.0,
+        "species": {
+          "English Lavender": 30.3125,
+          "Garden Cosmos": 26.4375,
+          "Red Spider Lily": 16.75,
+          "Sweet Violet": 50.375,
+          "Broadleaf Plantain": 30.3125
+        }
+      }
+    ],
+    "cluster_experiment": {
+      "existing_variance_mean": {
+        "Broadleaf Plantain": 0.8728448275862069,
+        "English Lavender": 0.9738924050632911,
+        "Garden Cosmos": 1.2214506172839505,
+        "Red Spider Lily": 0.913563829787234,
+        "Sweet Violet": 0.6832627118644068
+      },
+      "spatial_variance_mean": {
+        "Broadleaf Plantain": 5.769396551724138,
+        "English Lavender": 4.16376582278481,
+        "Garden Cosmos": 6.011574074074074,
+        "Red Spider Lily": 6.785904255319149,
+        "Sweet Violet": 4.830155367231638
+      },
+      "alternative_plot": [
+        {
+          "roots": 471,
+          "vertices": 219796,
+          "triangles": 264664,
+          "species": {
+            "Broadleaf Plantain": 87,
+            "English Lavender": 79,
+            "Garden Cosmos": 81,
+            "Red Spider Lily": 47,
+            "Sweet Violet": 177
+          },
+          "blocks": 18,
+          "legacy_full_block_vertices": 837568
+        },
+        {
+          "roots": 124,
+          "vertices": 30365,
+          "triangles": 29914,
+          "species": {
+            "Broadleaf Plantain": 23,
+            "English Lavender": 20,
+            "Garden Cosmos": 21,
+            "Red Spider Lily": 14,
+            "Sweet Violet": 46
+          },
+          "blocks": 18,
+          "legacy_full_block_vertices": 113728
+        },
+        {
+          "roots": 37,
+          "vertices": 6257,
+          "triangles": 5752,
+          "species": {
+            "Broadleaf Plantain": 7,
+            "English Lavender": 6,
+            "Garden Cosmos": 7,
+            "Red Spider Lily": 5,
+            "Sweet Violet": 12
+          },
+          "blocks": 18,
+          "legacy_full_block_vertices": 20124
+        }
+      ]
+    }
+  }
+}

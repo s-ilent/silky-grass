@@ -1,0 +1,167 @@
+................................Checks/check_custom_plants.py:42: ResourceWarning: unclosed file <_io.TextIOWrapper name='Checks/grass_unchanged_compile_results.csv' mode='r' encoding='utf-8'>
+  rows=list(csv.DictReader((C/name).open()));self.assertEqual(len(rows),count)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+Checks/check_custom_plants.py:42: ResourceWarning: unclosed file <_io.TextIOWrapper name='Checks/custom_plant_compile_results.csv' mode='r' encoding='utf-8'>
+  rows=list(csv.DictReader((C/name).open()));self.assertEqual(len(rows),count)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.........................................................................................................................................................................................................................................................................
+----------------------------------------------------------------------
+Ran 297 tests in 9.562s
+
+OK
+{
+  "cases": 200000,
+  "position_error_metres_all_heights": {
+    "median": 0.00016640070680296049,
+    "p95": 0.0010039054846856736,
+    "p99": 0.0016114060813561103,
+    "max": 0.004563195630908012
+  },
+  "position_error_relative_to_height": {
+    "median": 0.00011069423271692358,
+    "p95": 0.000419518920534756,
+    "p99": 0.0006055393925635153,
+    "max": 0.01701962575316429
+  },
+  "position_error_metres_height_under_0_85": {
+    "median": 3.912922147719655e-05,
+    "p95": 0.000221289177716244,
+    "p99": 0.0003468965616775667,
+    "max": 0.0006961597828194499
+  },
+  "normal_error_degrees": {
+    "median": 0.0,
+    "p95": 0.03426402062177658,
+    "p99": 0.04845663905143738,
+    "max": 0.16551098227500916
+  },
+  "diffuse_absolute_error": {
+    "median": 0.00016480684280395508,
+    "p95": 0.0005761399865150448,
+    "p99": 0.0008086568117141729,
+    "max": 0.0019434690475463867
+  },
+  "split_projection_axis_aligned": {
+    "100": {
+      "absolute_x_separation_error": {
+        "median": 1.9053113646805286e-06,
+        "p95": 3.625638782978058e-06,
+        "p99": 3.7762802094221115e-06,
+        "max": 3.814697265625e-06
+      },
+      "relative_x_separation_error": {
+        "median": 5.960464477539063e-08,
+        "p95": 1.1362135410308838e-07,
+        "p99": 1.1827796697616577e-07,
+        "max": 2.384185791015625e-07
+      }
+    },
+    "1000": {
+      "absolute_x_separation_error": {
+        "median": 1.526065170764923e-05,
+        "p95": 2.8994400054216385e-05,
+        "p99": 3.0217692255973816e-05,
+        "max": 3.0517578125e-05
+      },
+      "relative_x_separation_error": {
+        "median": 5.960464477539063e-08,
+        "p95": 1.1362135410308838e-07,
+        "p99": 1.1827796697616577e-07,
+        "max": 2.3748725652694702e-07
+      }
+    },
+    "10000": {
+      "absolute_x_separation_error": {
+        "median": 0.00024432188365608454,
+        "p95": 0.0004628143273293972,
+        "p99": 0.0004830426257103682,
+        "max": 0.00048827845603227615
+      },
+      "relative_x_separation_error": {
+        "median": 5.960464477539063e-08,
+        "p95": 1.1362135410308838e-07,
+        "p99": 1.1827796697616577e-07,
+        "max": 2.384185791015625e-07
+      }
+    },
+    "100000": {
+      "absolute_x_separation_error": {
+        "median": 0.002002640627324581,
+        "p95": 0.0037392987171187995,
+        "p99": 0.0038728944887407124,
+        "max": 0.0039062369614839554
+      },
+      "relative_x_separation_error": {
+        "median": 5.960464477539063e-08,
+        "p95": 1.1362135410308838e-07,
+        "p99": 1.1827796697616577e-07,
+        "max": 2.384185791015625e-07
+      }
+    },
+    "1000000": {
+      "absolute_x_separation_error": {
+        "median": 0.009974389802664518,
+        "p95": 0.01899558650329709,
+        "p99": 0.019803973268717526,
+        "max": 0.019999977201223373
+      },
+      "relative_x_separation_error": {
+        "median": 5.960464477539063e-08,
+        "p95": 1.1362135410308838e-07,
+        "p99": 1.1827796697616577e-07,
+        "max": 2.384185791015625e-07
+      }
+    }
+  },
+  "homogeneous_projection_identity_max_abs_fp64": 1.8189894035458565e-12,
+  "half_arc_exhaustive": {
+    "cases": 15371,
+    "max_b2": 1.009765625,
+    "old_relative_arc_error": {
+      "median": 0.00025304310445650735,
+      "p95": 0.0009195873595429505,
+      "p99": 0.0014569200146114611,
+      "max": 0.0025393195898257837
+    },
+    "poly_relative_arc_error": {
+      "median": 0.00015275012382243158,
+      "p95": 0.0005289990203483641,
+      "p99": 0.000663232704404536,
+      "max": 0.0013225582540484782
+    }
+  },
+  "relative_bounds": {
+    "cases": 200000,
+    "max_near_squared_error": 0.0027691527939168736,
+    "max_far_squared_error": 0.002824805837008171,
+    "false_reject_at_exact_boundary": 0
+  }
+}
+1 1 (3, 3, 4860, 58968)
+4 2 (3, 3, 37260, 452088)
+8 8 (4, 6, 285660, 1855744)
+16 4 (4, 6, 282555, 1818070)
+72 72 (7, 63, 4006127, 4344478)
+600 600 (8, 69, 4308263, 4668898)
+1 600 (5, 41, 2624685, 3066968)
+Plant packing reference: {"assets": 16, "authored_aspect_degrees": 0.9138457930944056, "color_error": 0.001959826797246933, "half_bad": 4, "lods": 42, "normal_degrees": 0.36104909837550625, "shape_error": 1.52587890625e-05, "triangles": 12960, "vertices": 12193}
+Flowering meadow: custom carrier vertex + index raw MiB 46.970 -> 22.866
+Roadside verge: custom carrier vertex + index raw MiB 43.757 -> 21.364
+Woodland floor: custom carrier vertex + index raw MiB 63.569 -> 30.715
+Wet meadow: custom carrier vertex + index raw MiB 45.358 -> 22.204
+Blue and white flower bed: custom carrier vertex + index raw MiB 71.069 -> 34.543
+Ornamental border: custom carrier vertex + index raw MiB 73.133 -> 35.609
+Flowering meadow: 9,633,374 -> 3,771,334 allocated field vertices (60.9% reduction)
+Roadside verge: 7,618,132 -> 3,072,875 allocated field vertices (59.7% reduction)
+Woodland floor: 14,549,550 -> 2,891,799 allocated field vertices (80.1% reduction)
+Wet meadow: 11,672,475 -> 2,878,264 allocated field vertices (75.3% reduction)
+Blue and white flower bed: 32,535,409 -> 4,311,515 allocated field vertices (86.7% reduction)
+Ornamental border: 21,197,762 -> 3,167,963 allocated field vertices (85.1% reduction)
+up=1.0000: 845,313 fixed slots, field 88.18 MiB
+up=0.6428: 1,302,785 fixed slots, field 88.18 MiB
+ 32 roots/triangle: vertices 21,653,376 -> 13,394,624; draws 336 -> 258; atlas texels 1,122,304 -> 2,039,808
+ 64 roots/triangle: vertices 13,795,296 -> 13,795,296; draws 216 -> 216; atlas texels 1,024,000 -> 1,024,000
+128 roots/triangle: vertices 21,653,376 -> 10,188,464; draws 336 -> 215; atlas texels 286,720 -> 516,096
+256 roots/triangle: vertices 11,830,776 -> 11,830,776; draws 186 -> 186; atlas texels 262,144 -> 262,144
+512 roots/triangle: vertices 11,503,356 -> 11,503,356; draws 182 -> 182; atlas texels 200,704 -> 200,704
+Illustrative 200k records, 925 roots/record: 800,000 work refs, 18.31 MiB before tile headers/padding

@@ -1,0 +1,189 @@
+
+===== check_appearance_recipe.py =====
+
+===== check_authoring.py =====
+----------------------------------------------------------------------
+Ran 7 tests in 0.040s
+
+OK
+
+===== check_broadleaf_morphology.py =====
+----------------------------------------------------------------------
+Ran 2 tests in 0.184s
+
+OK
+
+===== check_cleanup.py =====
+----------------------------------------------------------------------
+Ran 11 tests in 0.001s
+
+OK
+
+===== check_custom_plants.py =====
+----------------------------------------------------------------------
+Ran 6 tests in 0.059s
+
+OK
+
+===== check_flower_library.py =====
+----------------------------------------------------------------------
+Ran 9 tests in 1.105s
+
+OK
+
+===== check_ground_lightmap.py =====
+----------------------------------------------------------------------
+Ran 6 tests in 0.016s
+
+OK
+
+===== check_groundcover_morphology.py =====
+
+===== check_inspector_refinement.py =====
+----------------------------------------------------------------------
+Ran 9 tests in 0.003s
+
+OK
+
+===== check_lavender_morphology.py =====
+----------------------------------------------------------------------
+Ran 1 test in 0.027s
+
+OK
+
+===== check_layout.py =====
+----------------------------------------------------------------------
+Ran 109 tests in 8.158s
+
+OK
+
+===== check_mixture_library.py =====
+----------------------------------------------------------------------
+Ran 2 tests in 0.210s
+
+OK
+
+===== check_mixture_study.py =====
+----------------------------------------------------------------------
+Ran 2 tests in 2.076s
+
+OK
+
+===== check_painted_density.py =====
+----------------------------------------------------------------------
+Ran 5 tests in 0.414s
+
+OK
+
+===== check_placement_masks.py =====
+----------------------------------------------------------------------
+Ran 6 tests in 0.003s
+
+OK
+
+===== check_plant_geometry.py =====
+----------------------------------------------------------------------
+Ran 5 tests in 0.190s
+
+OK
+
+===== check_planting_preview.py =====
+----------------------------------------------------------------------
+Ran 4 tests in 0.000s
+
+OK
+
+===== check_precision.py =====
+    "max_far_squared_error": 0.002824805837008171,
+    "false_reject_at_exact_boundary": 0
+  }
+}
+
+===== check_scene_authoring.py =====
+----------------------------------------------------------------------
+Ran 8 tests in 0.019s
+
+OK
+
+===== check_shadow_passes.py =====
+----------------------------------------------------------------------
+Ran 2 tests in 0.005s
+
+OK
+
+===== check_source_analysis.py =====
+----------------------------------------------------------------------
+Ran 6 tests in 0.001s
+
+OK
+
+===== check_species_paint.py =====
+----------------------------------------------------------------------
+Ran 4 tests in 0.002s
+
+OK
+
+===== check_species_visibility.py =====
+Woodland floor: 14,549,550 -> 2,891,799 allocated field vertices (80.1% reduction)
+Wet meadow: 11,672,475 -> 2,878,264 allocated field vertices (75.3% reduction)
+Blue and white flower bed: 32,535,409 -> 4,311,515 allocated field vertices (86.7% reduction)
+Ornamental border: 21,197,762 -> 3,167,963 allocated field vertices (85.1% reduction)
+
+===== check_specular.py =====
+----------------------------------------------------------------------
+Ran 6 tests in 0.941s
+
+OK
+
+===== check_specular_filtering.py =====
+----------------------------------------------------------------------
+Ran 6 tests in 1.142s
+
+OK
+
+===== check_storage.py =====
+----------------------------------------------------------------------
+Ran 4 tests in 0.000s
+
+OK
+
+===== check_surface_field.py =====
+
+OK
+up=1.0000: 845,313 fixed slots, field 88.18 MiB
+up=0.6428: 1,302,785 fixed slots, field 88.18 MiB
+
+===== check_terrain.py =====
+----------------------------------------------------------------------
+Ran 3 tests in 0.001s
+
+OK
+
+===== check_test_range.py =====
+----------------------------------------------------------------------
+Ran 7 tests in 0.066s
+
+OK
+
+===== check_transmission.py =====
+----------------------------------------------------------------------
+Ran 6 tests in 0.545s
+
+OK
+
+===== check_triangle_placement.py =====
+Ran 7 tests in 0.415s
+
+OK
+Illustrative 200k records, 925 roots/record: 800,000 work refs, 18.31 MiB before tile headers/padding
+
+===== check_vegetation_morphology.py =====
+----------------------------------------------------------------------
+Ran 2 tests in 0.241s
+
+OK
+===== check_branding.py =====
+----------------------------------------------------------------------
+Ran 5 tests in 0.005s
+
+OK

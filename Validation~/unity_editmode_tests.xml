@@ -1,0 +1,415 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="19" result="Passed" total="19" passed="19" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-12-22 13:09:56Z" end-time="2026-12-22 13:12:46Z" duration="170.0872181">
+  <test-suite type="TestSuite" id="1036" name="Unity2022Clean" fullname="Unity2022Clean" runstate="Runnable" testcasecount="25" result="Passed" start-time="2026-12-22 13:09:56Z" end-time="2026-12-22 13:12:46Z" duration="170.087218" total="19" passed="19" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties />
+    <test-suite type="Assembly" id="1068" name="WorldGrass.Editor.Tests.dll" fullname="validation-project" runstate="Runnable" testcasecount="25" result="Passed" start-time="2026-12-22 13:09:56Z" end-time="2026-12-22 13:12:46Z" duration="170.078831" total="19" passed="19" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="0" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+      </properties>
+      <test-suite type="TestSuite" id="1069" name="WorldGrass" fullname="WorldGrass" runstate="Runnable" testcasecount="25" result="Passed" start-time="2026-12-22 13:09:56Z" end-time="2026-12-22 13:12:46Z" duration="170.078196" total="19" passed="19" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1070" name="Editor" fullname="WorldGrass.Editor" runstate="Runnable" testcasecount="25" result="Passed" start-time="2026-12-22 13:09:56Z" end-time="2026-12-22 13:12:46Z" duration="170.078078" total="19" passed="19" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestSuite" id="1071" name="Tests" fullname="WorldGrass.Editor.Tests" runstate="Runnable" testcasecount="25" result="Passed" start-time="2026-12-22 13:09:56Z" end-time="2026-12-22 13:12:46Z" duration="170.077931" total="19" passed="19" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-suite type="TestFixture" id="1038" name="GrassAuthoringLifecycleTests" fullname="WorldGrass.Editor.Tests.GrassAuthoringLifecycleTests" classname="WorldGrass.Editor.Tests.GrassAuthoringLifecycleTests" runstate="Runnable" testcasecount="9" result="Passed" start-time="2026-12-22 13:09:56Z" end-time="2026-12-22 13:11:33Z" duration="97.539440" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1045" name="DuplicateComponentRequiresIndependentBuildAndUndoRestoresState" fullname="WorldGrass.Editor.Tests.GrassAuthoringLifecycleTests.DuplicateComponentRequiresIndependentBuildAndUndoRestoresState" methodname="DuplicateComponentRequiresIndependentBuildAndUndoRestoresState" classname="WorldGrass.Editor.Tests.GrassAuthoringLifecycleTests" runstate="Runnable" seed="869787810" result="Passed" start-time="2026-12-22 13:09:56Z" end-time="2026-12-22 13:10:03Z" duration="7.590682" asserts="0">
+                <properties />
+                <output><![CDATA[World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Authoring 025a9cb454804cab99c0f3a6574e3f75/Grass.asset
+World Grass packed attributes: normal/traits False, surface/exposure False.
+World Grass optional root data: 6 additional bytes/root, 0.00 MiB raw; color space Gamma.
+World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Authoring 025a9cb454804cab99c0f3a6574e3f75/Copy.asset
+World Grass packed attributes: normal/traits False, surface/exposure False.
+World Grass optional root data: 6 additional bytes/root, 0.00 MiB raw; color space Gamma.
+]]></output>
+              </test-case>
+              <test-case id="1043" name="DuplicateSceneProtectsOriginalAssetsAndBuildsIndependentData" fullname="WorldGrass.Editor.Tests.GrassAuthoringLifecycleTests.DuplicateSceneProtectsOriginalAssetsAndBuildsIndependentData" methodname="DuplicateSceneProtectsOriginalAssetsAndBuildsIndependentData" classname="WorldGrass.Editor.Tests.GrassAuthoringLifecycleTests" runstate="Runnable" seed="574319727" result="Passed" start-time="2026-12-22 13:10:03Z" end-time="2026-12-22 13:10:11Z" duration="7.635574" asserts="0">
+                <properties />
+                <output><![CDATA[World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Authoring 26690bc8d2f74c19bc71e34b918c5e4a/Grass.asset
+World Grass packed attributes: normal/traits False, surface/exposure False.
+World Grass optional root data: 6 additional bytes/root, 0.00 MiB raw; color space Gamma.
+World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Authoring 26690bc8d2f74c19bc71e34b918c5e4a/Copy.asset
+World Grass packed attributes: normal/traits False, surface/exposure False.
+World Grass optional root data: 6 additional bytes/root, 0.00 MiB raw; color space Gamma.
+]]></output>
+              </test-case>
+              <test-case id="1044" name="ExternalClosedScenePrefabAndLoadedReferencesProtectGrassData" fullname="WorldGrass.Editor.Tests.GrassAuthoringLifecycleTests.ExternalClosedScenePrefabAndLoadedReferencesProtectGrassData" methodname="ExternalClosedScenePrefabAndLoadedReferencesProtectGrassData" classname="WorldGrass.Editor.Tests.GrassAuthoringLifecycleTests" runstate="Runnable" seed="978312864" result="Passed" start-time="2026-12-22 13:10:11Z" end-time="2026-12-22 13:10:40Z" duration="28.610006" asserts="0">
+                <properties />
+                <output><![CDATA[World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Authoring 0b3c1e00109f49df99cb0071c753c5ea/Grass.asset
+World Grass packed attributes: normal/traits False, surface/exposure False.
+World Grass optional root data: 6 additional bytes/root, 0.00 MiB raw; color space Gamma.
+World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Authoring 0b3c1e00109f49df99cb0071c753c5ea/Grass.asset
+World Grass packed attributes: normal/traits False, surface/exposure False.
+World Grass optional root data: 6 additional bytes/root, 0.00 MiB raw; color space Gamma.
+]]></output>
+              </test-case>
+              <test-case id="1041" name="FirstBuildCancellationLeavesNoAssetOrOutput" fullname="WorldGrass.Editor.Tests.GrassAuthoringLifecycleTests.FirstBuildCancellationLeavesNoAssetOrOutput" methodname="FirstBuildCancellationLeavesNoAssetOrOutput" classname="WorldGrass.Editor.Tests.GrassAuthoringLifecycleTests" runstate="Runnable" seed="1078938872" result="Passed" start-time="2026-12-22 13:10:40Z" end-time="2026-12-22 13:10:47Z" duration="7.360097" asserts="0">
+                <properties />
+                <output><![CDATA[World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+]]></output>
+              </test-case>
+              <test-case id="1046" name="LiveAppearanceOverridesSurviveRebuildAndSpeciesStayIndependent" fullname="WorldGrass.Editor.Tests.GrassAuthoringLifecycleTests.LiveAppearanceOverridesSurviveRebuildAndSpeciesStayIndependent" methodname="LiveAppearanceOverridesSurviveRebuildAndSpeciesStayIndependent" classname="WorldGrass.Editor.Tests.GrassAuthoringLifecycleTests" runstate="Runnable" seed="1984987418" result="Passed" start-time="2026-12-22 13:10:47Z" end-time="2026-12-22 13:10:54Z" duration="7.569317" asserts="0">
+                <properties />
+                <output><![CDATA[World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Authoring 0c8ecc6af8524a2f84b63c77c77add24/Grass.asset
+World Grass packed attributes: normal/traits False, surface/exposure False.
+World Grass optional root data: 6 additional bytes/root, 0.00 MiB raw; color space Gamma.
+World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Authoring 0c8ecc6af8524a2f84b63c77c77add24/Grass.asset
+World Grass packed attributes: normal/traits False, surface/exposure False.
+World Grass optional root data: 6 additional bytes/root, 0.00 MiB raw; color space Gamma.
+World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Authoring 0c8ecc6af8524a2f84b63c77c77add24/Grass.asset
+World Grass packed attributes: normal/traits True, surface/exposure False.
+World Grass species counts: Edited meadow: 21, Lush meadow: 11
+World Grass optional root data: 8 additional bytes/root, 0.00 MiB raw; color space Gamma.
+]]></output>
+              </test-case>
+              <test-case id="1040" name="RebuildCancellationAtEveryStagePreservesPreviousOutput" fullname="WorldGrass.Editor.Tests.GrassAuthoringLifecycleTests.RebuildCancellationAtEveryStagePreservesPreviousOutput" methodname="RebuildCancellationAtEveryStagePreservesPreviousOutput" classname="WorldGrass.Editor.Tests.GrassAuthoringLifecycleTests" runstate="Runnable" seed="626546341" result="Passed" start-time="2026-12-22 13:10:54Z" end-time="2026-12-22 13:11:02Z" duration="7.412810" asserts="0">
+                <properties />
+                <output><![CDATA[World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Authoring 7dba951f81f5429785eb7efa021e326e/Grass.asset
+World Grass packed attributes: normal/traits False, surface/exposure False.
+World Grass optional root data: 6 additional bytes/root, 0.00 MiB raw; color space Gamma.
+World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+]]></output>
+              </test-case>
+              <test-case id="1042" name="RemoveGrassDiscardRestoresSavedGeneration" fullname="WorldGrass.Editor.Tests.GrassAuthoringLifecycleTests.RemoveGrassDiscardRestoresSavedGeneration" methodname="RemoveGrassDiscardRestoresSavedGeneration" classname="WorldGrass.Editor.Tests.GrassAuthoringLifecycleTests" runstate="Runnable" seed="678203276" result="Passed" start-time="2026-12-22 13:11:02Z" end-time="2026-12-22 13:11:09Z" duration="7.509819" asserts="0">
+                <properties />
+                <output><![CDATA[World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Authoring 14868c53cd4149dda857efc3e9751689/Grass.asset
+World Grass packed attributes: normal/traits False, surface/exposure False.
+World Grass optional root data: 6 additional bytes/root, 0.00 MiB raw; color space Gamma.
+]]></output>
+              </test-case>
+              <test-case id="1039" name="RepeatedRebuildsRetainThenReleaseOnlyObsoleteGenerations" fullname="WorldGrass.Editor.Tests.GrassAuthoringLifecycleTests.RepeatedRebuildsRetainThenReleaseOnlyObsoleteGenerations" methodname="RepeatedRebuildsRetainThenReleaseOnlyObsoleteGenerations" classname="WorldGrass.Editor.Tests.GrassAuthoringLifecycleTests" runstate="Runnable" seed="858264562" result="Passed" start-time="2026-12-22 13:11:09Z" end-time="2026-12-22 13:11:21Z" duration="12.019251" asserts="0">
+                <properties />
+                <output><![CDATA[World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Authoring a2cc9ff071284e79b61b6add8b4b787e/Grass.asset
+World Grass packed attributes: normal/traits False, surface/exposure False.
+World Grass optional root data: 6 additional bytes/root, 0.00 MiB raw; color space Gamma.
+World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Authoring a2cc9ff071284e79b61b6add8b4b787e/Grass.asset
+World Grass packed attributes: normal/traits False, surface/exposure False.
+World Grass optional root data: 6 additional bytes/root, 0.00 MiB raw; color space Gamma.
+World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Authoring a2cc9ff071284e79b61b6add8b4b787e/Grass.asset
+World Grass packed attributes: normal/traits False, surface/exposure False.
+World Grass optional root data: 6 additional bytes/root, 0.00 MiB raw; color space Gamma.
+World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Authoring a2cc9ff071284e79b61b6add8b4b787e/Grass.asset
+World Grass packed attributes: normal/traits False, surface/exposure False.
+World Grass optional root data: 6 additional bytes/root, 0.00 MiB raw; color space Gamma.
+]]></output>
+              </test-case>
+              <test-case id="1047" name="UnusedSceneAssetIsEligibleForTrashOnlyWhenUnreferenced" fullname="WorldGrass.Editor.Tests.GrassAuthoringLifecycleTests.UnusedSceneAssetIsEligibleForTrashOnlyWhenUnreferenced" methodname="UnusedSceneAssetIsEligibleForTrashOnlyWhenUnreferenced" classname="WorldGrass.Editor.Tests.GrassAuthoringLifecycleTests" runstate="Runnable" seed="844894877" result="Passed" start-time="2026-12-22 13:11:21Z" end-time="2026-12-22 13:11:33Z" duration="11.821938" asserts="0">
+                <properties />
+                <output><![CDATA[World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Authoring 989f9594248e4f1aa9b5b96de42e5769/Grass.asset
+World Grass packed attributes: normal/traits False, surface/exposure False.
+World Grass optional root data: 6 additional bytes/root, 0.00 MiB raw; color space Gamma.
+]]></output>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="1048" name="GrassLifecycleTests" fullname="WorldGrass.Editor.Tests.GrassLifecycleTests" classname="WorldGrass.Editor.Tests.GrassLifecycleTests" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-12-22 13:11:33Z" end-time="2026-12-22 13:12:36Z" duration="63.120788" total="6" passed="6" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1051" name="DiscardRebuildRecoversSavedGeneration" fullname="WorldGrass.Editor.Tests.GrassLifecycleTests.DiscardRebuildRecoversSavedGeneration" methodname="DiscardRebuildRecoversSavedGeneration" classname="WorldGrass.Editor.Tests.GrassLifecycleTests" runstate="Runnable" seed="784017296" result="Passed" start-time="2026-12-22 13:11:33Z" end-time="2026-12-22 13:11:45Z" duration="11.769612" asserts="0">
+                <properties />
+                <output><![CDATA[World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Test cad73cc5a1a2499d9c174b5d610aa568/Grass.asset
+World Grass packed attributes: normal/traits True, surface/exposure False.
+World Grass species counts: Default: 32
+World Grass optional root data: 8 additional bytes/root, 0.00 MiB raw; color space Gamma.
+World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Test cad73cc5a1a2499d9c174b5d610aa568/Grass.asset
+World Grass packed attributes: normal/traits True, surface/exposure False.
+World Grass species counts: Default: 32
+World Grass optional root data: 8 additional bytes/root, 0.00 MiB raw; color space Gamma.
+]]></output>
+              </test-case>
+              <test-case id="1054" name="DuplicateCannotOverwriteOriginalAsset" fullname="WorldGrass.Editor.Tests.GrassLifecycleTests.DuplicateCannotOverwriteOriginalAsset" methodname="DuplicateCannotOverwriteOriginalAsset" classname="WorldGrass.Editor.Tests.GrassLifecycleTests" runstate="Runnable" seed="142681856" result="Passed" start-time="2026-12-22 13:11:45Z" end-time="2026-12-22 13:11:53Z" duration="7.678424" asserts="0">
+                <properties />
+                <output><![CDATA[World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Test 9ae6ec201b43452b809d90b2f59edea0/Grass.asset
+World Grass packed attributes: normal/traits True, surface/exposure False.
+World Grass species counts: Default: 32
+World Grass optional root data: 8 additional bytes/root, 0.00 MiB raw; color space Gamma.
+World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Test 9ae6ec201b43452b809d90b2f59edea0/Duplicate.asset
+World Grass packed attributes: normal/traits True, surface/exposure False.
+World Grass species counts: Default: 32
+World Grass optional root data: 8 additional bytes/root, 0.00 MiB raw; color space Gamma.
+]]></output>
+              </test-case>
+              <test-case id="1053" name="FailedRebuildPreservesPreviousOutput" fullname="WorldGrass.Editor.Tests.GrassLifecycleTests.FailedRebuildPreservesPreviousOutput" methodname="FailedRebuildPreservesPreviousOutput" classname="WorldGrass.Editor.Tests.GrassLifecycleTests" runstate="Runnable" seed="1098060349" result="Passed" start-time="2026-12-22 13:11:53Z" end-time="2026-12-22 13:12:01Z" duration="8.359900" asserts="0">
+                <properties />
+                <output><![CDATA[World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Test 2ef85e077cf4452688fef08c2d0b1dfe/Grass.asset
+World Grass packed attributes: normal/traits True, surface/exposure False.
+World Grass species counts: Default: 32
+World Grass optional root data: 8 additional bytes/root, 0.00 MiB raw; color space Gamma.
+]]></output>
+              </test-case>
+              <test-case id="1049" name="FirstBuildAndReopen" fullname="WorldGrass.Editor.Tests.GrassLifecycleTests.FirstBuildAndReopen" methodname="FirstBuildAndReopen" classname="WorldGrass.Editor.Tests.GrassLifecycleTests" runstate="Runnable" seed="235846008" result="Passed" start-time="2026-12-22 13:12:01Z" end-time="2026-12-22 13:12:10Z" duration="8.611181" asserts="0">
+                <properties />
+                <output><![CDATA[World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Test 98c418af98d84565964441a824574042/Grass.asset
+World Grass packed attributes: normal/traits True, surface/exposure False.
+World Grass species counts: Default: 32
+World Grass optional root data: 8 additional bytes/root, 0.00 MiB raw; color space Gamma.
+]]></output>
+              </test-case>
+              <test-case id="1050" name="RebuildSaveAndRetire" fullname="WorldGrass.Editor.Tests.GrassLifecycleTests.RebuildSaveAndRetire" methodname="RebuildSaveAndRetire" classname="WorldGrass.Editor.Tests.GrassLifecycleTests" runstate="Runnable" seed="1131527899" result="Passed" start-time="2026-12-22 13:12:10Z" end-time="2026-12-22 13:12:23Z" duration="13.429492" asserts="0">
+                <properties />
+                <output><![CDATA[World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Test 208e39e5c0974b69831f6f467e6b77f0/Grass.asset
+World Grass packed attributes: normal/traits True, surface/exposure False.
+World Grass species counts: Default: 32
+World Grass optional root data: 8 additional bytes/root, 0.00 MiB raw; color space Gamma.
+World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Test 208e39e5c0974b69831f6f467e6b77f0/Grass.asset
+World Grass packed attributes: normal/traits True, surface/exposure False.
+World Grass species counts: Default: 32
+World Grass optional root data: 8 additional bytes/root, 0.00 MiB raw; color space Gamma.
+]]></output>
+              </test-case>
+              <test-case id="1052" name="RemoveAndRebuild" fullname="WorldGrass.Editor.Tests.GrassLifecycleTests.RemoveAndRebuild" methodname="RemoveAndRebuild" classname="WorldGrass.Editor.Tests.GrassLifecycleTests" runstate="Runnable" seed="1743849334" result="Passed" start-time="2026-12-22 13:12:23Z" end-time="2026-12-22 13:12:36Z" duration="13.207202" asserts="0">
+                <properties />
+                <output><![CDATA[World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Test 21c326321786467c9a48bd609d6da9fe/Grass.asset
+World Grass packed attributes: normal/traits True, surface/exposure False.
+World Grass species counts: Default: 32
+World Grass optional root data: 8 additional bytes/root, 0.00 MiB raw; color space Gamma.
+World Grass global LOD 0: carrier slots 64 -> 32; draws 1 -> 1.
+World Grass global LOD 0 capacity 32: 4 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 16 -> 8; draws 1 -> 1.
+World Grass global LOD 1 capacity 32: 8 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 4 -> 2; draws 1 -> 1.
+World Grass global LOD 2 capacity 32: 22 logical references, 0 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 270 unique mesh vertices; 558 indices; 192 camera lookup texels; 270 total renderer vertex capacity (before culling/instancing)
+World Grass: 32 roots, 1 blocks, raw root payload 0.00 MiB (RGBA16 UNorm), assets Assets/World Grass Test 21c326321786467c9a48bd609d6da9fe/Grass.asset
+World Grass packed attributes: normal/traits True, surface/exposure False.
+World Grass species counts: Default: 32
+World Grass optional root data: 8 additional bytes/root, 0.00 MiB raw; color space Gamma.
+]]></output>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="1055" name="GrassRenderingRegressionTests" fullname="WorldGrass.Editor.Tests.GrassRenderingRegressionTests" classname="WorldGrass.Editor.Tests.GrassRenderingRegressionTests" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-12-22 13:12:36Z" end-time="2026-12-22 13:12:45Z" duration="8.336751" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1056" name="MixedPrecisionTintMatchesFp32Brightness" fullname="WorldGrass.Editor.Tests.GrassRenderingRegressionTests.MixedPrecisionTintMatchesFp32Brightness" methodname="MixedPrecisionTintMatchesFp32Brightness" classname="WorldGrass.Editor.Tests.GrassRenderingRegressionTests" runstate="Runnable" seed="751951864" result="Passed" start-time="2026-12-22 13:12:36Z" end-time="2026-12-22 13:12:45Z" duration="8.284581" asserts="0">
+                <properties />
+                <output><![CDATA[World Grass global LOD 0: carrier slots 2,048 -> 2,048; draws 1 -> 1.
+World Grass global LOD 0 capacity 256: 128 logical references, 8 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 1: carrier slots 512 -> 512; draws 1 -> 1.
+World Grass global LOD 1 capacity 256: 360 logical references, 48 stream references (singleton IDs inline; identical lists shared).
+World Grass global LOD 2: carrier slots 128 -> 128; draws 1 -> 1.
+World Grass global LOD 2 capacity 256: 1,032 logical references, 48 stream references (singleton IDs inline; identical lists shared).
+World Grass Camera: 3 renderers; 17,280 unique mesh vertices; 35,712 indices; 768 camera lookup texels; 17,280 total renderer vertex capacity (before culling/instancing)
+World Grass: 1,536 roots, 8 blocks, raw root payload 0.01 MiB (RGBA16 UNorm), assets Assets/World Grass Rendering e5d264b75a5e45c0afa26b0b27ecc0d4/Grass.asset
+World Grass packed attributes: normal/traits False, surface/exposure False.
+World Grass optional root data: 6 additional bytes/root, 0.01 MiB raw; color space Gamma.
+World Grass rendering regression: FP32 luma=0.3785, mixed luma=0.3786, ratio=1.000
+World Grass rendering regression: mixed+relative luma=0.3786, ratio=1.000
+]]></output>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="1057" name="GrassSceneValidationTests" fullname="WorldGrass.Editor.Tests.GrassSceneValidationTests" classname="WorldGrass.Editor.Tests.GrassSceneValidationTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-12-22 13:12:45Z" end-time="2026-12-22 13:12:46Z" duration="1.079643" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1059" name="EveryBenchmarkSceneResolvesReferencesAndConfiguration" fullname="WorldGrass.Editor.Tests.GrassSceneValidationTests.EveryBenchmarkSceneResolvesReferencesAndConfiguration" methodname="EveryBenchmarkSceneResolvesReferencesAndConfiguration" classname="WorldGrass.Editor.Tests.GrassSceneValidationTests" runstate="Runnable" seed="1415276604" result="Passed" start-time="2026-12-22 13:12:45Z" end-time="2026-12-22 13:12:45Z" duration="0.072713" asserts="0">
+                <properties />
+                <output><![CDATA[World Grass baseline: 01 Dense field.unity resolved: 1 surfaces, 3 views.
+World Grass baseline: 02 Roadside strips.unity resolved: 2 surfaces, 3 views.
+World Grass baseline: 03 Disconnected islands.unity resolved: 9 surfaces, 3 views.
+World Grass baseline: 04 Large landscape.unity resolved: 1 surfaces, 3 views.
+World Grass baseline: 05 Mixed species.unity resolved: 1 surfaces, 3 views.
+World Grass baseline: 06 Lighting.unity resolved: 1 surfaces, 3 views.
+]]></output>
+              </test-case>
+              <test-case id="1060" name="GeneratedAssetStorageSmokeTest" fullname="WorldGrass.Editor.Tests.GrassSceneValidationTests.GeneratedAssetStorageSmokeTest" methodname="GeneratedAssetStorageSmokeTest" classname="WorldGrass.Editor.Tests.GrassSceneValidationTests" runstate="Runnable" seed="168586303" result="Passed" start-time="2026-12-22 13:12:45Z" end-time="2026-12-22 13:12:45Z" duration="0.044887" asserts="0">
+                <properties />
+                <output><![CDATA[World Grass: generated asset storage test passed (RGBA16 UNorm).
+]]></output>
+              </test-case>
+              <test-case id="1058" name="TestRangeSceneResolvesAllSerializedReferences" fullname="WorldGrass.Editor.Tests.GrassSceneValidationTests.TestRangeSceneResolvesAllSerializedReferences" methodname="TestRangeSceneResolvesAllSerializedReferences" classname="WorldGrass.Editor.Tests.GrassSceneValidationTests" runstate="Runnable" seed="1752074448" result="Passed" start-time="2026-12-22 13:12:45Z" end-time="2026-12-22 13:12:46Z" duration="0.912827" asserts="0">
+                <properties />
+                <output><![CDATA[World Grass baseline: Test Range opened with 40 systems, 44 cameras, 7 species-configured systems.
+]]></output>
+              </test-case>
+            </test-suite>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

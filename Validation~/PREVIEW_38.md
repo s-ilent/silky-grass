@@ -1,0 +1,9 @@
+# Silky Grass preview.38 — Restore coherent grass specular
+
+Observed loss of visible shine and a grass/terrain mismatch looking towards the sun. Previous filtering converges normals, increases perceptual roughness to 1 and independently fades reflection to zero over distance. Remove the last two distance-dependent suppressions on ribbon grass only. Retain the same fully resolved near-blade lobe and material properties. At default roughness 0.48 and filtering 1, effective roughness remains 0.5944 instead of reaching 1. Geometry coverage continues to fade normally. Whole-plant specular unchanged. No new properties, keywords, texture reads, passes, ground roughness inheritance or lightmap changes. Existing materials need not be rebuilt. Refresh generated Light Volumes shaders if used.
+
+Numerical reference: flat aggregate normal, symmetric 15 degree view/light elevation, full occlusion visibility, default material, 12/24/48m bands. At 24m and subpixel width the old direct specular factor is 0.0120123, new 0.249499; at 36m old 0.00420431, new 0.249499. This is a matched-direction single-surface BRDF evaluation, NOT a measured pixel/scene brightness or a spatially averaged result. Near resolved response unchanged. Specular still fully attenuated by shadow and root/baked AO. Actual strength and shimmer require visual tests. Terrain and grass remain distinct materials; no exact terrain BRDF match is promised.
+
+Native DXC/RGA: 84 successful compilations (42 each revision); no scratch, image counts unchanged, whole-plant and disabled-specular metrics identical. RDNA3 specular+lightmap weighted non-memory cost: roots 6800 -> 6741, fields 6999 -> 6936, triangles 8476 -> 8413. Some specular-only variants gain up to 6 VGPRs across the three architectures. See `benchmarks/grass-sheen/`. No Unity or hardware rendering test. Root-brightness diagnosis intentionally deferred.
+
+All 34 offline check modules passed (screen-shadow check uses PYTHONPATH=Tools).

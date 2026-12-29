@@ -1,0 +1,7 @@
+# Specular lighting
+
+Specular is an optional, untinted dielectric direct GGX reflection (F0 = 0.04), added to the existing wrapped diffuse response. It is evaluated per vertex and receives the main-light shadow. The GGX denominator and normalization use FP32. See `Shaders/GrassLighting.cginc` (`GrassSpecular`, `GrassVegetationSpecular`) and the per-family shared program includes. New recipes enable specular; strength, perceptual roughness and filtering are editable under Appearance.
+
+Filtering converges unresolved blade normals toward the planting normal, with a smooth silhouette transition. Ribbon grass keeps the near-blade roughness broadening at every LOD and does not independently fade reflection radiance: the geometry already fades coverage. Whole plants retain their organ-level filtering and distance response. Neither roughness nor reflectance is inherited from the ground. Inherited AO and root darkening also occlude specular. Light Volumes provides ambient/diffuse illumination, not specular. This is an artistic approximation, not a complete energy-conserving BRDF or derivative-based specular AA.
+
+The original Crispy Foliage functions are acknowledged in the third-party notices. Historical standalone compiler measurements and earlier variants are recorded in [Specular history](../Validation~/SpecularHistory.md); actual Unity/VR shimmer and terrain continuity still require visual validation.

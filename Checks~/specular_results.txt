@@ -1,0 +1,11 @@
+test_density_and_budget (__main__.Specular.test_density_and_budget) ... ok
+test_disabled_shader_source_matches_v25 (__main__.Specular.test_disabled_shader_source_matches_v25) ... ok
+test_opposite_side_and_degenerate_half_vector (__main__.Specular.test_opposite_side_and_degenerate_half_vector) ... ok
+test_peak_filtering_and_fade (__main__.Specular.test_peak_filtering_and_fade) ... ok
+test_shader_contract (__main__.Specular.test_shader_contract) ... ok
+test_two_sided_invariant_and_finite (__main__.Specular.test_two_sided_invariant_and_finite) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.438s
+
+OK

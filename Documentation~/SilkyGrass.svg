@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="4 -18 452 452">
+  <title>Silky Grass</title>
+  <g fill="#CDEB72">
+    <!-- Slender rear blades -->
+    <path d="M87 264 C87 205 123 139 175 108 C139 147 109 204 99 274 Z"/>
+    <path d="M278 273 C307 231 350 211 405 221 C354 227 314 246 278 273 Z"/>
+    <!-- Tall silk blade -->
+    <path d="M132 388 C122 290 155 178 235 97 C278 55 326 30 373 28 C308 50 251 126 216 205 C180 283 149 337 151 388 Z"/>
+    <path fill="#91B921" d="M132 388 C135 298 164 224 225 176 C200 244 156 301 151 388 Z"/>
+    <!-- Right blade -->
+    <path d="M172 388 C175 307 218 213 307 161 C351 135 397 122 443 120 C375 140 326 186 286 241 C245 296 226 350 218 388 Z"/>
+    <path fill="#91B921" d="M190 388 C195 313 239 239 325 181 C274 231 230 317 218 388 Z"/>
+    <!-- Sweeping foreground blade -->
+    <path d="M104 388 C93 326 76 264 25 248 C83 234 132 284 145 388 Z"/>
+    <path fill="#A6CF33" d="M133 388 C134 341 126 307 111 285 C134 317 145 353 151 388 Z"/>
+    <path fill="#91B921" d="M232 388 C239 370 249 355 261 347 C257 362 253 376 250 388 Z"/>
+  </g>
+  <!-- Five-petal flower -->
+  <g fill="#F7F7F3">
+    <ellipse cx="330" cy="290" rx="23" ry="27" transform="rotate(6 330 290)"/>
+    <ellipse cx="368" cy="322" rx="27" ry="21" transform="rotate(-9 368 322)"/>
+    <ellipse cx="344" cy="357" rx="22" ry="27" transform="rotate(-34 344 357)"/>
+    <ellipse cx="297" cy="352" rx="23" ry="27" transform="rotate(42 297 352)"/>
+    <ellipse cx="283" cy="312" rx="27" ry="20" transform="rotate(23 283 312)"/>
+  </g>
+  <circle cx="325" cy="325" r="16" fill="#FFC32B"/>
+</svg>
