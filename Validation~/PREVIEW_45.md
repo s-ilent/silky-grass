@@ -1,6 +1,6 @@
 # Preview.45 — Guarded BC5 field storage
 
-Baseline: preview.44, `ea509e0`.
+Baseline: preview.44, `bf855de`.
 
 ## Implementation
 

@@ -1,6 +1,6 @@
 # Preview 17 — cotton grass, violet and clover
 
-Baseline 84eb9b5. Replaced three species' target organ meshes across all LODs. Other plant assets, existing GUIDs, shaders, C# renderer, bake path and defaults are unchanged.
+Baseline b8db44a. Replaced three species' target organ meshes across all LODs. Other plant assets, existing GUIDs, shaders, C# renderer, bake path and defaults are unchanged.
 
 - Cotton grass: one irregular opaque ovoid core per culm, 24/12/5 tapered folded bristle bundles per head, embedded in the core. This approximates the wool silhouette without transparency or individual hairs. Still visibly stylized at close range.
 - Sweet violet: cordate outline with a real basal notch, rounded lobes behind the petiole and a pointed tip; petiole attachment and original corolla preserved. Leaf outlines remain polygonal at close range.

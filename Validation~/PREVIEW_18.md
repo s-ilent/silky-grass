@@ -1,6 +1,6 @@
 # Preview 18 — broadleaf morphology
 
-Baseline baae0de. Replaced leaf surfaces for five species at all three LODs. No shader, C# runtime, bake, GUID or placement changes. All other species unchanged.
+Baseline 3ff84c1. Replaced leaf surfaces for five species at all three LODs. No shader, C# runtime, bake, GUID or placement changes. All other species unchanged.
 
 - Common daisy: spoon-shaped rosette with tapered petiole-like bases and rounded distal laminae.
 - Broadleaf plantain: seven attached oval leaves with longitudinal rib samples and pigment, retaining the foliage-only habit.

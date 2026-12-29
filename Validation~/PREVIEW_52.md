@@ -1,6 +1,6 @@
 # Preview.52 — Sparse CPU raster staging (SG-07, partial)
 
-Baseline: preview.51 (`f7c8aee`). This is an editor-only storage optimization. Shader source, placement lattice, field spacing, rendered density, GPU sparse atlas policy, draw dispatch and compression formats are unchanged. No new settings, runtime components or Unity instancing.
+Baseline: preview.51 (`2e691ca`). This is an editor-only storage optimization. Shader source, placement lattice, field spacing, rendered density, GPU sparse atlas policy, draw dispatch and compression formats are unchanged. No new settings, runtime components or Unity instancing.
 
 ## Implementation
 

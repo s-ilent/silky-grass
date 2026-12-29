@@ -1,6 +1,6 @@
 # Silky Grass preview.34 — specular specialization and lightmap addressing
 
-Baseline: preview.33 (`26b9010`). No rebake, placement format changes, new menus or user settings. Refresh optional generated Light Volumes shaders after updating. Existing default filtered shading is retained, including preview.33's lightmap hemisphere correction. Legacy hidden `_SpecularModel` values are no longer used (materials manually set to experimental A/C now use B).
+Baseline: preview.33 (`475d39a`). No rebake, placement format changes, new menus or user settings. Refresh optional generated Light Volumes shaders after updating. Existing default filtered shading is retained, including preview.33's lightmap hemisphere correction. Legacy hidden `_SpecularModel` values are no longer used (materials manually set to experimental A/C now use B).
 
 - Remove the legacy and aggregate-only specular alternatives from all four active blade/plant shaders, retaining the prior default B formula exactly. Retire the hidden selector and update its rendering regression test.
 - Pass the already-known surface field cell directly to the inherited HDR lightmap loader, rather than converting to a linear index and then dividing by the field width. Root/triangle atlas widths are always powers of two; use integer shifts/masks instead of general division/remainder. Both layouts address the same stored samples. The validity/direct-light flags and Light Volumes precedence are unchanged. No extra image operations or data.

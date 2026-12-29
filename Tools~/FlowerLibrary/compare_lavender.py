@@ -1,13 +1,14 @@
 """CPU inspection of the actual before/after lavender mesh at matching scale."""
 import json, subprocess, argparse
 from pathlib import Path
+from history import historical_plant
 import numpy as np
 from PIL import Image, ImageDraw
 from render import render, arrays, font
 
-p=argparse.ArgumentParser(description=__doc__);p.add_argument('output',type=Path);p.add_argument('--baseline',default='b8d76a7');args=p.parse_args()
+p=argparse.ArgumentParser(description=__doc__);p.add_argument('output',type=Path);p.add_argument('--baseline',default='01b30bd');args=p.parse_args()
 path=Path('Editor/Flower Library/English Lavender.sgplant')
-before=json.loads(subprocess.check_output(['git','show',args.baseline+':Packages/com.silent.silky-grass/'+str(path)]))['lods'];after=json.loads(path.read_text())['lods']
+before=historical_plant(args.baseline,path)['lods'];after=json.loads(path.read_text())['lods']
 extent=np.concatenate([arrays(l[0])[0] for l in (before,after)])
 canvas=Image.new('RGB',(1200,1080),'#e3e5e0');d=ImageDraw.Draw(canvas)
 d.text((24,17),'ENGLISH LAVENDER / LEAF ARRANGEMENT',font=font(26,True),fill='#283c2a')

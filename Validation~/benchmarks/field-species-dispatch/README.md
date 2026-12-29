@@ -1,6 +1,6 @@
 # Native paired field species comparison
 
-Baseline preview.48 (`15cbbb1`) versus preview.49. 18 baseline and 36 candidate native compilations using the v13 RGA/DXC cost lab, DXC SPIR-V and LLPC gfx1100/gfx1151/gfx1201. The harness uses the actual shader sources with simplified Unity stand-in interfaces. No Unity, GPU execution or external Light Volumes integration. Weighted static counts are not measured cycles. The paired path is only used for a draw crossing a species boundary.
+Baseline preview.48 (`a178d89`) versus preview.49. 18 baseline and 36 candidate native compilations using the v13 RGA/DXC cost lab, DXC SPIR-V and LLPC gfx1100/gfx1151/gfx1201. The harness uses the actual shader sources with simplified Unity stand-in interfaces. No Unity, GPU execution or external Light Volumes integration. Weighted static counts are not measured cycles. The paired path is only used for a draw crossing a species boundary.
 
 Run baseline on the original revision with `SG_BASELINE=1` (POSIX shell):
 

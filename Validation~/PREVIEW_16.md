@@ -1,6 +1,6 @@
 # Preview 16 — vegetation morphology review
 
-Baseline `c685184`. Reviewed all 13 shipped templates and the three generator recipes, including component topology across each LOD, and rendered the current near meshes. This is a targeted morphology/attachment pass, not a comprehensive botanical certification. Six species changed; the other seven remain byte-identical.
+Baseline `915e51e`. Reviewed all 13 shipped templates and the three generator recipes, including component topology across each LOD, and rendered the current near meshes. This is a targeted morphology/attachment pass, not a comprehensive botanical certification. Six species changed; the other seven remain byte-identical.
 
 ## Corrected
 

@@ -1,7 +1,7 @@
 {
   "name": "com.silent.silky-grass",
   "displayName": "Silky Grass",
-  "version": "0.31.0-preview.53",
+  "version": "0.31.0-preview.54",
   "unity": "2022.3",
   "description": "Silky Grass is an opaque procedural grass system for PC VRChat worlds, with scene-based authoring or editable grass patches and a script-free renderer.",
   "samples": [
@@ -21,5 +21,6 @@
       "path": "Samples~/TestRange"
     }
   ],
-  "icon": "Editor/Branding/SilkyGrass.png"
+  "icon": "Editor/Branding/SilkyGrass.png",
+  "license": "MIT"
 }

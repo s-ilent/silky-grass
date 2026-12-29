@@ -1,6 +1,6 @@
 # Preview.49 — Compatible ribbon-species submission consolidation
 
-Baseline: preview.48 (`15cbbb1`). Retain camera-relative vertex pulling, indexed carrier geometry, existing project-wide carrier sharing, no GPU instancing or runtime component. This is a submission optimization, not a new distribution or geometry model.
+Baseline: preview.48 (`a178d89`). Retain camera-relative vertex pulling, indexed carrier geometry, existing project-wide carrier sharing, no GPU instancing or runtime component. This is a submission optimization, not a new distribution or geometry model.
 
 ## Implementation
 

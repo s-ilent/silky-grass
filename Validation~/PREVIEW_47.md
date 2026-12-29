@@ -1,6 +1,6 @@
 # Preview.47 — Consolidated camera-relative carriers
 
-Baseline: preview.46 (`47ed712`). This supersedes the unpublished GPU-instancing proposal. Production remains script-free, texture-driven vertex pulling using conventional indexed MeshRenderers. Native instancing remains a historical comparison only. No changes to lighting, material defaults, lightmap references, field resolution, compression formats, LOD radii, density, topology, root IDs or exact camera-depth/shadow geometry. Existing bakes remain compatible; **rebuild and save** to use consolidated carriers. Regenerate installed optional Light Volumes shaders as on prior shader updates.
+Baseline: preview.46 (`efecb05`). This supersedes the unpublished GPU-instancing proposal. Production remains script-free, texture-driven vertex pulling using conventional indexed MeshRenderers. Native instancing remains a historical comparison only. No changes to lighting, material defaults, lightmap references, field resolution, compression formats, LOD radii, density, topology, root IDs or exact camera-depth/shadow geometry. Existing bakes remain compatible; **rebuild and save** to use consolidated carriers. Regenerate installed optional Light Volumes shaders as on prior shader updates.
 
 ## Motivation and decision
 

@@ -1,6 +1,6 @@
 # Preview 14 validation
 
-Baseline: preview 13 (`03e6b90`). The only Unity asset changes are the two hero plant geometry payloads and package version; no renderer, shader, grass template, baker, placement or preset changes.
+Baseline: preview 13 (`e33db39`). The only Unity asset changes are the two hero plant geometry payloads and package version; no renderer, shader, grass template, baker, placement or preset changes.
 
 | Species | LOD | Vertices before → after | Triangles before → after | Organ components retained | Minimum silhouette IoU (six views) |
 |---|---:|---:|---:|---:|---:|

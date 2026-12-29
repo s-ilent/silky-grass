@@ -1,15 +1,15 @@
 # Preview.39 — review fixes
 
-Base: preview.38 (`3895e65`). No change to its specular, baked illumination, MSAA receiver correction, or shading defaults. No new user-facing settings or menus.
+Base: preview.38 (`e496b54`). No change to its specular, baked illumination, MSAA receiver correction, or shading defaults. No new user-facing settings or menus.
 
 | Commit | Change |
 |---|---|
-| 0300e55 | Preserve authored ground-colour influence when inheritance is disabled. An intentional zero remains valid. Older recipes already saved with zero need manual correction if unintended. |
-| cb51dc5 | Evaluate multiple triangle work-block decompositions and conservative camera windows using actual carrier allocation, draw counts and header/work texels. Preserve root identity and existing shader block format. Reject higher grass draw counts; allow up to two extra draws for complex plants only with at least 50% vertex savings. Limit header/work texels to twice baseline. |
-| b07af3e | Vertical visibility fade and early rejection at the far distance. Horizontal LOD rings remain unchanged. Does not lower submitted carrier vertex counts; avoids subsequent work on vertically distant roots. Shadow and depth geometry use the same visibility. |
-| 173a51b | Clear serialized readability on newly saved generated textures, after asset persistence, with warning/fallback if the property is unavailable. Leave meshes and source textures alone. GPU readback for editor diagnostics where needed. |
-| 2ca52b9 | Seed build analysis from the successful bake; distinguish committed build status from stale estimates. Keep source verification manual, with no new automatic scan. |
-| 659efdc | Match built-in terrain control texture sampling at texel centres (`uv*(size-1)` in index space). Warn once for lightmapped meshes lacking UV2, without guessing UV0. |
+| a40f5b4 | Preserve authored ground-colour influence when inheritance is disabled. An intentional zero remains valid. Older recipes already saved with zero need manual correction if unintended. |
+| 2885149 | Evaluate multiple triangle work-block decompositions and conservative camera windows using actual carrier allocation, draw counts and header/work texels. Preserve root identity and existing shader block format. Reject higher grass draw counts; allow up to two extra draws for complex plants only with at least 50% vertex savings. Limit header/work texels to twice baseline. |
+| 29233de | Vertical visibility fade and early rejection at the far distance. Horizontal LOD rings remain unchanged. Does not lower submitted carrier vertex counts; avoids subsequent work on vertically distant roots. Shadow and depth geometry use the same visibility. |
+| f7c5da4 | Clear serialized readability on newly saved generated textures, after asset persistence, with warning/fallback if the property is unavailable. Leave meshes and source textures alone. GPU readback for editor diagnostics where needed. |
+| 0d36675 | Seed build analysis from the successful bake; distinguish committed build status from stale estimates. Keep source verification manual, with no new automatic scan. |
+| 953b08e | Match built-in terrain control texture sampling at texel centres (`uv*(size-1)` in index space). Warn once for lightmapped meshes lacking UV2, without guessing UV0. |
 
 ## Triangle allocation reference
 

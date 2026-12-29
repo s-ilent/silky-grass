@@ -1,6 +1,6 @@
 # Preview.51 — Occupancy-aware surface-field dispatch (SG-07, partial)
 
-Baseline: preview.50 (`a334b25`). The static script-free Camera renderer remains the production design. No conventional GPU instancing, additional renderer groups, runtime components, settings, lighting changes or density changes. Existing materials retain their old variants. Rebuild and save to migrate.
+Baseline: preview.50 (`de5582d`). The static script-free Camera renderer remains the production design. No conventional GPU instancing, additional renderer groups, runtime components, settings, lighting changes or density changes. Existing materials retain their old variants. Rebuild and save to migrate.
 
 ## Placement and planning
 

@@ -52,7 +52,7 @@ Same six workloads and backends under four player configurations:
 | Relative projection | 0.095 / 0.111 | 0.102 / 0.119 | 0.108 / 0.161 | 0.841 / 0.175 |
 | Mixed + relative | 0.095 / 0.113 | 0.104 / 0.120 | 0.107 / 0.162 | 0.839 / 0.180 |
 
-All four configurations had zero keyword-validation mismatches. Differences from FP32 were within **-0.007 to +0.021 ms** main-thread mean delta on Camera (mean +0.005 to +0.008 ms; i.e. no measurable improvement) and similarly small/inconsistent elsewhere. No configuration showed a reproducible speedup; the **experimental mixed-precision and camera-relative-projection flags should stay off by default**. Mixed precision was still worth fixing because enabling it produced near-black blades before commit `1de21b5`, and users can opt in safely now. The original visual assessment is not included in this checkout.
+All four configurations had zero keyword-validation mismatches. Differences from FP32 were within **-0.007 to +0.021 ms** main-thread mean delta on Camera (mean +0.005 to +0.008 ms; i.e. no measurable improvement) and similarly small/inconsistent elsewhere. No configuration showed a reproducible speedup; the **experimental mixed-precision and camera-relative-projection flags should stay off by default**. Mixed precision was still worth fixing because enabling it produced near-black blades before commit `cb73fc7`, and users can opt in safely now. The original visual assessment is not included in this checkout.
 
 ## Optional lighting features (Lighting workload only)
 

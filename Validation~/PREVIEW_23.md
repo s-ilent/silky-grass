@@ -1,6 +1,6 @@
 # Preview.23 — geometry-aware species visibility
 
-Baseline: preview.22 (`f7385b3`). Removes the specular comparison menu. Shader source is unchanged.
+Baseline: preview.22 (`432596c`). Removes the specular comparison menu. Shader source is unchanged.
 
 ## Implementation
 

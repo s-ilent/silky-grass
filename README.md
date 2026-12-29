@@ -71,4 +71,6 @@ Import the **Silky Grass Visual Test Range** sample through Unity's Package Mana
 
 When reporting a problem, include your Unity and Worlds SDK versions (if applicable), graphics API, GPU, the grass settings and a minimal reproduction. Screenshots and the Unity Console's bake/storage diagnostics are useful. For performance issues, compare the same camera and scene with grass enabled and disabled.
 
-Third-party notices accompany the package and the relevant sample assets.
+## License
+
+Silky Grass is available under the [MIT License](LICENSE.md). Third-party components and source-derived assets retain their respective license and attribution notices; see [Third Party Notices](Third%20Party%20Notices/README.md).

@@ -1,6 +1,6 @@
 # Preview.40 — field-first storage and shared carriers
 
-Base: preview.39 (`fa61986`). Implements the first two recommendations in the second code review and the build-strip guard. Does not change lighting, specular, masks, material defaults, or authored density and distances.
+Base: preview.39 (`9c1a51a`). Implements the first two recommendations in the second code review and the build-strip guard. Does not change lighting, specular, masks, material defaults, or authored density and distances.
 
 ## Implementation
 

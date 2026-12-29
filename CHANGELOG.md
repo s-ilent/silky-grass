@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.31.0-preview.54
+
+- Adopt the MIT License and retain third-party attribution.
+- Prepare a privacy-reviewed development history while preserving branches, tags and engineering evidence.
+- Update historical comparison tools and references for the relocated repository.
+- No changes to renderer behaviour or generated data formats.
+
 ## 0.31.0-preview.53
 
 - Relocate the UPM package to the repository root, preserving existing asset and assembly identities.

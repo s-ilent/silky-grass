@@ -1,6 +1,6 @@
 # Merged preview.20
 
-Integrated the rendering branch at `4e4f621` and the vegetation branch at `5fd5e4f` (common ancestor `5fbf422`). These are divergent histories with independent preview numbering. The merge preserves the two parent commits and all their tracked source and validation changes. Package version bumped to 0.31.0-preview.20. Git merged without textual conflicts.
+Integrated the rendering branch at `9f3ff04` and the vegetation branch at `35cfa2a` (common ancestor `5ba69a2`). These are divergent histories with independent preview numbering. The merge preserves the two parent commits and all their tracked source and validation changes. Package version bumped to 0.31.0-preview.20. Git merged without textual conflicts.
 
 The shader tree is identical to the rendering parent; the bundled Flower Library tree is identical to the vegetation parent. The inspector contains the curated planting mixtures and the explicit source-estimate refresh and benchmark controls from the rendering branch.
 

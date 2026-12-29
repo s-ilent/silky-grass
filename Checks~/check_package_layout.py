@@ -34,9 +34,16 @@ class PackageLayout(unittest.TestCase):
             self.assertTrue(p.is_relative_to(ROOT / "Samples~"))
         self.assertTrue((ROOT / manifest["icon"]).is_file())
 
+    def test_license_and_third_party_notices(self):
+        manifest = json.loads((ROOT / "package.json").read_text())
+        self.assertEqual(manifest["license"], "MIT")
+        self.assertIn("Permission is hereby granted", (ROOT / "LICENSE.md").read_text())
+        for notice in ("Third Party Notices/Crispy Foliage.txt", "Tools~/FlowerLibrary/vendor/treegen/LICENSE", "Tools~/FlowerLibrary/vendor/three-LICENSE.txt"):
+            self.assertTrue((ROOT / notice).is_file(), notice)
+
     def test_asset_metadata_and_unique_guids(self):
         files = list(assets())
-        files += [ROOT / n for n in ("package.json", "README.md", "CHANGELOG.md")]
+        files += [ROOT / n for n in ("package.json", "README.md", "CHANGELOG.md", "LICENSE.md")]
         files += [ROOT / f for f in ASSET_DIRS if not f.endswith("~")]
         # Imported sample contents keep metadata; the sample container is ignored.
         for p in files:

@@ -1,6 +1,6 @@
 # Silky Grass preview.32 — triangle addressing optimisation
 
-Baseline: preview.31 (`9b0cbcb`), freshly compiled with the same renamed-source harness as the candidates. Toolchain: RGA minimum cost lab v13, DXC to SPIR-V, amdllpc on gfx1100, gfx1151 and gfx1201. Unity interface stubs from the earlier benchmark. This is static weighted instruction cost, not cycle count or timing. Native Unity, stereo, Light Volumes and hardware profiling are not executed.
+Baseline: preview.31 (`98f2827`), freshly compiled with the same renamed-source harness as the candidates. Toolchain: RGA minimum cost lab v13, DXC to SPIR-V, amdllpc on gfx1100, gfx1151 and gfx1201. Unity interface stubs from the earlier benchmark. This is static weighted instruction cost, not cycle count or timing. Native Unity, stereo, Light Volumes and hardware profiling are not executed.
 
 ## Changes
 

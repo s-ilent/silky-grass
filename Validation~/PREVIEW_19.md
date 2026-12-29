@@ -1,6 +1,6 @@
 # Preview 19 — whole-bed mixture study
 
-Baseline eb0be2a. No geometry, shader, baker, preset weights or runtime changes. Documentation, offline evaluation and tests only.
+Baseline edd550b. No geometry, shader, baker, preset weights or runtime changes. Documentation, offline evaluation and tests only.
 
 ## Method
 

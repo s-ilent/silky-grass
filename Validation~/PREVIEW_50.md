@@ -1,6 +1,6 @@
 # Preview.50 — Sparse surface-field texture atlases (SG-07, partial)
 
-Baseline: preview.49 (`5525dd2`). Preserve the Camera backend's indexed carriers, consolidated submissions, placement lattice, resolution, density, seed, root IDs, per-species profiles, masks and lighting. No GPU instancing or runtime component. No user settings. Existing bakes still use their original dense variant.
+Baseline: preview.49 (`6ce5257`). Preserve the Camera backend's indexed carriers, consolidated submissions, placement lattice, resolution, density, seed, root IDs, per-species profiles, masks and lighting. No GPU instancing or runtime component. No user settings. Existing bakes still use their original dense variant.
 
 ## Storage
 

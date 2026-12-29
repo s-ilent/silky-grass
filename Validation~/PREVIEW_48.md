@@ -1,6 +1,6 @@
 # Preview.48 — Project-wide immutable ribbon carriers
 
-Baseline: preview.47 (`2436091`). No changes to production camera-relative placement, shaders, density, vertex counts, LODs, renderer counts, lightmap, compression or shadows. No runtime scripts or instancing.
+Baseline: preview.47 (`c8baa9c`). No changes to production camera-relative placement, shaders, density, vertex counts, LODs, renderer counts, lightmap, compression or shadows. No runtime scripts or instancing.
 
 ## Scope and tradeoffs
 

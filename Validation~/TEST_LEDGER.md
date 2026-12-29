@@ -4,7 +4,7 @@ Status: validation sprint complete for the clean Unity 2022.3 Built-in RP deskto
 
 ## Environment
 
-- Repository: `WorldGrass` at v0.30.1 (`2d8ee6c`) plus validation commits on `main`.
+- Repository: `WorldGrass` at v0.30.1 (`fe7d0eb`) plus validation commits on `main`.
 - Clean Unity project: `<validation-project>`, Unity 2022.3.22f1, Built-in Render Pipeline.
 - Graphics API: Direct3D 11.0 level 11.1.
 - Project graphics: Gamma color space, Ultra quality, MSAA 2, standalone resolution 1600x900, VSync disabled by benchmark runner.
@@ -71,7 +71,7 @@ Full narrative: **[ASSESSMENT.md](visuals/test-range/ASSESSMENT.md)**. All image
 | 06 Interaction | Static reference pair in [cameras/06_Interaction_-_optional_SDK](visuals/test-range/cameras/06_Interaction_-_optional_SDK) identical without a driver. Optional scripts and field assets validated in separate VRCSDK 3.10.4 project; no in-client interaction or vehicle walk-through. |
 | 07 Lighting | [cameras/07_Lighting](visuals/test-range/cameras/07_Lighting) plus same-patch sweep in [lighting_modes](visuals/test-range/lighting_modes) and [diff table](visuals/test-range/analysis/lighting_mode_differences.csv). Transmission: back-view luma +4.2%, 8.35% pixels >8/255, front identical. Specular: subtle at supplied cameras (mean 0.093/255, max +11/255, 0.62% >2/255); no unstable/overbright highlight. Shadows/root darkening consistent; surfaces opaque. |
 | 08 LOD/canopy | 48-frame 8x100 m motion paths [lod_sequence](visuals/test-range/lod_sequence) and same-strip [canopy_comparison](visuals/test-range/canopy_comparison). No gross popping or colour seam in sampled frames; largest luma step at strip-end final frame, not an interior band. Canopy affects only a small distant area (0.13% pixels >8/255 at ground camera, ~1% elevated); visually continuous. Keep optional. |
-| 09 Large coordinates | 16 supplied cameras in [cameras/09_Large_coordinates](visuals/test-range/cameras/09_Large_coordinates) plus same-patch sweep [precision_modes](visuals/test-range/precision_modes), zoom crops in [analysis](visuals/test-range/analysis). Mixed precision near-black defect found and fixed (commit `1de21b5`); after fix same-patch crop MAE 0.034/0.033/0.032/0.063 of 255 at 0/1k/10k/100k m. Relative projection preserves more subpixel detail at 10k/100k with no gross precision failure at supplied scale. |
+| 09 Large coordinates | 16 supplied cameras in [cameras/09_Large_coordinates](visuals/test-range/cameras/09_Large_coordinates) plus same-patch sweep [precision_modes](visuals/test-range/precision_modes), zoom crops in [analysis](visuals/test-range/analysis). Mixed precision near-black defect found and fixed (commit `cb73fc7`); after fix same-patch crop MAE 0.034/0.033/0.032/0.063 of 255 at 0/1k/10k/100k m. Relative projection preserves more subpixel detail at 10k/100k with no gross precision failure at supplied scale. |
 
 ## Benchmark evidence (B10–B12)
 
@@ -100,8 +100,8 @@ Full report: **[benchmarks/PERFORMANCE_REPORT.md](benchmarks/PERFORMANCE_REPORT.
 
 | ID | Classification | Status | Notes |
 |---|---|---|---|
-| I-01 | Significant packaging defect | **Fixed in `da07084`** | 38 missing package `.meta` files made GUIDs unstable across imports; generated via Unity and committed with baseline tests. |
-| I-02 | Release blocker when mixed precision is enabled; significant renderer defect | **Fixed in `1de21b5`** | `WG_MIXED_PRECISION` produced near-black blades on D3D11 at every offset. Chained min16float tint math now evaluated in FP32 before one quantisation; GPU regression test passes at ratio 1.000. |
+| I-01 | Significant packaging defect | **Fixed in `a04c407`** | 38 missing package `.meta` files made GUIDs unstable across imports; generated via Unity and committed with baseline tests. |
+| I-02 | Release blocker when mixed precision is enabled; significant renderer defect | **Fixed in `cb73fc7`** | `WG_MIXED_PRECISION` produced near-black blades on D3D11 at every offset. Chained min16float tint math now evaluated in FP32 before one quantisation; GPU regression test passes at ratio 1.000. |
 | I-03 | Significant optional-sample packaging defect | **Fixed in sample commit** | Interactive Grass sample omitted the UdonSharp program asset; component add crashed until asset created. Paired asset/metas added. |
 | I-04 | Minor documentation staleness | **Fixed** | Acceptance/test/benchmark docs and README validation section updated with executed status and remaining gates. |
 | I-05 | Minor visual limitation | **Open, non-blocking** | Specular highlights are very subtle at supplied Lighting camera geometry; no overbright/instability, no measurable cost saving when disabled. Needs artistic/grazing-angle decision. |

@@ -1,6 +1,6 @@
 # Repository relocation validation
 
-Baseline: `5403d51`. Structural changes preserve the package name, three assembly identities, serialized settings, data formats, renderer defaults and historical Git references. No Unity or VRChat run was performed for this relocation.
+Baseline: `498749c`. Structural changes preserve the package name, three assembly identities, serialized settings, data formats, renderer defaults and historical Git references. No Unity or VRChat run was performed for this relocation.
 
 ## Static package and source checks
 
@@ -20,9 +20,9 @@ All five forward programs and shadow vertex bodies were checked against the orig
 
 The three flower recipe entry points use a small exact upstream source subset and a pinned Three.js dependency. The full staged recipe and refinement sequence regenerated all 13 bundled templates byte-for-byte using the recovered dependency archive. A clean offline `npm ci` using the cached exact dependency also succeeded. The sample study recipe and its recovered adapter are retained as reference; its original export context is not fully reproducible. The three actual sample fixtures remain checked in and unchanged. Normal Unity import and grass baking are designed not to require an external tool. The obsolete shadow generator is removed; the shared HLSL and handwritten ShaderLab passes are the editable source.
 
-## Private history review
+## History review
 
-The baseline includes 109 reachable commits across six branches and 52 tags. A targeted scan of 1,348 historical text blobs found 18 containing local paths, 40 containing workstation-identifying hardware details and 38 containing conversation-derived attribution (categories may overlap). Author and committer metadata contain 13 distinct identities. No matching patterns remain in the scanned current documentation/source files after sanitization. Historical benchmark numerical results are retained; identifying details have been removed from the current reports. The scan was pattern-based, not a guarantee of complete privacy or credential clearance. A full public-release review is still required. No history was rewritten or published.
+The original relocation preserved the development history without rewriting it. A later publication-preparation pass sanitized the full reachable history; see [history review](HISTORY_REVIEW.md).
 
 ## Outstanding verification
 

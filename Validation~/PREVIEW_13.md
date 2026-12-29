@@ -1,6 +1,6 @@
 # Preview 13 validation
 
-Baseline: preview 12, commit `5fbf422`. Changes are confined to editor recipes, documentation, tests and two bundled custom plant mesh payloads. The runtime, shaders, baker and original grass template files are unchanged.
+Baseline: preview 12, commit `5ba69a2`. Changes are confined to editor recipes, documentation, tests and two bundled custom plant mesh payloads. The runtime, shaders, baker and original grass template files are unchanged.
 
 - `python -m unittest discover -s Checks -p 'check_*.py'`: **213 passed**, including all previous shader hash checks and all six indexed triangle-attribute hashes for the two compacted hero templates.
 - `compact.py`: second execution retained byte-identical payloads for both compacted plants.

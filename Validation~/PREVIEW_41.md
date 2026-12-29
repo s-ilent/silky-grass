@@ -1,6 +1,6 @@
 # Preview.41 — compact procedural plant carrier streams
 
-Base: preview.40 (`e3cbf9e`). Addresses the plant vertex packing recommendation (SG-19). No new settings, shader modifications, lighting changes, plant geometry changes, topology simplification or visibility/density changes.
+Base: preview.40 (`5370aa6`). Addresses the plant vertex packing recommendation (SG-19). No new settings, shader modifications, lighting changes, plant geometry changes, topology simplification or visibility/density changes.
 
 ## Implementation
 

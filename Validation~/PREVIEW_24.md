@@ -1,6 +1,6 @@
 # Preview.24 — inherited ground lightmaps
 
-Baseline: af061cf (preview.23).
+Baseline: 6935bb9 (preview.23).
 
 - Optional HDR irradiance stored separately from albedo, using RGBAHalf. Alpha 0 means unavailable; 1 means valid; 2 means valid with a known subtractive mixed main directional light. Pure black is valid lighting.
 - Native desktop HDR atlas sampling via a GPU blit and readback without importer changes. Mesh UV2 is interpolated on the source triangle, then transformed to atlas UV. Terrain uses normalized UV. Directional decode uses source-surface normal. Source fingerprint includes atlas references/content hashes and atlas transform.

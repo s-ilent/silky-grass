@@ -1,6 +1,6 @@
 # Silky Grass preview.35 — Depth-guided screen-space shadow resolve
 
-Baseline: preview.34 (`bd4e89a`). MSAA-dependent grass artifacts motivated the nearest-depth screen-shadow technique described by bgolus. Reference: https://discussions.unity.com/t/fixing-screen-space-directional-shadows-and-anti-aliasing/612794
+Baseline: preview.34 (`cf8beae`). MSAA-dependent grass artifacts motivated the nearest-depth screen-shadow technique described by bgolus. Reference: https://discussions.unity.com/t/fixing-screen-space-directional-shadows-and-anti-aliasing/612794
 
 ## Implementation
 

@@ -1,6 +1,6 @@
 # Preview.22 — specular filtering experiment (WG-04)
 
-Baseline: preview.21 (`b41238a`). No placement, geometry, terrain, shadow/depth, light volume sampling or diffuse/transmission changes. No change to existing material strength, roughness or enablement; filtered is the new shader property default. Refresh generated Light Volumes shaders via the existing generation command before testing those variants.
+Baseline: preview.21 (`a48bff9`). No placement, geometry, terrain, shadow/depth, light volume sampling or diffuse/transmission changes. No change to existing material strength, roughness or enablement; filtered is the new shader property default. Refresh generated Light Volumes shaders via the existing generation command before testing those variants.
 
 ## Historical comparison (menu removed in preview.23)
 
