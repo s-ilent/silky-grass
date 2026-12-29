@@ -23,7 +23,13 @@ It was designed around the constraints of PC VRChat worlds: convincing grass wit
 
 ## Installation
 
-Use Unity 2022.3 LTS with the Built-in Render Pipeline. Extract or clone the repository, then choose **Window > Package Manager > + > Add package from disk** and select the root `package.json`. Alternatively embed the complete package directory as `Packages/com.silent.silky-grass` in the Unity project. Keep the `.meta` files intact. The repository root is the UPM package root; `Packages/com.silent.silky-grass` remains its virtual asset path in Unity. Once a repository URL is published, the same root can be installed through Add package from git URL. No external asset-generation step is required.
+Use Unity 2022.3 LTS with the Built-in Render Pipeline. Extract or clone the repository, then choose **Window > Package Manager > + > Add package from disk** and select the root `package.json`. Alternatively embed the complete package directory as `Packages/com.silent.silky-grass` in the Unity project. Keep the `.meta` files intact. The repository root is the UPM package root; `Packages/com.silent.silky-grass` remains its virtual asset path in Unity. To install directly from GitHub, choose **Add package from git URL** and enter:
+
+```text
+https://github.com/s-ilent/silky-grass.git
+```
+
+ No external asset-generation step is required.
 
 The core package does not require the VRChat SDK. The optional interactive grass sample requires the Worlds SDK and UdonSharp; Light Volumes support requires a compatible upstream installation.
 
