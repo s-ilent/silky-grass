@@ -1,0 +1,518 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Experimental.Rendering;
+using Object = UnityEngine.Object;
+
+namespace SilkyGrass.Editor
+{
+    public static partial class SilkyGrassBaker
+    {
+        sealed class Baker
+        {
+            public GrassSettings s; public Shader shader; public GameObject root;
+            public readonly List<Object> pending=new List<Object>();
+            public bool shareProjectCarriers;
+            public int sharedCarrierHits,sharedCarrierCreated;
+            public GrassAggregateBuilder aggregate;
+            public GrassGroundLightmap lightmaps;
+            public List<Block> blocks=new List<Block>(); public Texture2D roots, headers, surface, normals, traits, palette, exposure, bakedLight;
+            public GrassGeometryFamily family;
+            public int customId;
+            public Dictionary<GrassPlantTemplate,GrassPlantGeometry.Template[]> customTemplates;
+            public GrassPlantGeometry.Template[] Custom(GrassSpecies p)
+            {
+                if(customTemplates==null)customTemplates=new Dictionary<GrassPlantTemplate,GrassPlantGeometry.Template[]>();
+                if(!p.plantTemplate)throw new InvalidOperationException("Missing custom plant template: "+p.name);
+                if(!customTemplates.TryGetValue(p.plantTemplate,out var templates))customTemplates.Add(p.plantTemplate,templates=GrassCustomPlants.Load(p.plantTemplate));
+                return templates;
+            }
+            public int CustomId(GrassSpecies p)=>p.geometry==GrassGeometryFamily.Custom?Array.FindIndex(profiles,q=>q.geometry==GrassGeometryFamily.Custom && q.plantTemplate==p.plantTemplate):0;
+            public int GroupCapacity(GrassGeometryFamily f,int id)=>f==GrassGeometryFamily.Custom?GrassCustomPlants.Capacity(s.capacity,Custom(profiles[id])):s.capacity;
+            public int Capacity=>GroupCapacity(family,customId);
+            public Vector3 Distances=>GrassSpeciesVisibility.Distances(s,family,family==GrassGeometryFamily.Custom?profiles[customId].plantTemplate:null);
+            public GrassPlantGeometry.Template Plant(int lod)=>family==GrassGeometryFamily.Custom?Custom(profiles[customId])[lod]:GrassPlantGeometry.Get(family,lod);
+            public int VerticesPerRoot(int lod)=>family==GrassGeometryFamily.Ribbon?7-2*lod:Plant(lod).vertices.Count;
+            public int PreviewVertexCount(GrassSpecies p)=>p.geometry==GrassGeometryFamily.Custom?Custom(p)[0].vertices.Count:GrassPlantGeometry.VertexCount(p.geometry,0);
+            public GrassSpecies[] profiles; public bool useTraits, packedNormalTraits, packedSurfaceExposure;
+            public float HeightMax, WidthMax;
+            public readonly Dictionary<string,Mesh> meshes=new Dictionary<string,Mesh>();
+            public int total; public bool wideRoots; public long lookupTexels, carrierVertices, carrierIndices, rendererCount, submittedSlots;
+            public Vector3 Size => new Vector3(s.tileSize,s.verticalSlice,s.tileSize);
+            public Vector3 Origin(Vector3Int k) => Vector3.Scale((Vector3)k,Size);
+            public Bounds BoundsFor(IEnumerable<Block> bs)
+            {
+                var b=new Bounds(); bool first=true;
+                foreach(var x in bs) { var o=Origin(x.key); if(first){b=new Bounds(o,Vector3.zero);first=false;} b.Encapsulate(o); b.Encapsulate(o+Size); }
+                float lateral=HeightMax+2*WidthMax+.025f;
+                b.Expand(new Vector3(2*lateral,2*HeightMax+.05f,2*lateral)); return b;
+            }
+            public T Save<T>(T a,string name) where T:Object
+            { a.name=name; pending.Add(a);return a; }
+            public Material Mat(string name,string keyword=null)
+            {
+                var m=new Material(family==GrassGeometryFamily.Custom?GrassLightVolumes.GetCustomShader(s.useLightVolumes):shader); m.name=name;
+                // New bakes use the glossy dielectric response; legacy materials remain opt-in.
+                if(m.HasProperty("_Specular")){m.SetFloat("_Specular",1);m.EnableKeyword("WG_SPECULAR");}
+                if(s.useLightVolumes)GrassLightVolumes.SpecializeMode(m);
+                if(keyword!=null)m.EnableKeyword(keyword);
+                if(family!=GrassGeometryFamily.Ribbon && family!=GrassGeometryFamily.Custom)m.EnableKeyword("WG_PLANT");
+                if(s.interactiveDeformation)m.EnableKeyword("WG_INTERACTION");
+                m.enableInstancing=keyword=="WG_NATIVE";
+                lightmaps.Bind(m,bakedLight);
+                if(surface){m.EnableKeyword("WG_SURFACE");if(keyword!="WG_BAKED"){m.SetTexture("_Surface",surface);m.SetFloat("_SurfaceWidth",surface.width);}}
+                if(normals){m.EnableKeyword("WG_NORMALS");if(keyword!="WG_BAKED"){m.SetTexture("_Normals",normals);m.SetFloat("_NormalsWidth",normals.width);}}
+                m.SetFloat("_GroundColorInfluence",s.inheritGroundColor ? .65f : 0f);
+                if(keyword!="WG_BAKED") { m.SetTexture("_Roots",roots);m.SetFloat("_RootsWidth",roots.width);m.SetFloat("_RootWide",wideRoots?1:0);m.SetTexture("_Blocks",headers);m.SetFloat("_BlocksWidth",headers.width); }
+                m.SetVector("_TileSize",Size);m.SetFloat("_BlockCapacity",Capacity);
+                m.SetVector("_Distances",GrassSpeciesVisibility.Uniform(Distances));
+                m.SetFloat("_HeightMax",HeightMax);m.SetVector("_WidthRange",new Vector4(s.widthMin,s.widthMax,0,0));
+                m.SetFloat("_BoundsWidthMax",WidthMax);
+                if(useTraits){m.EnableKeyword("WG_TRAITS");if(palette)m.SetTexture("_SpeciesPalette",palette);if(keyword!="WG_BAKED"){m.SetTexture("_Traits",traits);m.SetFloat("_TraitsWidth",traits.width);}}
+                if(exposure){m.EnableKeyword("WG_WIND_EXPOSURE");if(keyword!="WG_BAKED"){m.SetTexture("_WindExposure",exposure);m.SetFloat("_WindExposureWidth",exposure.width);}}
+                if(keyword!="WG_BAKED")
+                {
+                    m.SetFloat("_PackedNormalTraits",packedNormalTraits?1:0);
+                    m.SetFloat("_PackedSurfaceExposure",packedSurfaceExposure?1:0);
+                }
+                m.SetColor("_RootColor",s.rootColor);m.SetColor("_TipColor",s.tipColor);m.SetFloat("_Bend",NaturalBend);
+                if(s.specializeDataFormats && GrassDataSpecialization.CanUse(m))m.EnableKeyword(GrassDataSpecialization.Keyword);
+                return Save(m,name);
+            }
+            public GameObject Group(string name,Transform parent)
+            { var go=new GameObject(name);go.transform.SetParent(parent,false);return go; }
+            public void Renderer(Transform parent,string name,Mesh mesh,Material mat,Vector3 pivot,Vector3? carrierSize=null)
+            {
+                var go=Group(name,parent);go.transform.position=pivot;
+                if(carrierSize.HasValue)go.transform.localScale=carrierSize.Value;
+                go.AddComponent<MeshFilter>().sharedMesh=mesh;var r=go.AddComponent<MeshRenderer>();r.sharedMaterial=mat;
+                r.shadowCastingMode=s.castShadows?ShadowCastingMode.On:ShadowCastingMode.Off;r.receiveShadows=true;r.lightProbeUsage=LightProbeUsage.Off;
+                r.reflectionProbeUsage=ReflectionProbeUsage.Off;r.motionVectorGenerationMode=MotionVectorGenerationMode.ForceNoMotion;
+                r.allowOcclusionWhenDynamic=false;GameObjectUtility.SetStaticEditorFlags(go,0);rendererCount++;submittedSlots+=mesh.vertexCount;
+            }
+            public void Pack()
+            {
+                wideRoots=s.compactRoots && SystemInfo.IsFormatSupported(GraphicsFormat.R16G16B16A16_UNorm,FormatUsage.Sample);
+                int w=AtlasWidth,hgt=Height(checked(total*(wideRoots?1:2)),w);
+                var wide=wideRoots?new ushort[checked(w*hgt*4)]:null;
+                var raw=wideRoots?null:new Color32[checked(w*hgt)];
+                var metadata=new Color[blocks.Count];
+                bool useSurface=s.inheritGroundColor || s.vertexColors==GrassVertexColorMode.AmbientOcclusionRGB || s.vertexColors==GrassVertexColorMode.AmbientOcclusionAlpha || s.vertexColors==GrassVertexColorMode.AlbedoAndAmbientOcclusionAlpha;
+                int attrHeight=Height(total,w);
+                var surfaceData=useSurface?new Color32[w*attrHeight]:null;
+                var normalData=s.inheritSurfaceNormal?new Color32[w*attrHeight]:null;
+                var traitData=useTraits?new Color32[w*attrHeight]:null;
+                var exposureData=s.bakeWindExposure?new Color32[w*attrHeight]:null;
+                Color[] lightData=null;
+                foreach(var b in blocks)
+                {
+                    Vector3 origin=Origin(b.key);
+                    // 11 bits of count, signed tile Y in the remaining exact float integer range.
+                    long packedY=(long)b.key.y*2048+b.roots.Length;
+                    if(packedY < -16777216 || packedY > 16777216)throw new InvalidOperationException("Vertical tile coordinate exceeds compact header range. Increase vertical slice size.");
+                    metadata[b.id]=new Color(origin.x,(float)packedY,origin.z,b.first);
+                    for(int i=0;i<b.roots.Length;i++)
+                    {
+                        Root r=b.roots[i];Vector3 p=r.p-origin;
+                        int x=Quant(p.x/Size.x),y=Quant(p.y/Size.y),z=Quant(p.z/Size.z),h=Quant(r.h/HeightMax);
+                        int id=b.first+i;
+                        if(surfaceData!=null)surfaceData[id]=r.surface;
+                        if(r.bakedLight.a>0){if(lightData==null)lightData=new Color[w*attrHeight];lightData[id]=r.bakedLight;}
+                        if(exposureData!=null)exposureData[id]=r.exposure;
+                        if(normalData!=null)normalData[id]=r.normal;
+                        if(traitData!=null)traitData[id]=new Color32(r.species,r.angle,0,255);
+                        if(wideRoots){int j=id*4;wide[j]=(ushort)x;wide[j+1]=(ushort)y;wide[j+2]=(ushort)z;wide[j+3]=(ushort)h;}
+                        else {int j=id*2;raw[j]=new Color32((byte)x,(byte)(x>>8),(byte)y,(byte)(y>>8));raw[j+1]=new Color32((byte)z,(byte)(z>>8),(byte)h,(byte)(h>>8));}
+                        r.p=origin+Vector3.Scale(new Vector3(x,y,z)/65535f,Size);r.h=h/65535f*HeightMax;b.roots[i]=r;
+                    }
+                }
+                roots=wideRoots?new Texture2D(w,hgt,GraphicsFormat.R16G16B16A16_UNorm,TextureCreationFlags.None):new Texture2D(w,hgt,TextureFormat.RGBA32,false,true);
+                Setup(roots);if(wideRoots)roots.SetPixelData(wide,0);else roots.SetPixels32(raw);
+                roots.Apply(false,false);Save(roots,"roots");
+                headers=FloatTexture(metadata,"blocks");
+                if(lightData!=null)bakedLight=Save(lightmaps.Texture(w,attrHeight,lightData,"rootLightmapAddress"),"rootLightmapAddress");
+                Texture2D Attr(Color32[] pixels,string name){var tex=new Texture2D(w,attrHeight,TextureFormat.RGBA32,false,true);Setup(tex);tex.SetPixels32(pixels);tex.Apply(false,false);return Save(tex,name);}
+                packedSurfaceExposure=s.packAttributes && surfaceData!=null && exposureData!=null &&
+                    SystemInfo.IsFormatSupported(GraphicsFormat.R16G16B16A16_UNorm,FormatUsage.Sample);
+                if(packedSurfaceExposure)
+                {
+                    // Low byte = surface, high byte = exposure; exact with a linear UNorm16 Load.
+                    var words=new ushort[checked(surfaceData.Length*4)];
+                    for(int i=0;i<surfaceData.Length;i++)
+                    {
+                        Color32 a=surfaceData[i],e=exposureData[i];int j=i*4;
+                        words[j]=Pair(a.r,e.r);words[j+1]=Pair(a.g,e.g);
+                        words[j+2]=Pair(a.b,e.b);words[j+3]=Pair(a.a,e.a);
+                    }
+                    var tex=new Texture2D(w,attrHeight,GraphicsFormat.R16G16B16A16_UNorm,TextureCreationFlags.None);
+                    Setup(tex);tex.SetPixelData(words,0);tex.Apply(false,false);
+                    surface=exposure=Save(tex,"surfaceExposure");
+                }
+                else
+                {
+                    if(surfaceData!=null)surface=Attr(surfaceData,"surfaceAlbedoAO");
+                    if(exposureData!=null)exposure=Attr(exposureData,"windExposure");
+                }
+                packedNormalTraits=s.packAttributes && normalData!=null && traitData!=null;
+                if(packedNormalTraits)
+                {
+                    for(int i=0;i<traitData.Length;i++)traitData[i]=new Color32(traitData[i].r,traitData[i].g,normalData[i].r,normalData[i].g);
+                    traits=normals=Attr(traitData,"traitsNormals");
+                }
+                if(useTraits)
+                {
+                    if(!packedNormalTraits && SystemInfo.IsFormatSupported(GraphicsFormat.R8G8_UNorm,FormatUsage.Sample))
+                    {
+                        var bytes=new byte[traitData.Length*2];for(int i=0;i<traitData.Length;i++){bytes[i*2]=traitData[i].r;bytes[i*2+1]=traitData[i].g;}
+                        traits=new Texture2D(w,attrHeight,GraphicsFormat.R8G8_UNorm,TextureCreationFlags.None);Setup(traits);traits.SetPixelData(bytes,0);traits.Apply(false,false);Save(traits,"speciesOrientation");
+                    }
+                    else if(!packedNormalTraits) traits=Attr(traitData,"speciesOrientation");
+                    // Orientation-only bakes keep material styling and need no palette.
+                    if(profiles.Length>1)
+                    {
+                    // One four-texel row per profile; the fourth is used only by plant geometry.
+                    var data=new Color[4*profiles.Length];
+                    for(int i=0;i<profiles.Length;i++){var p=profiles[i];data[i*4]=new Color(p.widthMin,p.widthMax,p.bend,p.windResponse);data[i*4+1]=GrassSurfaceSampler.WorkingColor(p.rootColor);data[i*4+2]=GrassSurfaceSampler.WorkingColor(p.tipColor);data[i*4+3]=GrassSurfaceSampler.WorkingColor(p.bloomColor);}
+                    palette=new Texture2D(4,profiles.Length,TextureFormat.RGBAFloat,false,true);Setup(palette);palette.SetPixels(data);palette.Apply(false,false);Save(palette,"speciesPalette");
+                    }
+                }
+                if(normalData!=null && !packedNormalTraits)
+                {
+                    if(SystemInfo.IsFormatSupported(GraphicsFormat.R8G8_UNorm,FormatUsage.Sample))
+                    {
+                        var bytes=new byte[normalData.Length*2];
+                        for(int i=0;i<normalData.Length;i++){bytes[2*i]=normalData[i].r;bytes[2*i+1]=normalData[i].g;}
+                        normals=new Texture2D(w,attrHeight,GraphicsFormat.R8G8_UNorm,TextureCreationFlags.None);
+                        Setup(normals);normals.SetPixelData(bytes,0);normals.Apply(false,false);Save(normals,"surfaceNormals");
+                    }
+                    else normals=Attr(normalData,"surfaceNormals");
+                }
+            }
+            static ushort Pair(byte low,byte high)=>(ushort)(low | (high<<8));
+            public Texture2D FloatTexture(Color[] data,string name)
+            {
+                int w=Mathf.Min(AtlasWidth,Mathf.NextPowerOfTwo(Mathf.Max(1,data.Length))),h=Height(data.Length,w);
+                Array.Resize(ref data,w*h);var t=new Texture2D(w,h,TextureFormat.RGBAFloat,false,true);Setup(t);t.SetPixels(data);t.Apply(false,false);return Save(t,name);
+            }
+            public Texture2D PairTexture(Color[] data,string name)
+            {
+                if(!SystemInfo.SupportsTextureFormat(TextureFormat.RGFloat))return FloatTexture(data,name);
+                int w=Mathf.Min(AtlasWidth,Mathf.NextPowerOfTwo(Mathf.Max(1,data.Length))),h=Height(data.Length,w);
+                var packed=new float[checked(w*h*2)];for(int i=0;i<data.Length;i++){packed[2*i]=data[i].r;packed[2*i+1]=data[i].g;}
+                var t=new Texture2D(w,h,TextureFormat.RGFloat,false,true);Setup(t);t.SetPixelData(packed,0);t.Apply(false,false);return Save(t,name);
+            }
+            Texture2D NativeMapTexture(Color[] map)
+            {
+                if(!s.compactCameraLists || !SystemInfo.IsFormatSupported(GraphicsFormat.R32_SFloat,FormatUsage.Sample))return FloatTexture(map,"nativeMap");
+                var values=new float[map.Length];for(int i=0;i<values.Length;i++)values[i]=map[i].r;
+                var tex=new Texture2D(map.Length,1,GraphicsFormat.R32_SFloat,TextureCreationFlags.None);
+                Setup(tex);tex.SetPixelData(values,0);tex.Apply(false,false);return Save(tex,"nativeMapR32");
+            }
+            static void Setup(Texture2D t){t.filterMode=FilterMode.Point;t.wrapMode=TextureWrapMode.Clamp;t.anisoLevel=0;}
+            static int Height(int count,int width)
+            { int h=Mathf.Max(1,(count+width-1)/width);if(width>SystemInfo.maxTextureSize||h>SystemInfo.maxTextureSize)throw new InvalidOperationException("Data atlas exceeds maximum texture dimensions.");return h; }
+            public Mesh Carrier(int lod,int slots,Bounds bounds,string key,bool large=false)
+            {
+                bool shared=key.StartsWith("shared_",StringComparison.Ordinal);
+                if(!shared)key=family==GrassGeometryFamily.Ribbon?key:family+"_"+(family==GrassGeometryFamily.Custom?customId+"_":"")+key;
+                if(meshes.TryGetValue(key,out var existing))return existing;
+                var m=BuildMesh(lod,slots,bounds,null,large);meshes.Add(key,Save(m,"carrier_"+key));return m;
+            }
+            public Mesh SharedCarrier(int lod,int slots,bool large=false)
+            {
+                // Identical code/topology streams across regions, draw offsets and materials.
+                string key=$"shared_{family}_{customId}_{lod}_{slots}";
+                var bounds=new Bounds(Vector3.zero,Vector3.one);
+                if(!shareProjectCarriers || !large || family!=GrassGeometryFamily.Ribbon || !GrassCarrierCache.Eligible(lod,slots))
+                    return Carrier(lod,slots,bounds,key,large);
+                if(meshes.TryGetValue(key,out var existing))return existing;
+                var mesh=GrassCarrierCache.GetOrCreate(lod,slots,()=>BuildMesh(lod,slots,bounds,null,large),out bool reused);
+                if(GrassCarrierCache.IsShared(mesh))
+                {
+                    if(reused){sharedCarrierHits++;carrierVertices+=mesh.vertexCount;carrierIndices+=mesh.GetIndexCount(0);}
+                    else sharedCarrierCreated++;
+                }
+                else Save(mesh,"carrier_"+key);
+                meshes.Add(key,mesh);return mesh;
+            }
+            Mesh BuildMesh(int lod,int slots,Bounds bounds,List<(Root r,int rank,int id)> baked,bool large=false)
+            {
+                var plant=family!=GrassGeometryFamily.Ribbon?Plant(lod):null;
+                int sections=3-lod,vpb=VerticesPerRoot(lod);
+                int vertexLimit=large && baked==null?GrassSurfaceField.ProductionVertexLimit(GrassSurfaceField.FieldRibbonVertexLimit):MaxCarrierVertices;
+                // POSITION codes are exact half fractions for slots 0..524287.
+                // The production vertex limit is lower than that slot limit for any mesh.
+                if((long)slots*vpb>vertexLimit || slots>524288)throw new InvalidOperationException("Carrier exceeds its vertex or code limit.");
+                bool custom=family==GrassGeometryFamily.Custom;
+                bool packPlant=baked==null && plant!=null && CanPackPlant(plant,custom);
+                var plantUV=plant==null||packPlant?null:new List<Vector4>(slots*vpb);
+                var plantNormals=plant==null||packPlant?null:new List<Vector3>(slots*vpb);
+                var plantColors=family==GrassGeometryFamily.Custom && !packPlant?new List<Vector4>(slots*vpb):null;
+                int vertexCount=checked(slots*vpb);
+                bool packRibbon=baked==null && plant==null && SystemInfo.SupportsVertexAttributeFormat(VertexAttributeFormat.Float16,4);
+                var packedRibbon=packRibbon?new CarrierPosition[vertexCount]:null;
+                var verts=packRibbon?null:new Vector3[vertexCount];var uv=baked==null?null:new List<Vector4>(vertexCount);
+                var uv1=baked==null?null:new List<Vector4>(vertexCount);var uv2=baked==null?null:new List<Vector2>(vertexCount);
+                var colors=baked!=null&&surface?new List<Color32>(vertexCount):null;
+                var uv3=baked!=null&&normals?new List<Vector2>(vertexCount):null;
+                var uv4=baked!=null&&exposure?new List<Vector4>(vertexCount):null;
+                var ribbonCodes=packRibbon?Enumerable.Range(0,vpb).Select(j=>EncodeCarrierPosition(new Vector3(0,0,(j+lod*8)/32f))).ToArray():null;
+                var ix=new int[slots*(plant==null?(sections*2-1)*3:plant.indices.Count)];int cursor=0;
+                for(int i=0;i<slots;i++)
+                {
+                    var br=baked==null?default:baked[i];Vector2 sideDir=default,lean=default;float width=0;
+                    if(baked!=null){float rnd=Random01((uint)br.id),r2=Random01((uint)br.id^0x9e3779b9u);var profile=profiles[br.r.species];float angle=(useTraits?br.r.angle/256f:rnd)*2*Mathf.PI;var dir=new Vector2(Mathf.Cos(angle),Mathf.Sin(angle));sideDir=new Vector2(-dir.y,dir.x);width=Mathf.Lerp(profile.widthMin,profile.widthMax,r2);lean=dir*profile.bend*Mathf.Lerp(.4f,1,r2);}
+                    ushort slotX=0,slotY=0;
+                    if(packRibbon){slotX=Mathf.FloatToHalf((i%256)/256f);slotY=Mathf.FloatToHalf((i/256)/256f);}
+                    for(int j=0;j<vpb;j++)
+                    {
+                        if(packRibbon)
+                        {
+                            var code=ribbonCodes[j];code.x=slotX;code.y=slotY;packedRibbon[i*vpb+j]=code;
+                            continue;
+                        }
+                        float t=j==vpb-1?1:(j/2)/(float)sections, side=j==vpb-1?0:(j%2==0?-1:1);
+                        int vi=i*vpb+j;
+                        if(plant!=null){t=plant.vertices[j].y;side=0;if(!packPlant){plantUV.Add(plant.vertices[j]);plantNormals.Add(plant.normals[j]);if(plantColors!=null)plantColors.Add((Vector4)plant.colors[j]);}}
+                        // Explicit codes in POSITION survive index/vertex reordering. No UV stream for procedural carriers.
+                        if(baked==null)verts[vi]=new Vector3((i%256)/256f,(i/256)/256f,((plant==null?j:0)+lod*8)/32f);
+                        else uv.Add(new Vector4(br.rank,t,side,lod));
+                        if(baked!=null)
+                        {
+                            Vector2 off=br.r.h*lean*t*t+sideDir*(side*width*.5f*(1-t*t));
+                            verts[vi]=br.r.p+new Vector3(off.x,br.r.h*t,off.y);
+                            if(plant!=null){var q=plant.vertices[j];Vector2 radial=new Vector2(sideDir.y,-sideDir.x)*q.x+sideDir*q.z;verts[vi]+=new Vector3(radial.x*width,0,radial.y*width);}
+                            uv1.Add(new Vector4(br.r.p.x,br.r.p.y,br.r.p.z,br.r.h));uv2.Add(new Vector2(br.id,useTraits?br.r.species+256*br.r.angle:0));
+                            if(colors!=null)colors.Add(br.r.surface);
+                            if(uv3!=null)uv3.Add(new Vector2(br.r.normal.r/255f,br.r.normal.g/255f));
+                            if(uv4!=null)uv4.Add((Vector4)(Color)br.r.exposure);
+                        }
+                    }
+                    int start=i*vpb;
+                    if(plant!=null){foreach(int index in plant.indices)ix[cursor++]=start+index;continue;}
+                    for(int j=0;j<sections-1;j++){int a=start+j*2;ix[cursor++]=a;ix[cursor++]=a+2;ix[cursor++]=a+1;ix[cursor++]=a+1;ix[cursor++]=a+2;ix[cursor++]=a+3;}
+                    ix[cursor++]=start+vpb-3;ix[cursor++]=start+vpb-1;ix[cursor++]=start+vpb-2;
+                }
+                var mesh=new Mesh {indexFormat=vertexCount>MaxCarrierVertices?IndexFormat.UInt32:IndexFormat.UInt16};
+                // Position is a code, not geometry. Every component is an exact binary fraction
+                // with at most 8 fractional bits. FP16x4 preserves it and the implicit w=1.
+                if(packPlant)SetPackedPlantCarrier(mesh,verts,plant,custom);
+                else if(packRibbon)
+                {
+                    mesh.SetVertexBufferParams(vertexCount,new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float16,4));
+                    mesh.SetVertexBufferData(packedRibbon,0,0,packedRibbon.Length,0,MeshUpdateFlags.DontRecalculateBounds);
+                }
+                else mesh.vertices=verts;
+                if(baked!=null)mesh.SetUVs(0,uv);
+                if(baked!=null){mesh.SetUVs(1,uv1);mesh.SetUVs(2,uv2);if(colors!=null)mesh.SetColors(colors);if(uv3!=null)mesh.SetUVs(3,uv3);if(uv4!=null)mesh.SetUVs(4,uv4);}
+                if(plant!=null && !packPlant){mesh.SetUVs(5,plantUV);mesh.SetUVs(6,plantNormals);if(plantColors!=null)mesh.SetUVs(7,plantColors);}
+                mesh.subMeshCount=1;mesh.SetIndices(ix,MeshTopology.Triangles,0,false);
+                var sub=mesh.GetSubMesh(0);sub.bounds=bounds;sub.firstVertex=0;sub.vertexCount=vertexCount;
+                mesh.SetSubMesh(0,sub,MeshUpdateFlags.DontRecalculateBounds);mesh.bounds=bounds;
+                carrierVertices+=vertexCount;carrierIndices+=ix.Length;return mesh;
+            }
+            public void Camera(Transform parent,List<Block> group,string label,bool allowViewPartition=false)
+            {
+                Bounds bounds=BoundsFor(group);
+                float cs=s.cameraCellSize;var visibility=Distances;
+                int minX=Mathf.FloorToInt((bounds.min.x-visibility.z)/cs),minZ=Mathf.FloorToInt((bounds.min.z-visibility.z)/cs);
+                int maxX=Mathf.FloorToInt((bounds.max.x+visibility.z)/cs),maxZ=Mathf.FloorToInt((bounds.max.z+visibility.z)/cs);
+                int w=maxX-minX+1,h=maxZ-minZ+1;long cellCount=(long)w*h;
+                if(cellCount>s.maxLookupEntries)throw new InvalidOperationException("Camera grid too large; increase camera cell size or use regional/native backend.");
+                float[] distances={0,visibility.x,visibility.y,visibility.z};
+                int[] rootCounts=blocks.Select(b=>b.roots.Length).ToArray();
+                for(int lod=0;lod<3;lod++)
+                {
+                    var lists=new List<int>[(int)cellCount];long entries=0;int max=0;
+                    float inner=distances[lod],outer=distances[lod+1];
+                    foreach(var b in group)
+                    {
+                        Vector3 o=Origin(b.key);float ax=o.x,az=o.z,bx=ax+Size.x,bz=az+Size.z;
+                        int x0=Mathf.Max(minX,Mathf.FloorToInt((ax-outer)/cs)),x1=Mathf.Min(maxX,Mathf.FloorToInt((bx+outer)/cs));
+                        int z0=Mathf.Max(minZ,Mathf.FloorToInt((az-outer)/cs)),z1=Mathf.Min(maxZ,Mathf.FloorToInt((bz+outer)/cs));
+                        for(int z=z0;z<=z1;z++)for(int x=x0;x<=x1;x++)
+                        {
+                            float cx=x*cs,cz=z*cs;
+                            float dx=Mathf.Max(0,Mathf.Max(ax-(cx+cs),cx-bx)),dz=Mathf.Max(0,Mathf.Max(az-(cz+cs),cz-bz));
+                            float fx=Mathf.Max(Mathf.Abs(ax-(cx+cs)),Mathf.Abs(bx-cx)),fz=Mathf.Max(Mathf.Abs(az-(cz+cs)),Mathf.Abs(bz-cz));
+                            if(dx*dx+dz*dz>outer*outer || fx*fx+fz*fz<inner*inner)continue;
+                            int i=(z-minZ)*w+x-minX;if(lists[i]==null)lists[i]=new List<int>();lists[i].Add(b.id);
+                            max=Mathf.Max(max,lists[i].Count);entries++;
+                            if(entries+cellCount>s.maxLookupEntries || entries+cellCount>=16777216)throw new InvalidOperationException("Camera list budget exceeded. Use smaller regions, larger tiles or shorter distances.");
+                        }
+                    }
+                    if(max==0)continue;
+                    int stride=1<<(2*lod);
+                    var plan=GrassCapacityPlanner.Choose(lists,rootCounts,Capacity,lod,s.splitPartialBlocks,s.adaptiveCarrierCapacity,MaxCarrierVertices,VerticesPerRoot(lod));
+                    if(s.adaptiveCarrierCapacity)
+                    {
+                        var legacy=GrassCapacityPlanner.Choose(lists,rootCounts,Capacity,lod,s.splitPartialBlocks,false,MaxCarrierVertices,VerticesPerRoot(lod));
+                        Debug.Log($"Silky Grass {label} LOD {lod}: carrier slots {GrassCapacityPlanner.Slots(legacy):N0} -> {GrassCapacityPlanner.Slots(plan):N0}; draws {GrassCapacityPlanner.Draws(legacy,MaxCarrierVertices,VerticesPerRoot(lod))} -> {GrassCapacityPlanner.Draws(plan,MaxCarrierVertices,VerticesPerRoot(lod))}.",parent);
+                    }
+                    // Optional regional subdivision: all blocks still belong to exactly one
+                    // carrier group. Camera lists remain omnidirectional and conservative.
+                    List<Block>[] splitGroups=null;List<int>[][] splitLists=null;
+                    List<GrassCapacityPlanner.Bucket>[] splitPlans=null;
+                    int vpb=VerticesPerRoot(lod);
+                    long baseSlots=GrassCapacityPlanner.Slots(plan);
+                    int baseDraws=GrassCapacityPlanner.Draws(plan,MaxCarrierVertices,vpb);
+                    if(allowViewPartition && s.partitionRegionalViews && group.Count>1 && baseSlots>0)
+                    {
+                        var eyes=GrassViewPartition.SampleCells(lists,w,minX,minZ,cs);
+                        double baseScore=GrassViewPartition.Score(eyes,ViewCarriers(lists,plan,bounds).ToArray());
+                        double bestScore=baseScore*.85;
+                        // Bound duplicated lookup headers and raw references before allocating children.
+                        long parentLookup=cellCount*plan.Count+(entries+3)/4;
+                        for(int axis=0;axis<2;axis++)
+                        {
+                            // Median occupied tile boundary: do not divide pages of the same tile.
+                            var keys=group.Select(x=>axis==0?x.key.x:x.key.z).Distinct().OrderBy(x=>x).ToArray();
+                            if(keys.Length<2)continue;
+                            int cut=keys[keys.Length/2];
+                            var groups=new[]{new List<Block>(),new List<Block>()};
+                            var side=new HashSet<int>();
+                            foreach(var block in group)
+                            {
+                                int child=(axis==0?block.key.x:block.key.z)<cut?0:1;
+                                groups[child].Add(block);if(child==1)side.Add(block.id);
+                            }
+                            // The logical reference count does not increase. Header grids are
+                            // duplicated, so reject huge candidates before creating list arrays.
+                            if(2*cellCount+entries>s.maxLookupEntries)continue;
+                            var children=new[]{new List<int>[lists.Length],new List<int>[lists.Length]};
+                            for(int i=0;i<lists.Length;i++)if(lists[i]!=null)
+                                foreach(int id in lists[i])
+                                {
+                                    int child=side.Contains(id)?1:0;
+                                    if(children[child][i]==null)children[child][i]=new List<int>();
+                                    children[child][i].Add(id);
+                                }
+                            var plans=children.Select(c=>GrassCapacityPlanner.Choose(c,rootCounts,Capacity,lod,s.splitPartialBlocks,s.adaptiveCarrierCapacity,MaxCarrierVertices,VerticesPerRoot(lod))).ToArray();
+                            if(plans.Any(p=>p.Count==0))continue;
+                            long sumSlots=plans.Sum(p=>GrassCapacityPlanner.Slots(p));
+                            int sumDraws=plans.Sum(p=>GrassCapacityPlanner.Draws(p,MaxCarrierVertices,vpb));
+                            long childLookup=cellCount*plans.Sum(p=>p.Count)+(entries+3)/4;
+                            if(sumSlots*100>baseSlots*115 || sumDraws>baseDraws+2 || childLookup>parentLookup*2 || childLookup>s.maxLookupEntries)continue;
+                            double score=GrassViewPartition.Score(eyes,ViewCarriers(children[0],plans[0],BoundsFor(groups[0]))
+                                .Concat(ViewCarriers(children[1],plans[1],BoundsFor(groups[1]))).ToArray());
+                            if(score>=bestScore)continue;
+                            bestScore=score;splitGroups=groups;splitLists=children;splitPlans=plans;
+                        }
+                        if(splitGroups!=null)Debug.Log($"Silky Grass {label} LOD {lod}: directional view proxy {baseScore:F0} -> {bestScore:F0} slots (not GPU timings); total carrier slots {baseSlots:N0} -> {splitPlans.Sum(p=>GrassCapacityPlanner.Slots(p)):N0}, draws {baseDraws} -> {splitPlans.Sum(p=>GrassCapacityPlanner.Draws(p,MaxCarrierVertices,vpb))}.",parent);
+                    }
+                    if(splitGroups==null)
+                        foreach(var bucket in plan)Emit(bucket,lists,bounds,label);
+                    else for(int child=0;child<2;child++)
+                        foreach(var bucket in splitPlans[child])Emit(bucket,splitLists[child],BoundsFor(splitGroups[child]),label+"_view"+child);
+                    IEnumerable<GrassViewPartition.Carrier> ViewCarriers(List<int>[] selected,List<GrassCapacityPlanner.Bucket> buckets,Bounds worldBounds)
+                    {
+                        foreach(var bucket in buckets)
+                        {
+                            int per=MaxCarrierVertices/(vpb*bucket.max);
+                            bool Include(int id)=>bucket.Contains(GrassCapacityPlanner.Required(rootCounts[id],stride));
+                            var drawIDs=s.tightCarrierBounds?GrassCameraLookup.DrawMembership(selected,Include,bucket.peak,per):null;
+                            for(int start=0;start<bucket.peak;start+=per)
+                            {
+                                var ids=drawIDs==null?null:drawIDs[start/per];
+                                Bounds drawBounds=ids!=null&&ids.Count>0?BoundsFor(ids.Select(id=>blocks[id])):worldBounds;
+                                yield return new GrassViewPartition.Carrier(drawBounds,(long)Mathf.Min(per,bucket.peak-start)*bucket.max);
+                            }
+                        }
+                    }
+                    void Emit(GrassCapacityPlanner.Bucket bucket,List<int>[] selected,Bounds worldBounds,string carrierLabel)
+                    {
+                        int capacity=bucket.max*stride,peak=bucket.peak;
+                        bool Include(int id)=>bucket.Contains(GrassCapacityPlanner.Required(rootCounts[id],stride));
+                        var data=GrassCameraLookup.Encode(selected,Include,s.compactCameraLists,out int storedEntries,out long logicalEntries);
+                        if(s.compactCameraLists)Debug.Log($"Silky Grass {carrierLabel} LOD {lod} capacity {capacity}: {logicalEntries:N0} logical references, {storedEntries:N0} stream references (singleton IDs inline; identical lists shared).",parent);
+                        var lookup=FloatTexture(data,carrierLabel+"_lookup"+lod+"_c"+capacity);lookupTexels+=lookup.width*(long)lookup.height;
+                        int slots=capacity>>(2*lod),maxBlocks=MaxCarrierVertices/(VerticesPerRoot(lod)*slots);
+                        // Exact union over every cell, using the same ordered filtering as Encode.
+                        // A draw's slot interval is fixed, even though its block IDs vary by cell.
+                        var drawIDs=s.tightCarrierBounds?GrassCameraLookup.DrawMembership(selected,Include,peak,maxBlocks):null;
+                        for(int start=0;start<peak;start+=maxBlocks)
+                        {
+                            var ids=drawIDs==null?null:drawIDs[start/maxBlocks];
+                            Bounds drawBounds=ids!=null&&ids.Count>0?BoundsFor(ids.Select(id=>blocks[id])):worldBounds;
+                            Vector3 carrierPivot=drawBounds.center;Bounds carrierLocal=drawBounds;carrierLocal.center=Vector3.zero;
+                            int count=Mathf.Min(maxBlocks,peak-start);var m=Mat(carrierLabel+"_lod"+lod+"_c"+capacity+"_"+start);
+                            m.SetFloat("_BlockCapacity",capacity);m.SetTexture("_Lookup",lookup);m.SetFloat("_LookupWidth",lookup.width);
+                            m.SetVector("_Grid",new Vector4(minX*cs,minZ*cs,cs,w));m.SetVector("_GridInfo",new Vector4(h,cellCount,start,0));
+                            var mesh=SharedCarrier(lod,count*slots);
+                            Renderer(parent,$"{carrierLabel} LOD {lod} capacity {capacity} slots {start}–{start+count-1}",mesh,m,carrierPivot,carrierLocal.size);
+                        }
+                    }
+                }
+            }
+            public void Native(Transform parent,List<Block> familyBlocks)
+            {
+                Vector3 ext=Size*.5f;float pad=HeightMax+2*WidthMax+.025f;
+                Bounds bounds=new Bounds(Vector3.zero,Size+new Vector3(2*pad,2*HeightMax+.05f,2*pad));
+                var carriers=Enumerable.Range(0,3).Select(l=>Carrier(l,Capacity>>(2*l),bounds,"native_"+l)).ToArray();
+                foreach(var group in familyBlocks.GroupBy(b=>(region:new Vector3Int(FloorDiv(b.key.x,8),FloorDiv(b.key.y,8),FloorDiv(b.key.z,8)),b.page)))
+                {
+                    var start=group.Key.region*8;var map=new Color[512];
+                    foreach(var b in group){var k=b.key-start;map[k.x+8*(k.z+8*k.y)]=new Color(b.id+1,0,0,0);}
+                    var texture=NativeMapTexture(map);var m=Mat("native","WG_NATIVE");
+                    m.SetTexture("_NativeMap",texture);m.SetFloat("_NativeMapWidth",texture.width);m.SetVector("_NativeOrigin",(Vector3)start);
+                    foreach(var b in group)for(int lod=0;lod<3;lod++)Renderer(parent,$"{b.key} p{b.page} L{lod}",carriers[lod],m,Origin(b.key)+ext);
+                }
+            }
+            public void Aggregate(Transform parent)
+            {
+                if(aggregate==null || aggregate.patches.Count==0)return;
+                var canopyShader=GrassLightVolumes.GetShader(true,s.useLightVolumes);
+                if(!canopyShader || !canopyShader.isSupported)throw new InvalidOperationException("Aggregate grass shader missing or unsupported.");
+                var mat=new Material(canopyShader){name="Distant grass aggregate"};
+                if(s.useLightVolumes)GrassLightVolumes.SpecializeMode(mat);
+                mat.SetVector("_Distances",new Vector4(s.nearDistance,s.midDistance,s.farDistance,s.aggregateDistance));
+                mat.SetColor("_RootColor",s.rootColor);mat.SetColor("_TipColor",s.tipColor);
+                if(profiles.Length>1)mat.EnableKeyword("WG_AGGREGATE_SPECIES");
+                if(s.bakeWindExposure)mat.EnableKeyword("WG_WIND_EXPOSURE");
+                if(s.interactiveDeformation)mat.EnableKeyword("WG_INTERACTION");
+                mat.SetFloat("_GroundColorInfluence",s.inheritGroundColor ? .65f : 0f);
+                Save(mat,"Distant grass aggregate");
+                int triangles=0,vertices=0,renderers=0;float regionSize=s.tileSize*s.regionTiles;
+                foreach(var region in aggregate.patches.GroupBy(p=>new Vector2Int(Mathf.FloorToInt(p.center.x/regionSize),Mathf.FloorToInt(p.center.z/regionSize))))
+                {
+                    // 9 verts maximum per patch; stay below the 16-bit mesh limit.
+                    var patches=region.ToList();Vector3 pivot=patches[0].center;
+                    for(int i=0;i<patches.Count;i+=MaxCarrierVertices/9)
+                    {
+                        var group=patches.GetRange(i,Mathf.Min(MaxCarrierVertices/9,patches.Count-i));
+                        var mesh=Save(GrassAggregateBuilder.BuildMesh(group,pivot,s.bakeWindExposure),"aggregateMesh");
+                        Renderer(parent,$"Canopy {region.Key} {i}",mesh,mat,pivot);renderers++;vertices+=mesh.vertexCount;triangles+=(int)mesh.GetIndexCount(0)/3;
+                    }
+                }
+                Debug.Log($"Silky Grass aggregate: {aggregate.patches.Count:N0} footprints, {aggregate.representedRoots:N0} source roots, {vertices:N0} vertices, {triangles:N0} triangles, {renderers:N0} renderers. Counts before culling.",parent);
+            }
+            public void Baked(Transform parent,List<Block> familyBlocks)
+            {
+                var m=Mat("baked","WG_BAKED");
+                foreach(var group in familyBlocks.GroupBy(b=>new Vector2Int(FloorDiv(b.key.x,s.regionTiles),FloorDiv(b.key.z,s.regionTiles))))
+                {
+                    Bounds bounds=BoundsFor(group);Vector3 pivot=bounds.center;
+                    for(int lod=0;lod<3;lod++)
+                    {
+                        var list=new List<(Root r,int rank,int id)>();int limit=MaxCarrierVertices/VerticesPerRoot(lod),stride=1<<(2*lod);
+                        foreach(var b in group)for(int i=0;i<b.roots.Length;i+=stride)
+                        {
+                            Root r=b.roots[i];
+                            Vector3 origin=Origin(b.key), q=r.p-origin;
+                            r.p=origin+Vector3.Scale(new Vector3(Quant(q.x/Size.x),Quant(q.y/Size.y),Quant(q.z/Size.z))/65535f,Size)-pivot;
+                            r.h=Quant(r.h/HeightMax)/65535f*HeightMax;
+                            list.Add((r,i,b.first+i));
+                            if(list.Count==limit){Emit();list.Clear();}
+                        }
+                        if(list.Count>0)Emit();
+                        void Emit(){var chunkBounds=new Bounds(list[0].r.p,Vector3.zero);foreach(var item in list)chunkBounds.Encapsulate(item.r.p);float pad=HeightMax+2*WidthMax+.025f;chunkBounds.Expand(new Vector3(2*pad,2*HeightMax+.05f,2*pad));var mesh=Save(BuildMesh(lod,list.Count,chunkBounds,list),"bakedMesh");Renderer(parent,$"{group.Key} L{lod}",mesh,m,pivot);}
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,11 @@
+# Optional development tools
+__pycache__/
+*.py[cod]
+node_modules/
+.venv/
+# Local Unity harness projects (not package contents)
+/Library/
+/Temp/
+/Logs/
+/obj/
+/UserSettings/
