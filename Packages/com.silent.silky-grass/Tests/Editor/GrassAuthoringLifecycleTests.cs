@@ -263,6 +263,74 @@ namespace SilkyGrass.Editor.Tests
             Verify(patch);Save();Reload();Verify(GrassSceneAuthoring.OwnedPatch(authoring));
         }
         [Test]
+        public void FieldRibbonPairPlannerKeepsEveryRangeAndPaintedSpeciesSeparate()
+        {
+            var random=new System.Random(512);
+            for(int trial=0;trial<150;trial++)
+            {
+                int lod=random.Next(3),v=7-2*lod,limit=trial%2==0?65535:524288,stride=trial%2==0?12:8;
+                var ranges=Enumerable.Range(0,random.Next(1,12)).Select(p=>new GrassFieldDispatch.Range{profile=p,slots=random.Next(1,200000),pairable=random.Next(4)>0}).ToArray();
+                var counts=ranges.ToDictionary(r=>r.profile,r=>r.slots);
+                var draws=GrassFieldDispatch.Plan(ranges,lod,limit,stride);
+                Assert.LessOrEqual(draws.Count,ranges.Sum(r=>GrassSurfaceField.CarrierDraws(r.slots,v,limit)));
+                long bytes=ranges.Select(r=>GrassSurfaceField.CarrierSlots(r.slots,v,limit)).Distinct().Sum(q=>GrassFieldDispatch.MeshBytes(q,lod,stride));
+                Assert.LessOrEqual(draws.Select(d=>d.slots).Distinct().Sum(q=>GrassFieldDispatch.MeshBytes(q,lod,stride)),bytes+Math.Max(1048576L,bytes/4));
+                var intervals=ranges.ToDictionary(r=>r.profile,r=>new List<(int start,int end)>());
+                foreach(var d in draws)
+                {
+                    Assert.LessOrEqual(d.slots*v,limit);
+                    if(d.Paired)
+                    {
+                        Assert.IsTrue(ranges[d.profile].pairable && ranges[d.secondProfile].pairable);
+                        Assert.That(d.split,Is.InRange(1,d.slots-1));
+                        Assert.AreEqual(counts[d.profile],d.start+d.split);
+                        intervals[d.profile].Add((d.start,d.start+d.split));
+                        intervals[d.secondProfile].Add((0,Math.Min(counts[d.secondProfile],d.slots-d.split)));
+                    }
+                    else intervals[d.profile].Add((d.start,Math.Min(counts[d.profile],d.start+d.slots)));
+                }
+                foreach(var r in ranges)
+                {
+                    int end=0;
+                    foreach(var interval in intervals[r.profile].OrderBy(i=>i.start))
+                    {Assert.AreEqual(end,interval.start);Assert.Greater(interval.end,interval.start);end=interval.end;}
+                    Assert.AreEqual(r.slots,end);
+                }
+            }
+        }
+        [Test]
+        public void FieldRibbonPairMaterialPreservesIndependentProfilesAfterReload()
+        {
+            var s=authoring.settings;s.placementStorage=GrassPlacementStorage.SurfaceField;s.inheritGroundColor=false;
+            if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
+            s.independentSpeciesDensities=true;s.defaultSpeciesWeight=384;
+            var profile=new GrassSpecies{name="Second ribbon",geometry=GrassGeometryFamily.Ribbon,weight=128,heightMin=.2f,heightMax=.6f,widthMin=.02f,widthMax=.04f,bend=.31f,windResponse=.7f,rootColor=Color.magenta,tipColor=Color.cyan};
+            s.species=new[]{profile};Save();
+            var patch=Bake();
+            void Verify(GrassPatch p)
+            {
+                var renderers=p.FindOutput().GetComponentsInChildren<MeshRenderer>();Assert.AreEqual(3,renderers.Length);
+                foreach(var r in renderers)
+                {
+                    var mat=r.sharedMaterial;Assert.IsTrue(mat.IsKeywordEnabled("WG_FIELD_PAIR"));
+                    Assert.IsFalse(mat.enableInstancing);Assert.IsFalse(mat.IsKeywordEnabled("WG_FIELD_PAINT"));
+                    Assert.AreEqual(0,mat.GetFloat("_FieldSpecies"));
+                    var info=mat.GetVector("_FieldPairInfo");Assert.AreEqual(profile.heightMax,info.x,1e-6);Assert.AreEqual(1,info.y);
+                    Assert.AreEqual(mat.GetVector("_FieldDispatch").z,info.z);
+                    var a=mat.GetVector("_FieldLattice");var b=mat.GetVector("_FieldPairLattice");Assert.Greater(b.x,a.x);
+                    Assert.AreEqual(profile.heightMin,b.w,1e-6);Assert.AreNotEqual(new Vector2(a.y,a.z),new Vector2(b.y,b.z));
+                    Assert.AreEqual(new Vector4(profile.widthMin,profile.widthMax,profile.bend,profile.windResponse),mat.GetVector("_FieldPairProfile"));
+                    Assert.AreEqual(profile.rootColor,mat.GetColor("_FieldPairRootColor"));Assert.AreEqual(profile.tipColor,mat.GetColor("_FieldPairTipColor"));
+                    var mesh=r.GetComponent<MeshFilter>().sharedMesh;int lod=Mathf.RoundToInt(mesh.vertices[0].z*32)/8;
+                    Assert.AreEqual(info.z+mat.GetVector("_FieldPairDispatch").z,mesh.vertexCount/(7-2*lod));
+                }
+            }
+            Verify(patch);Save();Reload();Verify(GrassSceneAuthoring.OwnedPatch(authoring));
+            authoring.settings.species[0].paintStamps=new[]{new GrassPaintStamp{center=new Vector3(.5f,0,.5f),radius=.35f,strength=1,erase=true}};
+            patch=Bake();Assert.IsTrue(patch.Materials(false).Any(m=>m.IsKeywordEnabled("WG_FIELD_PAINT")));
+            Assert.IsFalse(patch.Materials(false).Any(m=>m.IsKeywordEnabled("WG_FIELD_PAIR")));
+        }
+        [Test]
         public void LargeRibbonCarriersShareAcrossSystemsWithoutSharingOwnership()
         {
             var settings=authoring.settings;settings.placementStorage=GrassPlacementStorage.SurfaceField;

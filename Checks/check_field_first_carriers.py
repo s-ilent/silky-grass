@@ -64,9 +64,9 @@ class FieldFirst(unittest.TestCase):
                             self.assertEqual(rank%(step*step),0)
                             self.assertEqual((rx,rz,ident,rank),root(x,z,1978,spacing)[:4])
         sh=(P/'Shaders/GrassField.cginc').read_text()
-        self.assertIn('if(_FieldWindow.z>0)cameraCell=',sh)
-        self.assertIn('width=(uint)abs(_FieldWindow.z)',sh)
-        self.assertIn('window.direct?-window.width:window.width',(P/'Editor/SilkyGrassBaker.cs').read_text())
+        self.assertIn('if(FIELD_WINDOW.z>0)cameraCell=',sh)
+        self.assertIn('width=(uint)abs(FIELD_WINDOW.z)',sh)
+        self.assertIn('w.direct?-w.width:w.width',(P/'Editor/SilkyGrassBaker.cs').read_text())
 
     def test_direct_selection_never_increases_slots(self):
         for w,h in [(1,1),(4,2),(8,8),(16,4),(72,72),(600,600),(1,600)]:

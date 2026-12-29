@@ -179,7 +179,7 @@ class CarrierDispatch(unittest.TestCase):
         self.assertIn('if(vertices<=baseline/4)return 3;',t)
         self.assertIn('packedRibbon[i*vpb+j]=code',b)
         f=(P/'Shaders/GrassField.cginc').read_text();tr=(P/'Shaders/GrassTriangles.cginc').read_text()
-        self.assertIn('index>=(uint)_FieldDispatch.z',f);self.assertIn('index>=(uint)_TriDispatch.y',tr)
+        self.assertIn('index>=(uint)FIELD_DISPATCH.z',f);self.assertIn('index>=(uint)_TriDispatch.y',tr)
         self.assertIn('TriLoad(_TriWindowMap,(uint)_TriDispatch.x,tileSlot)',tr)
         for n in ('SilkyGrassField','SilkyGrassTriangles'):
             source=(P/'Shaders'/f'{n}.shader').read_text();shadow=(P/'Shaders'/f'{n}Shadow.cginc').read_text()

@@ -113,6 +113,15 @@ Shader "Silky Grass/Opaque Surface Field"
         [HideInInspector] _FieldBloom("Field bloom",Color)=(.95,.85,.55,1)
         [HideInInspector] _FieldWindow("Field window",Vector)=(0,0,1,0)
         [HideInInspector] _FieldDispatch("Field dispatch",Vector)=(0,0,0,0)
+        // SG_FIELD_PAIR_PROPERTIES_BEGIN
+        [HideInInspector] _FieldPairLattice("Second lattice",Vector)=(.05,0,0,.09)
+        [HideInInspector] _FieldPairWindow("Second window",Vector)=(0,0,1,0)
+        [HideInInspector] _FieldPairDispatch("Second dispatch",Vector)=(0,0,0,0)
+        [HideInInspector] _FieldPairInfo("Second profile range",Vector)=(.4,0,0,0)
+        [HideInInspector] _FieldPairProfile("Second shape",Vector)=(.008,.02,.22,1)
+        [HideInInspector] _FieldPairRootColor("Second root colour",Color)=(.18,.27,.07,1)
+        [HideInInspector] _FieldPairTipColor("Second tip colour",Color)=(.53,.64,.22,1)
+        // SG_FIELD_PAIR_PROPERTIES_END
         [HideInInspector] _PackedNormalTraits("Packed normals and traits",Float)=0
         [HideInInspector] _PackedSurfaceExposure("Packed surface and exposure",Float)=0
         [HideInInspector] _WindExposure("Wind exposure",2D)="white"{}
@@ -190,6 +199,7 @@ Shader "Silky Grass/Opaque Surface Field"
             #pragma shader_feature_local_vertex _ WG_PLANT WG_FIELD_CUSTOM
             #pragma shader_feature_local_vertex _ WG_FIELD_MIXTURE
             #pragma shader_feature_local_vertex _ WG_FIELD_PAINT
+            #pragma shader_feature_local_vertex _ WG_FIELD_PAIR
             #if defined(WG_FIELD_CUSTOM)
                 #define WG_PLANT 1
             #endif
@@ -363,6 +373,12 @@ Shader "Silky Grass/Opaque Surface Field"
                 // those lists, so no new root can appear outside its conservative list.
                 float r2=Rand(id^0x9e3779b9u);
                 float4 profile=float4(_WidthRange.xy,_Bend,_FieldWindResponse);
+                // SG_FIELD_PAIR_SHAPE_BEGIN
+                #if defined(WG_FIELD_PAIR)
+                bool fieldSecondary=FieldSecondary(slot);
+                if(fieldSecondary)profile=_FieldPairProfile;
+                #endif
+                // SG_FIELD_PAIR_SHAPE_END
                 float angle=Rand(id);
                 #if defined(SG_FIELD)
                     angle=fieldAngle;
@@ -549,6 +565,11 @@ Shader "Silky Grass/Opaque Surface Field"
                 #endif
                 // SG_BAKED_LIGHT_VERTEX_END
                 float3 baseTint=lerp(_RootColor.rgb,_TipColor.rgb,t);
+                // SG_FIELD_PAIR_TINT_BEGIN
+                #if defined(WG_FIELD_PAIR)
+                if(fieldSecondary)baseTint=lerp(_FieldPairRootColor.rgb,_FieldPairTipColor.rgb,t);
+                #endif
+                // SG_FIELD_PAIR_TINT_END
                 #if defined(WG_TRAITS)
                     [branch] if(species!=0u) baseTint=lerp(_SpeciesPalette.Load(int3(1,species,0)).rgb,_SpeciesPalette.Load(int3(2,species,0)).rgb,t);
                     #if !defined(WG_SURFACE)
@@ -641,6 +662,7 @@ Shader "Silky Grass/Opaque Surface Field"
             #pragma shader_feature_local_vertex _ WG_PLANT WG_FIELD_CUSTOM
             #pragma shader_feature_local_vertex _ WG_FIELD_MIXTURE
             #pragma shader_feature_local_vertex _ WG_FIELD_PAINT
+            #pragma shader_feature_local_vertex _ WG_FIELD_PAIR
             #pragma shader_feature_local_vertex _ WG_SURFACE WG_FIELD_CONSTANT_COLOR
             #pragma shader_feature_local_vertex _ WG_FIELD_PLANAR WG_FIELD_PLANAR_UNIFORM WG_FIELD_GRADIENT_BC5
             #pragma shader_feature_local_vertex _ WG_FIELD_NORMAL_CONSTANT WG_FIELD_NORMAL_BC5

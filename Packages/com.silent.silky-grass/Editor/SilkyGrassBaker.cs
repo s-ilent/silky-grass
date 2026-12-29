@@ -1029,49 +1029,87 @@ namespace SilkyGrass.Editor
                     speciesWindows.Add((pi,spacing,distances,windows));
                 }
                 if(totalSlots>GrassSurfaceField.MaxSlots)throw new InvalidOperationException("Species mixtures exceed 4 million camera candidate slots. Reduce species densities or shorten Rendering > Visibility distances.");
+                // Build one exact logical range per species and LOD before
+                // creating renderers. Pair only compatible unpainted ribbons.
+                var ranges=new List<(int profile,float spacing,Vector3 distances,GrassSurfaceField.Window window,Vector2Int shape,int total)>();
                 foreach(var entry in speciesWindows)
                 {
                     var profile=b.profiles[entry.profile];b.family=profile.geometry;b.customId=b.CustomId(profile);
-                    prototype.SetVector("_Distances",GrassSpeciesVisibility.Uniform(entry.distances));
-                    uint speciesSeed=entry.profile==0?seed:unchecked(seed^(uint)entry.profile*0x9e3779b9u);
-                    prototype.SetVector("_FieldLattice",new Vector4(entry.spacing,speciesSeed&65535u,speciesSeed>>16,profile.heightMin));
-                    prototype.SetFloat("_HeightMax",profile.heightMax);
-                    prototype.SetVector("_WidthRange",new Vector4(profile.widthMin,profile.widthMax,0,0));
-                    prototype.SetColor("_RootColor",profile.rootColor);prototype.SetColor("_TipColor",profile.tipColor);prototype.SetFloat("_Bend",profile.bend);
-                    prototype.SetFloat("_FieldWindResponse",profile.windResponse);prototype.SetColor("_FieldBloom",profile.bloomColor);
-                    prototype.SetFloat("_FieldSpecies",entry.profile);
-                    prototype.DisableKeyword("WG_FIELD_PAINT");
-                    prototype.SetTexture("_FieldPaint",null);
-                    if(field.paintTextures.TryGetValue(entry.profile,out var paintData))
-                    {
-                        prototype.EnableKeyword("WG_FIELD_PAINT");prototype.SetTexture("_FieldPaint",paintData.texture);
-                        prototype.SetVector("_FieldPaintRect",paintData.rect);prototype.SetFloat("_FieldPaintInitial",paintData.initial);
-                    }
-                    prototype.DisableKeyword("WG_PLANT");prototype.DisableKeyword("WG_FIELD_CUSTOM");
-                    if(b.family==GrassGeometryFamily.Custom)prototype.EnableKeyword("WG_FIELD_CUSTOM");
-                    else if(b.family!=GrassGeometryFamily.Ribbon)prototype.EnableKeyword("WG_PLANT");
-                    int vertexLimit=GrassSurfaceField.ProductionVertexLimit(b.family==GrassGeometryFamily.Ribbon?GrassSurfaceField.FieldRibbonVertexLimit:GrassSurfaceField.FieldPlantVertexLimit);
-                    // One linear work range per LOD; preserve every old rectangle's
-                    // logical cells and ID. Balance chunks to share one mesh per range.
                     foreach(var lodGroup in entry.windows.GroupBy(w=>w.lod))
                     {
                         var ring=lodGroup.ToArray();var window=ring[0];
-                        var shape=GrassSurfaceField.RingDimensions(ring);
-                        long total=ring.Sum(w=>w.Slots);
+                        var shape=GrassSurfaceField.RingDimensions(ring);int total=checked((int)ring.Sum(w=>w.Slots));
                         int vpb=b.VerticesPerRoot(window.lod),oldCap=MaxCarrierVertices/vpb;
-                        legacyDraws+=ring.Sum(w=>(w.Slots+oldCap-1)/oldCap);logicalVertices+=total*vpb;
-                        int slots=GrassSurfaceField.CarrierSlots(total,vpb,vertexLimit);
-                        var mesh=b.SharedCarrier(window.lod,slots,true);
-                        for(long start=0;start<total;start+=slots)
-                        {
-                            var mat=b.Save(new Material(prototype),"fieldMaterial_"+index);
-                            mat.enableInstancing=false;
-                            mat.SetVector("_FieldWindow",new Vector4(window.x,window.z,window.direct?-window.width:window.width,start));
-                            mat.SetVector("_FieldDispatch",new Vector4(shape.x,shape.y,total,0));
-                            b.Renderer(group.transform,profile.name+" L"+window.lod+" / "+index++,mesh,mat,bounds.center,bounds.size);
-                        }
+                        legacyDraws+=ring.Sum(w=>(w.Slots+oldCap-1)/oldCap);logicalVertices+=(long)total*vpb;
+                        ranges.Add((entry.profile,entry.spacing,entry.distances,window,shape,total));
                     }
                 }
+                var rangeLookup=ranges.ToDictionary(r=>(r.profile,r.window.lod));
+                int previousDraws=0,pairedDraws=0;
+                Vector4 Lattice(int pi,float spacing)
+                {
+                    uint speciesSeed=pi==0?seed:unchecked(seed^(uint)pi*0x9e3779b9u);
+                    return new Vector4(spacing,speciesSeed&65535u,speciesSeed>>16,b.profiles[pi].heightMin);
+                }
+                Vector4 Window(GrassSurfaceField.Window w,int start)=>new Vector4(w.x,w.z,w.direct?-w.width:w.width,start);
+                void Emit(int pi,int lod,int start,int slots,int second=-1,int split=0)
+                {
+                    var entry=rangeLookup[(pi,lod)];var profile=b.profiles[pi];
+                    b.family=profile.geometry;b.customId=b.CustomId(profile);
+                    var mat=b.Save(new Material(prototype),"fieldMaterial_"+index);mat.enableInstancing=false;
+                    mat.SetVector("_Distances",GrassSpeciesVisibility.Uniform(entry.distances));
+                    mat.SetVector("_FieldLattice",Lattice(pi,entry.spacing));
+                    mat.SetFloat("_HeightMax",profile.heightMax);
+                    mat.SetVector("_WidthRange",new Vector4(profile.widthMin,profile.widthMax,0,0));
+                    mat.SetColor("_RootColor",profile.rootColor);mat.SetColor("_TipColor",profile.tipColor);mat.SetFloat("_Bend",profile.bend);
+                    mat.SetFloat("_FieldWindResponse",profile.windResponse);mat.SetColor("_FieldBloom",profile.bloomColor);
+                    mat.SetFloat("_FieldSpecies",pi);
+                    if(field.paintTextures.TryGetValue(pi,out var paintData))
+                    {
+                        mat.EnableKeyword("WG_FIELD_PAINT");mat.SetTexture("_FieldPaint",paintData.texture);
+                        mat.SetVector("_FieldPaintRect",paintData.rect);mat.SetFloat("_FieldPaintInitial",paintData.initial);
+                    }
+                    if(b.family==GrassGeometryFamily.Custom)mat.EnableKeyword("WG_FIELD_CUSTOM");
+                    else if(b.family!=GrassGeometryFamily.Ribbon)mat.EnableKeyword("WG_PLANT");
+                    mat.SetVector("_FieldWindow",Window(entry.window,start));
+                    mat.SetVector("_FieldDispatch",new Vector4(entry.shape.x,entry.shape.y,entry.total,0));
+                    if(second>=0)
+                    {
+                        var other=rangeLookup[(second,lod)];var p=b.profiles[second];
+                        mat.EnableKeyword("WG_FIELD_PAIR");
+                        mat.SetVector("_FieldPairLattice",Lattice(second,other.spacing));
+                        mat.SetVector("_FieldPairWindow",Window(other.window,0));
+                        mat.SetVector("_FieldPairDispatch",new Vector4(other.shape.x,other.shape.y,other.total,0));
+                        mat.SetVector("_FieldPairInfo",new Vector4(p.heightMax,second,split,0));
+                        mat.SetVector("_FieldPairProfile",new Vector4(p.widthMin,p.widthMax,p.bend,p.windResponse));
+                        mat.SetColor("_FieldPairRootColor",p.rootColor);mat.SetColor("_FieldPairTipColor",p.tipColor);
+                        pairedDraws++;
+                    }
+                    var mesh=b.SharedCarrier(lod,slots,true);
+                    string label=second<0?profile.name:profile.name+" + "+b.profiles[second].name;
+                    b.Renderer(group.transform,label+" L"+lod+" / "+index++,mesh,mat,bounds.center,bounds.size);
+                }
+                // Ribbon LOD distances are identical, but lattice spacing, seed,
+                // height, colour and shape remain per species. No mask sharing.
+                int ribbonLimit=GrassSurfaceField.ProductionVertexLimit(GrassSurfaceField.FieldRibbonVertexLimit);
+                int positionStride=SystemInfo.SupportsVertexAttributeFormat(VertexAttributeFormat.Float16,4)?8:12;
+                foreach(var lodGroup in ranges.Where(r=>b.profiles[r.profile].geometry==GrassGeometryFamily.Ribbon).GroupBy(r=>r.window.lod))
+                {
+                    int lod=lodGroup.Key,v=7-2*lod;
+                    var items=lodGroup.Select(r=>new GrassFieldDispatch.Range{profile=r.profile,slots=r.total,pairable=!field.paintTextures.ContainsKey(r.profile)}).ToArray();
+                    previousDraws+=items.Sum(r=>GrassSurfaceField.CarrierDraws(r.slots,v,ribbonLimit));
+                    foreach(var draw in GrassFieldDispatch.Plan(items,lod,ribbonLimit,positionStride))
+                        Emit(draw.profile,lod,draw.start,draw.slots,draw.secondProfile,draw.split);
+                }
+                foreach(var entry in ranges.Where(r=>b.profiles[r.profile].geometry!=GrassGeometryFamily.Ribbon))
+                {
+                    b.family=b.profiles[entry.profile].geometry;b.customId=b.CustomId(b.profiles[entry.profile]);
+                    int lod=entry.window.lod,v=b.VerticesPerRoot(lod),limit=GrassSurfaceField.ProductionVertexLimit(GrassSurfaceField.FieldPlantVertexLimit);
+                    int slots=GrassSurfaceField.CarrierSlots(entry.total,v,limit);
+                    previousDraws+=GrassSurfaceField.CarrierDraws(entry.total,v,limit);
+                    for(int start=0;start<entry.total;start+=slots)Emit(entry.profile,lod,start,slots);
+                }
+                if(pairedDraws>0)Debug.Log($"Silky Grass species dispatch: {previousDraws:N0} -> {index:N0} field renderers; {pairedDraws:N0} paired draws.",b.root);
                 b.pending.Remove(prototype);Object.DestroyImmediate(prototype);
                 double rendererSeconds=bakeClock.Elapsed.TotalSeconds-rendererBegin;
                 double saveBegin=bakeClock.Elapsed.TotalSeconds;

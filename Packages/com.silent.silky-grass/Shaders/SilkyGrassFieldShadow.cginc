@@ -140,6 +140,12 @@
                 // those lists, so no new root can appear outside its conservative list.
                 float r2=Rand(id^0x9e3779b9u);
                 float4 profile=float4(_WidthRange.xy,_Bend,_FieldWindResponse);
+                // SG_FIELD_PAIR_SHAPE_BEGIN
+                #if defined(WG_FIELD_PAIR)
+                bool fieldSecondary=FieldSecondary(slot);
+                if(fieldSecondary)profile=_FieldPairProfile;
+                #endif
+                // SG_FIELD_PAIR_SHAPE_END
                 float angle=Rand(id);
                 #if defined(SG_FIELD)
                     angle=fieldAngle;

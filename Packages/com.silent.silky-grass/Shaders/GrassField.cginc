@@ -29,6 +29,13 @@ float _FieldPaintInitial;
 #endif
 float4 _FieldWindow; // camera-relative coarse grid rectangle origin, width, draw start
 float4 _FieldDispatch; // ring edge, ring hole, total logical slots (0 = old bake), reserved
+#if defined(WG_FIELD_PAIR)
+float4 _FieldPairLattice, _FieldPairWindow, _FieldPairDispatch;
+float4 _FieldPairInfo; // max height, species ID, first range length, reserved
+float4 _FieldPairProfile; // width range, bend, wind response
+float4 _FieldPairRootColor, _FieldPairTipColor;
+bool FieldSecondary(uint slot){return slot>=(uint)_FieldPairInfo.z;}
+#endif
 uint FieldHash(int2 coord,uint seed)
 {
     return Hash(asuint(coord.x)*0x9e3779b9u ^ asuint(coord.y)*0x85ebca6bu ^ seed);
@@ -43,7 +50,39 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     bakedLightCell=0;
     #endif
     root=0;h=0;id=0;rank=0;angle=0;normal=.5;color=float4(_RootColor.rgb,1);
-    float spacing=_FieldLattice.x;
+    #if defined(WG_FIELD_PAIR)
+    float4 lattice=_FieldLattice,window=_FieldWindow,dispatch=_FieldDispatch;
+    float heightMax=_HeightMax,widthMax=_WidthRange.y;
+    #if defined(WG_FIELD_MIXTURE)
+    uint speciesIndex=(uint)_FieldSpecies;
+    #endif
+    bool secondary=FieldSecondary(slot);
+    if(secondary)
+    {
+        slot-=(uint)_FieldPairInfo.z;
+        lattice=_FieldPairLattice;window=_FieldPairWindow;dispatch=_FieldPairDispatch;
+        heightMax=_FieldPairInfo.x;widthMax=_FieldPairProfile.y;
+        #if defined(WG_FIELD_MIXTURE)
+        speciesIndex=(uint)_FieldPairInfo.y;
+        #endif
+    }
+    #define FIELD_LATTICE lattice
+    #define FIELD_WINDOW window
+    #define FIELD_DISPATCH dispatch
+    #define FIELD_HEIGHT_MAX heightMax
+    #define FIELD_WIDTH_MAX widthMax
+    #define FIELD_SPECIES speciesIndex
+    #else
+    // Preserve the original single-profile expressions exactly; no selection
+    // code, extra locals or extra uniform references in the ordinary variant.
+    #define FIELD_LATTICE _FieldLattice
+    #define FIELD_WINDOW _FieldWindow
+    #define FIELD_DISPATCH _FieldDispatch
+    #define FIELD_HEIGHT_MAX _HeightMax
+    #define FIELD_WIDTH_MAX _WidthRange.y
+    #define FIELD_SPECIES (uint)_FieldSpecies
+    #endif
+    float spacing=FIELD_LATTICE.x;
     int step=1<<lod;
     float2 localCamera=camera.xz-_FieldGrid.xy;
     // Far outside the field: reject before any integer coordinate conversion.
@@ -52,15 +91,15 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     // Negative width selects a fixed field-local lattice (small plots).
     // Existing materials use a positive width and retain camera-relative addressing.
     int2 cameraCell=0;
-    if(_FieldWindow.z>0)cameraCell=(int2)floor(localCamera/(spacing*step));
-    uint index=slot+(uint)_FieldWindow.w, width=(uint)abs(_FieldWindow.z);
-    if(_FieldDispatch.z>0 && index>=(uint)_FieldDispatch.z)return false;
-    int2 origin=(int2)_FieldWindow.xy;
+    if(FIELD_WINDOW.z>0)cameraCell=(int2)floor(localCamera/(spacing*step));
+    uint index=slot+(uint)FIELD_WINDOW.w, width=(uint)abs(FIELD_WINDOW.z);
+    if(FIELD_DISPATCH.z>0 && index>=(uint)FIELD_DISPATCH.z)return false;
+    int2 origin=(int2)FIELD_WINDOW.xy;
     // All four disjoint strips in one draw range. Choose the rectangle
     // before division; each index addresses exactly the old logical cell.
-    UNITY_BRANCH if(_FieldDispatch.x>0)
+    UNITY_BRANCH if(FIELD_DISPATCH.x>0)
     {
-        uint edge=(uint)_FieldDispatch.x,hole=(uint)_FieldDispatch.y;
+        uint edge=(uint)FIELD_DISPATCH.x,hole=(uint)FIELD_DISPATCH.y;
         uint strip=width*edge;
         bool wide=index<2u*strip;
         uint offset=wide?index:index-2u*strip;
@@ -72,7 +111,7 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
         width=wide?width:edge;
     }
     int2 logical=(cameraCell+origin+int2(index%width,index/width))*step;
-    uint seed=(uint)_FieldLattice.y | ((uint)_FieldLattice.z<<16);
+    uint seed=(uint)FIELD_LATTICE.y | ((uint)FIELD_LATTICE.z<<16);
     // A deterministic XOR permutation within each 4x4 fine-cell group preserves
     // all 16 near roots, 4 middle roots and 1 far root, with identical positions.
     uint perm=FieldHash(logical>>2,seed^0x4cf5ad43u);
@@ -98,7 +137,7 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     #if defined(WG_FIELD_MIXTURE)
     uint2 mixtureBytes=(uint2)round(_FieldMixture.Load(int3(cell,0)).rg*255.0);
     uint mixture=mixtureBytes.x|(mixtureBytes.y<<8);
-    float share=_FieldWeights.Load(int3((uint)_FieldSpecies,mixture,0)).r;
+    float share=_FieldWeights.Load(int3(FIELD_SPECIES,mixture,0)).r;
     if(share<=0 || Rand(id^0x165667b9u)>=share)return false;
     #endif
     #if defined(WG_FIELD_PAINT)
@@ -118,8 +157,8 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     root=float3(_FieldGrid.x+local.x,_FieldHeight.x+data.x*_FieldHeight.y+dot(rel,gradient)+_FieldHeight.w,_FieldGrid.y+local.y);
     if(abs(root.y-camera.y)>=_Distances.z)return false;
     // Conservative per-root view rejection, including wind, height and width.
-    float pad=_HeightMax+2*max(_WidthRange.y,_BoundsWidthMax)+.025;
-    float3 extent=float3(pad,_HeightMax+.025,pad);
+    float pad=FIELD_HEIGHT_MAX+2*max(FIELD_WIDTH_MAX,_BoundsWidthMax)+.025;
+    float3 extent=float3(pad,FIELD_HEIGHT_MAX+.025,pad);
     float4x4 vp=UNITY_MATRIX_VP;
     if(OutsidePlane(vp[3]+vp[0],root,extent)||OutsidePlane(vp[3]-vp[0],root,extent)||
        OutsidePlane(vp[3]+vp[1],root,extent)||OutsidePlane(vp[3]-vp[1],root,extent))return false;
@@ -137,7 +176,7 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     #endif
     #endif
     float clump=(packed>>8)*(1.0/255.0);
-    h=lerp(_FieldLattice.w,_HeightMax,lerp(Rand(id^0x165667b1u),clump,_FieldClump.x))*attr.b;
+    h=lerp(FIELD_LATTICE.w,FIELD_HEIGHT_MAX,lerp(Rand(id^0x165667b1u),clump,_FieldClump.x))*attr.b;
     angle=Rand(id);
     float target=attr.a*(255.0/256.0);
     angle=frac(angle+(frac(target-angle+.5)-.5)*_FieldClump.y);
@@ -147,6 +186,12 @@ bool FieldRoot(float3 camera,uint slot,uint lod,out float3 root,out float h,out 
     #elif defined(WG_SURFACE)
     color=_FieldColor.Load(int3(cell,0));
     #endif
+    #undef FIELD_LATTICE
+    #undef FIELD_WINDOW
+    #undef FIELD_DISPATCH
+    #undef FIELD_HEIGHT_MAX
+    #undef FIELD_WIDTH_MAX
+    #undef FIELD_SPECIES
     return true;
 }
 #endif

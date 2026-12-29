@@ -1,5 +1,5 @@
 """Scalar reference and source isolation checks; not a raster/GPU benchmark."""
-import hashlib, json, math, unittest, random
+import hashlib, json, math, unittest, random, re
 from pathlib import Path
 from check_specular import reflect, dot, sat, unit
 from plant_variant import forward_only, raw_forward_only
@@ -70,6 +70,11 @@ class Filtering(unittest.TestCase):
             # Dispatch is placement metadata only. Retain the historic digest of
             # the actual forward program and every other shader property.
             source=s.replace('        [HideInInspector] _FieldDispatch("Field dispatch",Vector)=(0,0,0,0)\n','').replace('        [HideInInspector] _TriDispatch("Triangle dispatch",Vector)=(0,0,0,0)\n','').replace('        [HideInInspector] _TriWindowMap("Triangle window offsets",2D)="black" {}\n','')
+            # Strip only the explicitly marked, optional paired-profile additions.
+            # The original single-profile forward program remains digest-checked.
+            for section in ('PROPERTIES','SHAPE','TINT'):
+                source=re.sub(r'^ *// SG_FIELD_PAIR_'+section+r'_BEGIN\n.*?^ *// SG_FIELD_PAIR_'+section+r'_END\n','',source,flags=re.M|re.S)
+            source=source.replace('            #pragma shader_feature_local_vertex _ WG_FIELD_PAIR\n','')
             self.assertEqual(hashlib.sha256(forward_only(source).replace("SilkyGrass","WorldGrass").replace("Silky Grass","World Grass").replace("silky-grass","world-grass").replace("SG_","WG_").encode()).hexdigest(),digest,name)
             if name.endswith('.shader'):
                 self.assertNotIn('_SpecularModel',s)

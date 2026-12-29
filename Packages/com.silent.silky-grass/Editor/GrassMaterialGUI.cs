@@ -81,7 +81,7 @@ namespace SilkyGrass.Editor
                 bool displayed=false;
                 foreach(var field in Groups[group])
                 {
-                    if(patch && (field.name=="_RootColor"||field.name=="_TipColor"))continue;
+                    if((patch||AnyKeyword("WG_FIELD_PAIR")) && (field.name=="_RootColor"||field.name=="_TipColor"))continue;
                     if(field.name=="_TransmissionDistortion" && materials.All(m=>m.shader.name.IndexOf("Aggregate",StringComparison.Ordinal)>=0))continue;
                     var p=props.FirstOrDefault(x=>x.name==field.name);
                     if(!Available(p))continue;
@@ -107,7 +107,7 @@ namespace SilkyGrass.Editor
                         if(EditorGUI.EndChangeCheck()&&field.name=="_LVMode")foreach(var m in materials)GrassLightVolumes.SpecializeMode(m);
                     }
                 }
-                if(patch && group==0 && displayed)EditorGUILayout.LabelField("Base colours are set in Species. Changes are saved in the grass recipe and update built grass immediately.",EditorStyles.wordWrappedMiniLabel);
+                if(group==0 && displayed && (patch || AnyKeyword("WG_FIELD_PAIR")))EditorGUILayout.LabelField("Base colours are set in Species. Rebuild to apply species changes.",EditorStyles.wordWrappedMiniLabel);
             }
             // Future public properties must still be discoverable until deliberately grouped.
             var known=new HashSet<string>(Groups.SelectMany(g=>g).Select(c=>c.name));
