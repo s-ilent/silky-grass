@@ -83,6 +83,7 @@ namespace SilkyGrass.Editor
             internal float resolution,spacing,baseY,rangeY,gradient;
             internal Vector2 origin;
             internal Bounds bounds;
+            internal bool likelyDense;
             internal Window[] windows;
             internal long Samples=>(long)width*height;
             internal long Slots=>windows.Sum(w=>w.Slots);
@@ -124,6 +125,7 @@ namespace SilkyGrass.Editor
             if(!(spacing>0) || float.IsInfinity(spacing))throw new InvalidOperationException("Invalid field lattice spacing.");
             var p=new Plan{width=(int)w,height=(int)h,resolution=resolution,spacing=spacing,origin=new Vector2((float)x,(float)z),bounds=b,
                 baseY=lo.y,rangeY=Mathf.Max(.01f,hi.y-lo.y),gradient=Mathf.Max(1,Mathf.Sqrt(Mathf.Max(0,1/(minUp*minUp)-1))+.001f)};
+            p.likelyDense=analysis.area*minUp>=.85*w*h*resolution*resolution;
             p.windows=PlacementWindows(p,GrassSpeciesVisibility.Full(s),spacing);
             // This reference full-density lattice is not the actual mixed allocation.
             // Enforce the slot budget on the sum of species windows after field sampling.
@@ -184,17 +186,17 @@ namespace SilkyGrass.Editor
         readonly GrassSettings settings;
         readonly GrassPlacementMask placement;
         readonly GrassSurfaceSampler sampler;
-        readonly ushort[] geometry;
-        Color[] bakedLight;
+        readonly RasterStorage raster;
+        readonly bool hasColors,hasMixtures;
+        bool hasLightmap;
         GrassGroundLightmap.Affine affine;
         bool reuseLightmapNormals;
-        internal long LightmapBytes=>bakedLight==null || affine.Valid?0:StorageSamples*(sampler.lightmaps.NeedsWide(reuseLightmapNormals)?8:4);
+        internal long LightmapBytes=>!hasLightmap || affine.Valid?0:StorageSamples*(sampler.lightmaps.NeedsWide(reuseLightmapNormals)?8:4);
         internal void BindLightmap(Material material,Texture2D addresses)
         {
             if(affine.Valid)sampler.lightmaps.BindAffine(material,affine);
             else sampler.lightmaps.Bind(material,addresses);
         }
-        readonly Color32[] attributes,colors,mixtureIds;
         readonly GrassSpecies[] profiles;
         sealed class PaintSamples
         {
@@ -210,7 +212,7 @@ namespace SilkyGrass.Editor
         readonly HashSet<int> usedMixtures=new HashSet<int>();
         // A single occupied mixture already has its exact density in each species
         // lattice (maxShare). Its conditional acceptance is identically one.
-        internal bool Mixed=>mixtureIds!=null && usedMixtures.Count>1;
+        internal bool Mixed=>hasMixtures && usedMixtures.Count>1;
         internal long BaseTextureBytes {get;private set;}
         internal bool Planar {get;private set;}
         internal bool UniformAttributes {get;private set;}
@@ -241,7 +243,11 @@ namespace SilkyGrass.Editor
                     if(count==ushort.MaxValue)return null;
                     map[i]=(ushort)++count;
                 }
-                if(count==0)return null;
+                return FromMap(width,height,limit,map,mw,mh,count);
+            }
+            internal static SparseLayout FromMap(int width,int height,int limit,ushort[] map,int mw,int mh,int count)
+            {
+                if(count==0 || count>ushort.MaxValue || mw>limit || mh>limit || limit<SparseTile)return null;
                 // Pack whole 16x16 tiles so BC blocks never cross a tile boundary.
                 int cap=limit/SparseTile;
                 int cols=Mathf.NextPowerOfTwo(Mathf.CeilToInt(Mathf.Sqrt(count)));
@@ -253,6 +259,16 @@ namespace SilkyGrass.Editor
                 // texture. Avoid adding an indirection for largely dense fields.
                 if((long)w*h*4+2L*map.Length>2L*width*height)return null;
                 return new SparseLayout{mapWidth=mw,mapHeight=mh,width=w,height=h,columns=cols,map=map};
+            }
+            internal Func<int,int> LogicalIndex(int logicalWidth)
+            {
+                var inverse=new int[checked(columns*(height/SparseTile))];
+                for(int i=0;i<map.Length;i++)if(map[i]!=0)inverse[map[i]-1]=i;
+                return index=>{
+                    int x=index%width,z=index/width;
+                    int source=inverse[(z/SparseTile)*columns+x/SparseTile];
+                    return (source/mapWidth*SparseTile+(z&(SparseTile-1)))*logicalWidth+source%mapWidth*SparseTile+(x&(SparseTile-1));
+                };
             }
             internal T[] Pack<T>(T[] source,int sourceWidth,int sourceHeight,int stride)
             {
@@ -269,6 +285,141 @@ namespace SilkyGrass.Editor
                 return packed;
             }
         }
+        // CPU staging has the same logical grid as the shader, but allocates
+        // payload only on the first accepted sample in a tile. No sparse staging
+        // for tiny fields or platforms without the exact tile-map format.
+        // If even a perfectly packed atlas cannot save half the geometry, switch
+        // once to dense storage; the existing texture policy would do so anyway.
+        internal sealed class RasterStorage
+        {
+            internal sealed class Tile
+            {
+                internal readonly ushort[] geometry;
+                internal readonly Color32[] attributes,colors,mixtures;
+                internal Color[] light;
+                internal int firstLogical=int.MaxValue;
+                internal Tile(int count,bool colors,bool mixtures)
+                {
+                    geometry=new ushort[checked(count*4)];attributes=new Color32[count];
+                    if(colors)this.colors=new Color32[count];if(mixtures)this.mixtures=new Color32[count];
+                }
+                internal void SetLight(int i,Color value)
+                {
+                    if(value.a<=0)return;
+                    if(light==null)light=new Color[attributes.Length];light[i]=value;
+                }
+            }
+            readonly int width,height,mapWidth,mapHeight;
+            readonly bool colors,mixtures;
+            Tile[] tiles;
+            Tile dense;
+            int tileCount,lightCells;
+            bool promoted;
+            internal bool HasLight {get;private set;}
+            internal long AllocatedCells=>dense!=null?(long)width*height:(long)tileCount*SparseTile*SparseTile;
+            internal long PayloadBytes=>AllocatedCells*(12+(colors?4:0)+(mixtures?4:0))+16L*lightCells;
+            internal RasterStorage(int width,int height,bool colors,bool mixtures,bool tiled)
+            {
+                this.width=width;this.height=height;this.colors=colors;this.mixtures=mixtures;
+                mapWidth=(width+SparseTile-1)/SparseTile;mapHeight=(height+SparseTile-1)/SparseTile;
+                if(tiled)tiles=new Tile[checked(mapWidth*mapHeight)];else dense=NewDense();
+            }
+            Tile NewDense()=>new Tile(checked(width*height),colors,mixtures);
+            // All stored samples have nonzero coverage. The caller checks for
+            // overlap after retrieving the same cell, preserving first-writer order.
+            internal Tile Cell(int x,int z,out int index)
+            {
+                if(dense!=null){index=z*width+x;return dense;}
+                int t=(z/SparseTile)*mapWidth+x/SparseTile;
+                var tile=tiles[t];
+                if(tile==null)
+                {
+                    if((tileCount+1L)*SparseTile*SparseTile*2>(long)width*height || tileCount==ushort.MaxValue)
+                    {
+                        Promote();index=z*width+x;return dense;
+                    }
+                    tiles[t]=tile=new Tile(SparseTile*SparseTile,colors,mixtures);tileCount++;
+                }
+                tile.firstLogical=Math.Min(tile.firstLogical,z*width+x);
+                index=(z&(SparseTile-1))*SparseTile+(x&(SparseTile-1));return tile;
+            }
+            internal void SetLight(Tile tile,int index,Color value)
+            {
+                if(value.a<=0)return;
+                if(tile.light==null)lightCells+=tile.attributes.Length;
+                tile.SetLight(index,value);HasLight=true;
+            }
+            void Promote()
+            {
+                dense=NewDense();if(HasLight)dense.light=new Color[checked(width*height)];
+                for(int t=0;t<tiles.Length;t++)
+                {
+                    var tile=tiles[t];if(tile==null)continue;
+                    int x=t%mapWidth*SparseTile,z=t/mapWidth*SparseTile;
+                    CopyRows(tile,dense,0,0,SparseTile,x,z,width,Math.Min(SparseTile,width-x),Math.Min(SparseTile,height-z));
+                    tiles[t]=null;
+                }
+                tiles=null;promoted=true;lightCells=HasLight?checked(width*height):0;
+            }
+            static void CopyRows(Tile source,Tile destination,int sx,int sz,int sourceStride,int dx,int dz,int destinationStride,int w,int h)
+            {
+                for(int row=0;row<h;row++)
+                {
+                    int from=(sz+row)*sourceStride+sx,to=(dz+row)*destinationStride+dx;
+                    Array.Copy(source.geometry,from*4,destination.geometry,to*4,w*4);
+                    Array.Copy(source.attributes,from,destination.attributes,to,w);
+                    if(source.colors!=null)Array.Copy(source.colors,from,destination.colors,to,w);
+                    if(source.mixtures!=null)Array.Copy(source.mixtures,from,destination.mixtures,to,w);
+                    if(source.light!=null)Array.Copy(source.light,from,destination.light,to,w);
+                }
+            }
+            internal SparseLayout Choose(int occupied,int limit,bool supported)
+            {
+                if(promoted || !supported || occupied*2L>(long)width*height)return null;
+                if(dense!=null)return SparseLayout.Choose(width,height,dense.geometry,limit);
+                var map=new ushort[tiles.Length];int count=0;
+                // Preview.51 assigned IDs in order of the first occupied logical
+                // cell in each tile (not tile-row order). Preserve that exactly.
+                var order=new List<int>(tileCount);
+                for(int t=0;t<tiles.Length;t++)if(tiles[t]!=null)order.Add(t);
+                order.Sort((a,b)=>tiles[a].firstLogical.CompareTo(tiles[b].firstLogical));
+                foreach(int t in order)map[t]=(ushort)++count;
+                return SparseLayout.FromMap(width,height,limit,map,mapWidth,mapHeight,count);
+            }
+            internal Tile Pack(SparseLayout layout)
+            {
+                if(dense!=null)
+                {
+                    if(layout==null){var result=dense;dense=null;return result;}
+                    var packed=new Tile(checked(layout.width*layout.height),colors,mixtures);
+                    // A dense staging hint can still qualify for sparse GPU storage.
+                    // Copy directly from dense rows, avoiding a second staging set.
+                    if(HasLight)packed.light=new Color[packed.attributes.Length];
+                    for(int t=0;t<layout.map.Length;t++)
+                    {
+                        if(layout.map[t]==0)continue;
+                        int id=layout.map[t]-1,sx=t%mapWidth*SparseTile,sz=t/mapWidth*SparseTile;
+                        int dx=id%layout.columns*SparseTile,dz=id/layout.columns*SparseTile;
+                        int w=Math.Min(SparseTile,width-sx),h=Math.Min(SparseTile,height-sz);
+                        CopyRows(dense,packed,sx,sz,width,dx,dz,layout.width,w,h);
+                    }
+                    dense=null;return packed;
+                }
+                if(layout==null){Promote();var result=dense;dense=null;return result;}
+                var atlas=new Tile(checked(layout.width*layout.height),colors,mixtures);
+                if(HasLight)atlas.light=new Color[atlas.attributes.Length];
+                for(int t=0;t<tiles.Length;t++)
+                {
+                    var tile=tiles[t];if(tile==null)continue;
+                    int id=layout.map[t]-1,x=id%layout.columns*SparseTile,z=id/layout.columns*SparseTile;
+                    int w=Math.Min(SparseTile,width-t%mapWidth*SparseTile),h=Math.Min(SparseTile,height-t/mapWidth*SparseTile);
+                    CopyRows(tile,atlas,0,0,SparseTile,x,z,layout.width,w,h);tiles[t]=null;
+                }
+                tiles=null;return atlas;
+            }
+        }
+        internal long RasterCells {get;private set;}
+        internal long RasterPayloadBytes {get;private set;}
         SparseLayout sparse;
         internal SparseLayout Sparse=>sparse;
         Texture2D sparseMap;
@@ -538,10 +689,15 @@ namespace SilkyGrass.Editor
         {
             profiles=SilkyGrassBaker.ValidateProfiles(s);maxShare=new float[profiles.Length];
             for(int pi=0;pi<profiles.Length;pi++)if(GrassPlacementMask.HasSpeciesPaint(profiles[pi]))paintSamples.Add(pi,new PaintSamples{initial=profiles[pi].paintFromEmpty?(byte)0:(byte)255});
-            if(ActiveCount(s)>1 || s.independentSpeciesDensities && profiles.Any(p=>!string.IsNullOrEmpty(p.materialFilter)))mixtureIds=new Color32[(int)p.Samples];
+            hasMixtures=ActiveCount(s)>1 || s.independentSpeciesDensities && profiles.Any(p=>!string.IsNullOrEmpty(p.materialFilter));
             plan=p;settings=s;this.sampler=sampler;this.placement=placement;this.progress=progress;
-            geometry=new ushort[checked((int)p.Samples*4)];attributes=new Color32[(int)p.Samples];
-            if(UsesSurfaceColor(s))colors=new Color32[(int)p.Samples];slope=Mathf.Cos(s.maxSlope*Mathf.Deg2Rad);
+            hasColors=UsesSurfaceColor(s);
+            // Keep the direct dense writer for ordinary contiguous, unmasked fields.
+            // Coverage is only a staging hint; final GPU format selection is exact.
+            bool likelyDense=p.likelyDense && !placement.Active && string.IsNullOrWhiteSpace(s.terrainLayerFilter) &&
+                profiles.All(profile=>string.IsNullOrWhiteSpace(profile.materialFilter));
+            raster=new RasterStorage(p.width,p.height,hasColors,hasMixtures,!likelyDense && p.Samples>=65536 && SystemInfo.IsFormatSupported(GraphicsFormat.R16_UNorm,FormatUsage.Sample));
+            slope=Mathf.Cos(s.maxSlope*Mathf.Deg2Rad);
             totalDensity=s.TotalDensity;hasPlacementMask=placement.Active;
         }
         static ushort Q16(float v)=>(ushort)Mathf.Clamp(Mathf.RoundToInt(v*65535),0,65535);
@@ -582,7 +738,7 @@ namespace SilkyGrass.Editor
                 // the actual surface-area density, including authored masks and clumping.
                 float probability=density*Mathf.Lerp(1,clump,settings.clumpDensity)*totalDensity*plan.spacing*plan.spacing/face.y;
                 byte weight=Q8(probability);if(weight==0)continue;
-                int i=z*plan.width+x,j=i*4;
+                int i=z*plan.width+x;var tile=raster.Cell(x,z,out int cell);int j=cell*4;var geometry=tile.geometry;
                 if((geometry[j+3]&255)!=0)
                 {
                     float oldY=plan.baseY+geometry[j]*(plan.rangeY/65535f);
@@ -595,10 +751,10 @@ namespace SilkyGrass.Editor
                 geometry[j+1]=Q16(gx/plan.gradient*.5f+.5f);geometry[j+2]=Q16(gz/plan.gradient*.5f+.5f);
                 geometry[j+3]=(ushort)(weight|(Q8(clump)<<8));
                 var normal=GrassSurfaceSampler.EncodeNormal(q.normal);
-                attributes[i]=new Color32(normal.r,normal.g,Q8(placement.HeightScale(mask)),settings.clumpOrientation>0?SilkyGrassBaker.Orientation(q.p,settings.clumpSize,settings.seed,1,0):(byte)0);
-                if(colors!=null)colors[i]=q.color;
-                if(q.bakedLight.a>0){if(bakedLight==null)bakedLight=new Color[checked(plan.width*plan.height)];bakedLight[i]=q.bakedLight;}
-                if(mixtureIds!=null)mixtureIds[i]=new Color32((byte)mixture,(byte)(mixture>>8),0,255);
+                tile.attributes[cell]=new Color32(normal.r,normal.g,Q8(placement.HeightScale(mask)),settings.clumpOrientation>0?SilkyGrassBaker.Orientation(q.p,settings.clumpSize,settings.seed,1,0):(byte)0);
+                if(hasColors)tile.colors[cell]=q.color;
+                raster.SetLight(tile,cell,q.bakedLight);
+                if(hasMixtures)tile.mixtures[cell]=new Color32((byte)mixture,(byte)(mixture>>8),0,255);
                 UseMixture(mixture);
                 float shareSum=0;
                 for(int pi=0;pi<profiles.Length;pi++)
@@ -645,7 +801,7 @@ namespace SilkyGrass.Editor
                             var vertex=hasVC?vc[i0]*w+vc[i1]*u+vc[i2]*v:Color.white;
                             var n=settings.inheritSurfaceNormal&&hasN?(normals[i0]*w+normals[i1]*u+normals[i2]*v).normalized:face;
                             if(n.sqrMagnitude<.5f)n=face;else if(Vector3.Dot(n,face)<0)n=-n;
-                            return new Sample{p=p,uv=tex,vertex=vertex,normal=n,layerDensity=1,color=colors!=null?sampler.Sample(source,tex,vertex):default,bakedLight=lm.Valid?lm.Sample(lmUV[i0]*w+lmUV[i1]*u+lmUV[i2]*v,n):default};
+                            return new Sample{p=p,uv=tex,vertex=vertex,normal=n,layerDensity=1,color=hasColors?sampler.Sample(source,tex,vertex):default,bakedLight=lm.Valid?lm.Sample(lmUV[i0]*w+lmUV[i1]*u+lmUV[i2]*v,n):default};
                         });
                     }
                 }
@@ -669,7 +825,7 @@ namespace SilkyGrass.Editor
                         // The old path called the native normal API twice per sample,
                         // including when no lightmap was available or directional.
                         var terrainNormal=settings.inheritSurfaceNormal || lm.directional?terrain.Normal(uv):face;
-                        return new Sample{p=p,uv=uv,normal=settings.inheritSurfaceNormal?terrainNormal:face,vertex=Color.white,layerDensity=terrain.Density(uv),color=colors!=null?terrain.ColorAt(uv):default,bakedLight=lm.Sample(uv,terrainNormal)};
+                        return new Sample{p=p,uv=uv,normal=settings.inheritSurfaceNormal?terrainNormal:face,vertex=Color.white,layerDensity=terrain.Density(uv),color=hasColors?terrain.ColorAt(uv):default,bakedLight=lm.Sample(uv,terrainNormal)};
                     });
                 }
             }
@@ -679,16 +835,16 @@ namespace SilkyGrass.Editor
         internal Texture2D[] Textures(List<Object> pending)
         {
             Texture2D Save(Texture2D tex,string name){tex.name=name;tex.filterMode=FilterMode.Point;tex.wrapMode=TextureWrapMode.Clamp;pending.Add(tex);return tex;}
-            // Fit lightmap coordinates on the original logical grid before moving data.
-            if(bakedLight!=null)affine=sampler.lightmaps.TryAffine(plan.width,geometry,attributes,bakedLight);
-            sparse=occupied*2L<=plan.Samples && SystemInfo.IsFormatSupported(GraphicsFormat.R16_UNorm,FormatUsage.Sample)?
-                SparseLayout.Choose(plan.width,plan.height,geometry,SystemInfo.maxTextureSize):null;
+            RasterCells=raster.AllocatedCells;RasterPayloadBytes=raster.PayloadBytes;hasLightmap=raster.HasLight;
+            sparse=raster.Choose(occupied,SystemInfo.maxTextureSize,SystemInfo.IsFormatSupported(GraphicsFormat.R16_UNorm,FormatUsage.Sample));
             int storageWidth=sparse==null?plan.width:sparse.width,storageHeight=sparse==null?plan.height:sparse.height;
             long storageSamples=StorageSamples;
-            var packedGeometry=sparse==null?geometry:sparse.Pack(geometry,plan.width,plan.height,4);
-            var packedAttributes=sparse==null?attributes:sparse.Pack(attributes,plan.width,plan.height,1);
-            var packedColors=sparse==null?colors:sparse.Pack(colors,plan.width,plan.height,1);
-            var packedMixtures=sparse==null?mixtureIds:sparse.Pack(mixtureIds,plan.width,plan.height,1);
+            var packed=raster.Pack(sparse);
+            var packedGeometry=packed.geometry;var packedAttributes=packed.attributes;
+            var packedColors=packed.colors;var packedMixtures=packed.mixtures;var bakedLight=packed.light;
+            // Fit and verify with the ORIGINAL logical cell coordinates even
+            // when payloads reside in an atlas. Never fit atlas coordinates.
+            if(hasLightmap)affine=sampler.lightmaps.TryAffine(plan.width,packedGeometry,packedAttributes,bakedLight,sparse?.LogicalIndex(plan.width));
             var constants=ConstantChannels(packedGeometry,packedAttributes,packedColors);
             long mapBytes=0;
             if(sparse!=null)
@@ -770,9 +926,8 @@ namespace SilkyGrass.Editor
                 if(!affine.Valid)
                 {
                     reuseLightmapNormals=true;
-                    for(int i=0;i<bakedLight.Length;i++)if(!sampler.lightmaps.CanReuseNormal(bakedLight[i],attributes[i])){reuseLightmapNormals=false;break;}
-                    var packedLight=sparse==null?bakedLight:sparse.Pack(bakedLight,plan.width,plan.height,1);
-                    lm=sampler.lightmaps.Texture(storageWidth,storageHeight,packedLight,"fieldLightmapAddress",reuseLightmapNormals);pending.Add(lm);
+                    for(int i=0;i<bakedLight.Length;i++)if(!sampler.lightmaps.CanReuseNormal(bakedLight[i],packedAttributes[i])){reuseLightmapNormals=false;break;}
+                    lm=sampler.lightmaps.Texture(storageWidth,storageHeight,bakedLight,"fieldLightmapAddress",reuseLightmapNormals);pending.Add(lm);
                 }
             }
             Texture2D surface=null;

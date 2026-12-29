@@ -68,7 +68,7 @@ class FieldCompaction(unittest.TestCase):
             self.assertIn(token,s)
         self.assertIn('field.BindStorage(prototype,textures)',b)
         self.assertIn('field.BaseTextureBytes+field.PaintBytes+field.LightmapBytes',b)
-        self.assertIn('TryAffine(plan.width,geometry,attributes,bakedLight)',f)
+        self.assertIn('TryAffine(plan.width,packedGeometry,packedAttributes,bakedLight,sparse?.LogicalIndex(plan.width))',f)
         for fn in ('SilkyGrassField.shader','SilkyGrassFieldShadow.cginc'):
             self.assertIn('#define WG_SURFACE 1',(P/'Shaders'/fn).read_text())
 if __name__=='__main__':unittest.main(verbosity=2)

@@ -454,6 +454,89 @@ namespace SilkyGrass.Editor.Tests
             Assert.IsNull(GrassSurfaceField.SparseLayout.Choose(16,16,Enumerable.Repeat((ushort)255,16*16*4).ToArray(),1024));
         }
         [Test]
+        public void SparseRasterPreservesAllPayloadsAndOriginalAtlasOrder()
+        {
+            const int w=129,h=145;
+            var staging=new GrassSurfaceField.RasterStorage(w,h,true,true,true);
+            var g=new ushort[w*h*4];var a=new Color32[w*h];var c=new Color32[w*h];var m=new Color32[w*h];var light=new Color[w*h];
+            // The second tile has a first occupied cell in an earlier row than
+            // the first tile. Partial edge tile and out-of-order writes matter.
+            var points=new[]{new Vector2Int(0,15),new Vector2Int(17,0),new Vector2Int(128,144),new Vector2Int(50,35),new Vector2Int(0,14)};
+            for(int i=0;i<points.Length;i++)
+            {
+                int x=points[i].x,z=points[i].y,k=z*w+x;var tile=staging.Cell(x,z,out int cell);
+                for(int j=0;j<4;j++)tile.geometry[cell*4+j]=g[k*4+j]=(ushort)(j==3?0xABFF:i*123+j);
+                tile.attributes[cell]=a[k]=new Color32(32,64,128,255);
+                tile.colors[cell]=c[k]=new Color32((byte)i,20,50,255);
+                tile.mixtures[cell]=m[k]=new Color32((byte)i,1,0,255);
+                if(i%2==0){light[k]=new Color(x/(float)w,z/(float)h,.5f,1);staging.SetLight(tile,cell,light[k]);}
+            }
+            Assert.AreEqual(4*256,staging.AllocatedCells);
+            var expected=GrassSurfaceField.SparseLayout.Choose(w,h,g,1024);
+            var layout=staging.Choose(points.Length,1024,true);Assert.IsNotNull(layout);
+            CollectionAssert.AreEqual(expected.map,layout.map);
+            var packed=staging.Pack(layout);
+            CollectionAssert.AreEqual(expected.Pack(g,w,h,4),packed.geometry);
+            CollectionAssert.AreEqual(expected.Pack(a,w,h,1),packed.attributes);
+            CollectionAssert.AreEqual(expected.Pack(c,w,h,1),packed.colors);
+            CollectionAssert.AreEqual(expected.Pack(m,w,h,1),packed.mixtures);
+            CollectionAssert.AreEqual(expected.Pack(light,w,h,1),packed.light);
+            var index=layout.LogicalIndex(w);
+            foreach(int i in Enumerable.Range(0,packed.attributes.Length).Where(i=>(packed.geometry[i*4+3]&255)!=0))
+                Assert.AreEqual(g[index(i)*4],packed.geometry[i*4]);
+        }
+        [Test]
+        public void SparseRasterPromotionAndDenseFallbackKeepEverySample()
+        {
+            const int w=65,h=71;
+            foreach(bool forceFallback in new[]{false,true})
+            {
+                var staging=new GrassSurfaceField.RasterStorage(w,h,true,true,true);
+                var g=new ushort[w*h*4];var a=new Color32[w*h];var light=new Color[w*h];int count=0;
+                for(int z=0;z<h;z+=16)for(int x=0;x<w;x+=16)
+                {
+                    if(forceFallback && count>=3)continue;
+                    int k=z*w+x;var tile=staging.Cell(x,z,out int i);
+                    tile.geometry[4*i]=g[4*k]=(ushort)k;tile.geometry[4*i+3]=g[4*k+3]=255;
+                    tile.attributes[i]=a[k]=new Color32((byte)x,(byte)z,33,255);
+                    if(count%2==0){light[k]=new Color(x/(float)w,z/(float)h,.5f,1);staging.SetLight(tile,i,light[k]);}
+                    count++;
+                }
+                Assert.AreEqual(forceFallback?3*256:w*h,staging.AllocatedCells);
+                var layout=staging.Choose(count,1024,!forceFallback);Assert.IsNull(layout);
+                var packed=staging.Pack(layout);
+                CollectionAssert.AreEqual(g,packed.geometry);CollectionAssert.AreEqual(a,packed.attributes);CollectionAssert.AreEqual(light,packed.light);
+            }
+        }
+        [Test]
+        public void SparseRasterAffineFitMatchesLogicalGridIncludingTies()
+        {
+            const int w=128,h=128;
+            var previousMaps=LightmapSettings.lightmaps;var previousMode=LightmapSettings.lightmapsMode;
+            try
+            {
+                var texture=new Texture2D(64,64,TextureFormat.RGBAHalf,false,true);
+                AssetDatabase.CreateAsset(texture,folder+"/Lightmap.asset");
+                LightmapSettings.lightmapsMode=LightmapsMode.NonDirectional;
+                LightmapSettings.lightmaps=new[]{new LightmapData{lightmapColor=texture}};
+                var lm=new GrassGroundLightmap();var source=lm.Get(0,new Vector4(1,1,0,0),true);
+                Assert.IsTrue(source.Valid);
+                var g=new ushort[w*h*4];var a=new Color32[w*h];var light=new Color[w*h];
+                foreach(var cell in new[]{new Vector2Int(0,0),new Vector2Int(127,0),new Vector2Int(0,127),new Vector2Int(127,127),new Vector2Int(10,6),new Vector2Int(70,73)})
+                {
+                    int i=cell.y*w+cell.x;g[4*i+3]=255;
+                    light[i]=source.Sample(new Vector2(.125f+cell.x/256f,.25f+cell.y/256f),Vector3.up);
+                }
+                var layout=GrassSurfaceField.SparseLayout.Choose(w,h,g,1024);Assert.IsNotNull(layout);
+                var dense=lm.TryAffine(w,g,a,light);
+                var sparse=lm.TryAffine(w,layout.Pack(g,w,h,4),layout.Pack(a,w,h,1),layout.Pack(light,w,h,1),layout.LogicalIndex(w));
+                Assert.IsTrue(dense.Valid);Assert.AreEqual(dense.slot,sparse.slot);Assert.AreEqual(dense.u,sparse.u);Assert.AreEqual(dense.v,sparse.v);
+                light[127*w+127]=default;
+                Assert.IsFalse(lm.TryAffine(w,layout.Pack(g,w,h,4),layout.Pack(a,w,h,1),layout.Pack(light,w,h,1),layout.LogicalIndex(w)).Valid);
+            }
+            finally{LightmapSettings.lightmapsMode=previousMode;LightmapSettings.lightmaps=previousMaps;}
+        }
+        [Test]
         public void SparseWorkPlannerPreservesEveryCandidateBlockAcrossCameraBins()
         {
             const int w=1200,h=1200;const float res=.5f;

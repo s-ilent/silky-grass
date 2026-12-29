@@ -38,29 +38,49 @@ namespace SilkyGrass.Editor
         // and atlas identity. This detects native terrain and planar UV2 meshes
         // without assuming a UV convention or bridging unrelated lightmap charts.
         // Only accept error below 1/16 of an original atlas texel.
-        internal Affine TryAffine(int width,ushort[] geometry,Color32[] normals,Color[] addresses)
+        internal Affine TryAffine(int width,ushort[] geometry,Color32[] normals,Color[] addresses,Func<int,int> logicalIndex=null)
         {
             if(addresses==null)return default;
             int first=-1,far=-1,third=-1,slot=0;long bestDistance=0;
+            int firstLogical=-1,farLogical=-1,thirdLogical=-1;
+            int Logical(int i)=>logicalIndex==null?i:logicalIndex(i);
+            // Atlas order is not logical order. Match the original row-major
+            // first sample and tie breaking so even the fitted coefficients agree.
+            if(logicalIndex!=null)
+            {
+                int minimum=int.MaxValue;
+                for(int i=0;i<addresses.Length;i++)
+                {
+                    if((geometry[i*4+3]&255)==0)continue;
+                    int logical=Logical(i);
+                    if(logical<minimum){minimum=logical;first=i;}
+                }
+                if(first<0)return default;
+                firstLogical=minimum;slot=(int)addresses[first].a;
+            }
             for(int i=0;i<addresses.Length;i++)
             {
                 if((geometry[i*4+3]&255)==0)continue;
                 var r=addresses[i];int id=(int)r.a;
                 if(id==0 || (slot!=0 && id!=slot) || !CanReuseNormal(r,normals[i]))return default;
-                if(first<0){first=i;slot=id;continue;}
-                long x=i%width-first%width,z=i/width-first/width,d=x*x+z*z;
-                if(d>bestDistance){bestDistance=d;far=i;}
+                int logical=Logical(i);
+                if(first<0){first=i;firstLogical=logical;slot=id;continue;}
+                long x=logical%width-firstLogical%width,z=logical/width-firstLogical/width,d=x*x+z*z;
+                if(d>bestDistance || (d==bestDistance && d>0 && logical<farLogical))
+                {bestDistance=d;far=i;farLogical=logical;}
             }
             if(far<0)return default;
-            long dx=far%width-first%width,dz=far/width-first/width,bestCross=0;
+            long dx=farLogical%width-firstLogical%width,dz=farLogical/width-firstLogical/width,bestCross=0;
             for(int i=0;i<addresses.Length;i++)
             {
                 if((geometry[i*4+3]&255)==0)continue;
-                long cross=dx*(i/width-first/width)-dz*(i%width-first%width);
-                if(Math.Abs(cross)>Math.Abs(bestCross)){bestCross=cross;third=i;}
+                int logical=Logical(i);
+                long cross=dx*(logical/width-firstLogical/width)-dz*(logical%width-firstLogical%width);
+                if(Math.Abs(cross)>Math.Abs(bestCross) || (Math.Abs(cross)==Math.Abs(bestCross) && cross!=0 && logical<thirdLogical))
+                {bestCross=cross;third=i;thirdLogical=logical;}
             }
             if(third<0 || bestCross==0)return default;
-            long ex=third%width-first%width,ez=third/width-first/width;
+            long ex=thirdLogical%width-firstLogical%width,ez=thirdLogical/width-firstLogical/width;
             Vector4 Fit(float a,float b,float c)
             {
                 double sx=(((double)b-a)*ez-((double)c-a)*dz)/bestCross;
@@ -71,14 +91,14 @@ namespace SilkyGrass.Editor
             var u=Fit(r0.r,r1.r,r2.r);var v=Fit(r0.g,r1.g,r2.g);
             // Store the reference cell separately (w components) to avoid
             // cancellation in large fields and reproduce the verified mapping.
-            u.w=first%width;v.w=first/width;
+            u.w=firstLogical%width;v.w=firstLogical/width;
             var atlas=atlases[slot-1];
             int aw=atlas.direction?Math.Max(atlas.color.width,atlas.direction.width):atlas.color.width;
             int ah=atlas.direction?Math.Max(atlas.color.height,atlas.direction.height):atlas.color.height;
             for(int i=0;i<addresses.Length;i++)
             {
                 if((geometry[i*4+3]&255)==0)continue;
-                float x=i%width-u.w,z=i/width-v.w;
+                int logical=Logical(i);float x=logical%width-u.w,z=logical/width-v.w;
                 float pu=x*u.x+z*u.y+u.z,pv=x*v.x+z*v.y+v.z;
                 if(Mathf.Abs(pu-addresses[i].r)*aw>.0625f || Mathf.Abs(pv-addresses[i].g)*ah>.0625f)return default;
             }

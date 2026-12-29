@@ -101,14 +101,14 @@ class GroundLight(unittest.TestCase):
         for s in (baker,field,tri):
             for snippet in ('.uv2','lightmapScaleOffset','lightmapIndex','bakedLight=lm.Sample' if s==tri else 'lm.Sample'):
                 self.assertIn(snippet,s)
-        self.assertIn('if(lightData==null)',baker);self.assertIn('if(bakedLight==null)bakedLight=new Color',field)
+        self.assertIn('if(lightData==null)',baker);self.assertIn('if(light==null)light=new Color[attributes.Length]',field)
         self.assertIn('for(int j=0;j<geometryId;j++)bakedLight.Add(default)',tri)
         self.assertIn('if(!texture)return;',sampler);self.assertIn('TextureFormat.RGBAHalf',sampler)
         for forbidden in ('Graphics.Blit','ReadPixels','GetPixels','RenderTexture.GetTemporary','TextureFormat.RGBAHalf,false,true'):
             self.assertNotIn(forbidden,sampler)
         self.assertIn('material.SetTexture("_GroundLightColor"+i,a.color)',sampler)
         self.assertIn('AssetDatabase.Contains(color)',sampler)
-        self.assertIn('TryAffine(plan.width,geometry,attributes,bakedLight)',field)
+        self.assertIn('TryAffine(plan.width,packedGeometry,packedAttributes,bakedLight,sparse?.LogicalIndex(plan.width))',field)
         self.assertIn('if(!affine.Valid)',field)
         self.assertIn('NeedsWide(reuseLightmapNormals)',field)
         self.assertIn('field.BindLightmap(prototype,textures[5])',baker)
