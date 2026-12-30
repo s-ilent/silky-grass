@@ -192,6 +192,7 @@ namespace SilkyGrass.Editor
                 patch.RememberAppearance();if(!patch.SceneManaged)AssetDatabase.SaveAssetIfDirty(patch);
                 Debug.Log($"Silky Grass bake timing: {bakeClock.Elapsed.TotalSeconds:F2}s total; setup {setupSeconds:F2}s, source analysis {analysisSeconds:F2}s, field setup {fieldSetupSeconds:F2}s, raster {rasterSeconds:F2}s, texture packing {packSeconds:F2}s, carriers {rendererSeconds:F2}s, save {bakeClock.Elapsed.TotalSeconds-saveBegin:F2}s. Grid {plan.width}x{plan.height} at {plan.resolution:0.###}m.",b.root);
                 Debug.Log($"Silky Grass field: {field.occupied:N0}/{plan.Samples:N0} occupied samples, {field.StorageSamples:N0} stored cells; ~{field.expectedRoots:N0} world roots (procedural); {(field.BaseTextureBytes+field.PaintBytes+field.LightmapBytes+sparseBytes)/1048576.0:F2} MiB field data; {totalSlots:N0} camera candidate slots; {b.rendererCount:N0} renderers.",b.root);
+                Debug.Log($"Silky Grass raster sampling: {field.coveredSamples:N0} triangle-covered samples, {field.occupied:N0} evaluated surface attributes; {field.coveredSamples-field.occupied:N0} skipped shading attribute evaluations (masked, zero weight or duplicate).",b.root);
                 Debug.Log($"Silky Grass raster staging: {field.RasterCells:N0}/{plan.Samples:N0} allocated payload cells; {field.RasterPayloadBytes/1048576.0:F2} MiB before packing (managed sample arrays only, not peak process memory).",b.root);
                 LogDispatch(b,patch,legacyDraws,logicalVertices);
                 return b.root;

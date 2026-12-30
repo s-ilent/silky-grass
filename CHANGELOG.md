@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.0-preview.55
+
+- Suppress Scene view picking and selection highlighting on procedural carrier meshes without altering rendering.
+- Reject masked, zero-weight and duplicate field samples before evaluating surface shading attributes; remove per-triangle capturing delegates.
+- Report evaluated and skipped raster attribute samples in the bake log.
+
 ## 0.31.0-preview.54
 
 - Adopt the MIT License and retain third-party attribution.

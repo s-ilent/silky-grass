@@ -259,6 +259,7 @@ namespace SilkyGrass.Editor
             // scene edit must not leave the last saved scene referencing deleted assets.
             if(previous)Object.DestroyImmediate(previous);
             output.SetActive(true);
+            GrassScenePicking.QueueRefresh();
             EditorSceneManager.MarkSceneDirty(output.scene);
         }
         // AddObjectToAsset changes the in-memory asset. The import database can still

@@ -100,7 +100,7 @@ class GroundLight(unittest.TestCase):
     def test_source_contract(self):
         e=P/'Editor'; sh=P/'Shaders'; sampler=read_source((e/'GrassGroundLightmap.cs'));baker=read_source((e/'SilkyGrassBaker.cs'));field=read_source((e/'GrassSurfaceField.cs'));tri=read_source((e/'GrassTrianglePlacement.cs'));analysis=read_source((e/'GrassSourceAnalysis.cs'))
         for s in (baker,field,tri):
-            for snippet in ('.uv2','lightmapScaleOffset','lightmapIndex','bakedLight=lm.Sample' if s==tri else 'lm.Sample'):
+            for snippet in ('.uv2','lightmapScaleOffset','lightmapIndex','bakedLight=lm.Sample' if s==tri else ('lightmap.Sample' if s==field else 'lm.Sample')):
                 self.assertIn(snippet,s)
         self.assertIn('if(lightData==null)',baker);self.assertIn('if(light==null)light=new Color[attributes.Length]',field)
         self.assertIn('for(int j=0;j<geometryId;j++)bakedLight.Add(default)',tri)

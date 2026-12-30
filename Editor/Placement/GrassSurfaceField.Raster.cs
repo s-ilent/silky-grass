@@ -17,6 +17,7 @@ namespace SilkyGrass.Editor
         }
         internal long PaintBytes=>paintTextures.Values.Sum(p=>(long)p.texture.width*p.texture.height);
         internal int occupied;
+        internal long coveredSamples;
         internal double expectedRoots;
         readonly float slope,totalDensity;
         readonly bool hasPlacementMask;
@@ -48,9 +49,63 @@ namespace SilkyGrass.Editor
             public Color bakedLight;
             public float layerDensity;
         }
+        // Coverage needs only position, mask coordinates, vertex colour and layer
+        // weight. Defer shading attributes until a sample actually occupies a cell.
+        // Value-type sources also avoid creating a capturing delegate per triangle.
+        interface IRasterSource
+        {
+            Sample Coverage(Vector3 p,float u,float v);
+            void Attributes(ref Sample sample,float u,float v);
+        }
+        struct MeshRasterSource : IRasterSource
+        {
+            internal Vector2[] uv,lightUV;
+            internal Color[] colors;
+            internal Vector3[] normals;
+            internal int i0,i1,i2;
+            internal Vector3 face;
+            internal bool hasUV,hasVC,inheritNormal,hasColors;
+            internal GrassSurfaceSampler sampler;
+            internal GrassSurfaceSampler.Source source;
+            internal GrassGroundLightmap.Source lightmap;
+            public Sample Coverage(Vector3 p,float u,float v)
+            {
+                float w=1-u-v;
+                return new Sample{p=p,uv=hasUV?uv[i0]*w+uv[i1]*u+uv[i2]*v:Vector2.zero,
+                    vertex=hasVC?colors[i0]*w+colors[i1]*u+colors[i2]*v:Color.white,layerDensity=1};
+            }
+            public void Attributes(ref Sample q,float u,float v)
+            {
+                float w=1-u-v;
+                var n=inheritNormal?(normals[i0]*w+normals[i1]*u+normals[i2]*v).normalized:face;
+                if(n.sqrMagnitude<.5f)n=face;else if(Vector3.Dot(n,face)<0)n=-n;
+                q.normal=n;
+                if(hasColors)q.color=sampler.Sample(source,q.uv,q.vertex);
+                if(lightmap.Valid)q.bakedLight=lightmap.Sample(lightUV[i0]*w+lightUV[i1]*u+lightUV[i2]*v,n);
+            }
+        }
+        struct TerrainRasterSource : IRasterSource
+        {
+            internal GrassTerrainSource terrain;
+            internal GrassGroundLightmap.Source lightmap;
+            internal Vector3 face;
+            internal bool inheritNormal,hasColors;
+            public Sample Coverage(Vector3 p,float u,float v)
+            {
+                var uv=terrain.UV(p);p.y=terrain.Height(uv);
+                return new Sample{p=p,uv=uv,vertex=Color.white,layerDensity=terrain.Density(uv)};
+            }
+            public void Attributes(ref Sample q,float u,float v)
+            {
+                var terrainNormal=inheritNormal || lightmap.directional?terrain.Normal(q.uv):face;
+                q.normal=inheritNormal?terrainNormal:face;
+                if(hasColors)q.color=terrain.ColorAt(q.uv);
+                q.bakedLight=lightmap.Sample(q.uv,terrainNormal);
+            }
+        }
         // The rasterizer evaluates source triangles at texel centres, keeping a local
         // height plane for sub-texel blade placement. It does not allocate candidate roots.
-        void Raster(Vector3 a,Vector3 b,Vector3 c,Vector3 face,int mixture,Func<Vector3,float,float,Sample> evaluate)
+        void Raster<T>(Vector3 a,Vector3 b,Vector3 c,Vector3 face,int mixture,T source) where T:struct,IRasterSource
         {
             float gx=-face.x/face.y,gz=-face.z/face.y;
             float inv=1/((b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x));
@@ -66,7 +121,8 @@ namespace SilkyGrass.Editor
                 float dx=px-a.x,dz=pz-a.z;
                 float u=(dx*(c.z-a.z)-dz*(c.x-a.x))*inv,v=((b.x-a.x)*dz-(b.z-a.z)*dx)*inv;
                 if(u< -1e-5f || v< -1e-5f || u+v>1.00001f)continue;
-                var q=evaluate(new Vector3(px,a.y+gx*dx+gz*dz,pz),u,v);
+                coveredSamples++;
+                var q=source.Coverage(new Vector3(px,a.y+gx*dx+gz*dz,pz),u,v);
                 Color mask=hasPlacementMask?placement.Sample(q.uv,q.vertex):Color.white;
                 float density=hasPlacementMask?placement.Density(q.p,mask)*q.layerDensity:q.layerDensity;
                 if(density<=0)continue;
@@ -84,6 +140,7 @@ namespace SilkyGrass.Editor
                         throw new OverlappingSurfacesException();
                     continue;
                 }
+                source.Attributes(ref q,u,v);
                 geometry[j]=Q16((q.p.y-plan.baseY)/plan.rangeY);
                 geometry[j+1]=Q16(gx/plan.gradient*.5f+.5f);geometry[j+2]=Q16(gz/plan.gradient*.5f+.5f);
                 geometry[j+3]=(ushort)(weight|(Q8(clump)<<8));
@@ -133,13 +190,10 @@ namespace SilkyGrass.Editor
                         int i0=ix[k],i1=ix[k+1],i2=ix[k+2];var a=vertices[i0];var b=vertices[i1];var c=vertices[i2];var cross=Vector3.Cross(b-a,c-a);float mag=cross.magnitude;
                         if(!SilkyGrassBaker.AcceptTriangle(cross,mag,flipped,slope))continue;
                         var face=(flipped?-cross:cross)/mag;
-                        Raster(a,b,c,face,mixture,(p,u,v)=>{
-                            float w=1-u-v;var tex=hasUV?uv[i0]*w+uv[i1]*u+uv[i2]*v:Vector2.zero;
-                            var vertex=hasVC?vc[i0]*w+vc[i1]*u+vc[i2]*v:Color.white;
-                            var n=settings.inheritSurfaceNormal&&hasN?(normals[i0]*w+normals[i1]*u+normals[i2]*v).normalized:face;
-                            if(n.sqrMagnitude<.5f)n=face;else if(Vector3.Dot(n,face)<0)n=-n;
-                            return new Sample{p=p,uv=tex,vertex=vertex,normal=n,layerDensity=1,color=hasColors?sampler.Sample(source,tex,vertex):default,bakedLight=lm.Valid?lm.Sample(lmUV[i0]*w+lmUV[i1]*u+lmUV[i2]*v,n):default};
-                        });
+                        Raster(a,b,c,face,mixture,new MeshRasterSource{
+                            uv=uv,lightUV=lmUV,colors=vc,normals=normals,i0=i0,i1=i1,i2=i2,face=face,
+                            hasUV=hasUV,hasVC=hasVC,inheritNormal=settings.inheritSurfaceNormal&&hasN,
+                            hasColors=hasColors,sampler=sampler,source=source,lightmap=lm});
                     }
                 }
             }
@@ -157,13 +211,8 @@ namespace SilkyGrass.Editor
                     if((++i&65535)==0)progress?.Invoke("Rasterizing "+t.name,.4f);
                     var cross=tri.Cross;float mag=cross.magnitude;if(!SilkyGrassBaker.AcceptTriangle(cross,mag,false,slope))continue;
                     var face=cross/mag;
-                    Raster(tri.a,tri.b,tri.c,face,mixture,(p,u,v)=>{
-                        var uv=terrain.UV(p);p.y=terrain.Height(uv);
-                        // The old path called the native normal API twice per sample,
-                        // including when no lightmap was available or directional.
-                        var terrainNormal=settings.inheritSurfaceNormal || lm.directional?terrain.Normal(uv):face;
-                        return new Sample{p=p,uv=uv,normal=settings.inheritSurfaceNormal?terrainNormal:face,vertex=Color.white,layerDensity=terrain.Density(uv),color=hasColors?terrain.ColorAt(uv):default,bakedLight=lm.Sample(uv,terrainNormal)};
-                    });
+                    Raster(tri.a,tri.b,tri.c,face,mixture,new TerrainRasterSource{
+                        terrain=terrain,lightmap=lm,face=face,inheritNormal=settings.inheritSurfaceNormal,hasColors=hasColors});
                 }
             }
             foreach(var kv in paintSamples)if(!kv.Value.any)maxShare[kv.Key]=0;
