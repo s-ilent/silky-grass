@@ -65,6 +65,8 @@ namespace SilkyGrass.Editor
         public bool castShadows=true;
         public bool aggregateLOD=false;
         public bool useLightVolumes=false;
+        // Opt in to Unity's per-renderer SH interpolation (including realtime GI).
+        public bool receiveLightProbes=false;
         public bool interactiveDeformation=false;
         public bool bakeWindExposure=false;
         public GameObject[] windOccluders=Array.Empty<GameObject>();

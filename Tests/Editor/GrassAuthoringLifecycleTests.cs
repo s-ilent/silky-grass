@@ -705,8 +705,9 @@ namespace SilkyGrass.Editor.Tests
             CollectionAssert.DoesNotContain(patch.Materials(false),prototype);
             if(sparsePaint){Assert.IsNotNull(patch.fieldCache.Sparse());Assert.IsNotEmpty(patch.fieldCache.Paint());}
             var assets=patch.fieldCache.assets.ToArray();var old=patch.generated.ToArray();var before=patch.FindOutput();
+            Assert.IsTrue(before.GetComponentsInChildren<MeshRenderer>(true).All(r=>r.lightProbeUsage==UnityEngine.Rendering.LightProbeUsage.Off));
             var geometry=patch.Materials(false)[0].GetTexture("_FieldGeom");int roots=patch.rootCount;
-            s=authoring.settings;s.farDistance=20;s.widthMax=.04f;s.rootOffset=-.02f;s.castShadows=false;
+            s=authoring.settings;s.farDistance=20;s.widthMax=.04f;s.rootOffset=-.02f;s.castShadows=false;s.receiveLightProbes=true;
             Assert.Throws<OperationCanceledException>(()=>Bake((message,fraction)=>{if(message=="Saving generated surface field")throw new OperationCanceledException();}));
             CollectionAssert.AreEqual(old,patch.generated);Assert.AreSame(before,patch.FindOutput());
             var messages=new List<string>();Bake((message,fraction)=>messages.Add(message));
@@ -720,9 +721,11 @@ namespace SilkyGrass.Editor.Tests
                 Assert.AreEqual(20,mat.GetVector("_Distances").z);Assert.AreEqual(.04f,mat.GetVector("_WidthRange").y);
             }
             Assert.IsTrue(patch.FindOutput().GetComponentsInChildren<MeshRenderer>(true).All(r=>r.shadowCastingMode==UnityEngine.Rendering.ShadowCastingMode.Off));
+            Assert.IsTrue(patch.FindOutput().GetComponentsInChildren<MeshRenderer>(true).All(r=>r.lightProbeUsage==UnityEngine.Rendering.LightProbeUsage.BlendProbes));
             // Discard the new scene output: its predecessor still owns the shared textures.
             Reload();patch=GrassSceneAuthoring.OwnedPatch(authoring);patch.RetireAfterSceneSave(Active);
             CollectionAssert.AreEquivalent(old,patch.generated);Assert.IsTrue(assets.All(o=>o));
+            Assert.IsTrue(patch.FindOutput().GetComponentsInChildren<MeshRenderer>(true).All(r=>r.lightProbeUsage==UnityEngine.Rendering.LightProbeUsage.Off));
             Assert.AreEqual(geometry,patch.Materials(false)[0].GetTexture("_FieldGeom"));
             // Change source geometry along with a render setting. Reuse must be rejected.
             authoring.surfaces[0].transform.position+=Vector3.up;
@@ -730,6 +733,22 @@ namespace SilkyGrass.Editor.Tests
             CollectionAssert.Contains(messages,"Rasterizing compact surface field");
             CollectionAssert.DoesNotContain(messages,"Reusing verified packed surface field");
             Assert.AreNotEqual(geometry,patch.Materials(false)[0].GetTexture("_FieldGeom"));
+        }
+        [Test]
+        public void SceneProbeOptionPersistsWithoutChangingPlacementRecipe()
+        {
+            var s=authoring.settings;
+            var recipe=GrassPlacementMask.RecipeSettings(s);
+            var field=GrassPlacementMask.RecipeSettings(s,true);
+            StringAssert.DoesNotContain("receiveLightProbes",recipe);
+            s.receiveLightProbes=true;
+            Assert.AreNotEqual(recipe,GrassPlacementMask.RecipeSettings(s));
+            Assert.AreEqual(field,GrassPlacementMask.RecipeSettings(s,true));
+            var patch=Bake();Save();Reload();
+            Assert.IsTrue(authoring.settings.receiveLightProbes);
+            patch=GrassSceneAuthoring.OwnedPatch(authoring);
+            Assert.IsTrue(patch.settings.receiveLightProbes);
+            Assert.IsTrue(patch.FindOutput().GetComponentsInChildren<MeshRenderer>(true).All(r=>r.lightProbeUsage==UnityEngine.Rendering.LightProbeUsage.BlendProbes));
         }
         [Test]
         public void FieldPlacementRecipeDistinguishesSourceAffectingSettings()

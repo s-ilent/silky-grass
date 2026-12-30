@@ -90,7 +90,7 @@ namespace SilkyGrass.Editor
                 var go=Group(name,parent);go.transform.position=pivot;
                 if(carrierSize.HasValue)go.transform.localScale=carrierSize.Value;
                 go.AddComponent<MeshFilter>().sharedMesh=mesh;var r=go.AddComponent<MeshRenderer>();r.sharedMaterial=mat;
-                r.shadowCastingMode=s.castShadows?ShadowCastingMode.On:ShadowCastingMode.Off;r.receiveShadows=true;r.lightProbeUsage=LightProbeUsage.Off;
+                r.shadowCastingMode=s.castShadows?ShadowCastingMode.On:ShadowCastingMode.Off;r.receiveShadows=true;r.lightProbeUsage=s.receiveLightProbes?LightProbeUsage.BlendProbes:LightProbeUsage.Off;
                 r.reflectionProbeUsage=ReflectionProbeUsage.Off;r.motionVectorGenerationMode=MotionVectorGenerationMode.ForceNoMotion;
                 r.allowOcclusionWhenDynamic=false;GameObjectUtility.SetStaticEditorFlags(go,0);rendererCount++;submittedSlots+=mesh.vertexCount;
             }

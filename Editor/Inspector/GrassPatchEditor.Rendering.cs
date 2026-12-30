@@ -28,6 +28,7 @@ namespace SilkyGrass.Editor
             EditorGUILayout.LabelField(Label("Renderer","Camera is recommended based on desktop benchmarks. Other backends are available under Advanced. This is independent of camera-relative projection in Appearance."),new GUIContent(BackendLabel((GrassBackend)backend.intValue)));
             Field("castShadows","Cast realtime shadows","Render the deformed grass into realtime light shadow maps. Disable to avoid additional shadow-map rendering work; the shader retains its camera depth pass.");
             Field("useLightVolumes","Receive Light Volumes","Use the optional VRC Light Volumes 3.x receiver shaders. Install that package first.");
+            Field("receiveLightProbes","Receive scene Light Probes","Opt in to Unity's per-renderer interpolated light probes (including Enlighten realtime GI). Default is the scene ambient probe. Large procedural carriers share one sample per renderer. Rebuild to apply; no probe proxy volume or per-blade probe sampling.");
             Heading("Visibility distances");
             Field("nearDistance","Detailed blades (m)","Distance at which full-detail blades transition to simpler geometry.");
             Field("midDistance","Simplified blades (m)","Distance at which simplified blades transition to sparse triangles.");

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.0-preview.68
+
+- Add optional scene Light Probe reception using Unity's per-renderer BlendProbes mode. Default ambient lighting and existing recipes remain unchanged; toggling the option permits packed-field reuse. No shader, placement or runtime-script changes. Rename Ambient brightness to Indirect lighting strength for clarity.
+
 ## 0.31.0-preview.67
 
 - Keep live appearance tuning available during Play Mode without scene ID resolution, source diagnostics, or scene/prefab dirty operations. Resume ordinary authoring and ownership verification after exiting Play Mode.

@@ -57,7 +57,7 @@ namespace SilkyGrass.Editor
                 // These values affect field dispatch, bounds or shader uniforms only.
                 // Everything else is conservatively part of the placement recipe.
                 copy.nearDistance=copy.midDistance=copy.farDistance=0;
-                copy.castShadows=copy.interactiveDeformation=false;
+                copy.castShadows=copy.interactiveDeformation=copy.receiveLightProbes=false;
                 copy.rootOffset=copy.clumpHeight=0;
                 copy.heightMin=copy.heightMax=copy.widthMin=copy.widthMax=0;
                 copy.tipColor=default;
@@ -80,6 +80,8 @@ namespace SilkyGrass.Editor
             // A new empty terrain filter must not invalidate pre-existing mesh-only recipes.
             string json=JsonUtility.ToJson(copy);
             // Preserve recipe identity for old, untouched unpainted assets.
+            // Preserve old recipe and packed-field identities when scene probes are off.
+            if(!copy.receiveLightProbes)json=json.Replace("\"receiveLightProbes\":false,", "");
             if(!copy.independentSpeciesDensities)json=json.Replace("\"independentSpeciesDensities\":false,", "");
             json=json.Replace("\"defaultSpeciesPaintFromEmpty\":false,\"defaultSpeciesPaintStamps\":[],", "");
             json=json.Replace("\"paintFromEmpty\":false,\"paintStamps\":[],\"weight\"", "\"weight\"");

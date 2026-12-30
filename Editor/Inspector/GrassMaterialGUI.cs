@@ -26,7 +26,7 @@ namespace SilkyGrass.Editor
                 C("_RootAO","Root darkening","Darken the base of each blade to suggest occlusion by neighbouring grass.")},
             new[]{
                 C("_Wrap","Diffuse wrap","Softens directional diffuse lighting around the surface terminator."),
-                C("_Ambient","Ambient brightness","Scale ambient and optional Light Volumes illumination."),
+                C("_Ambient","Indirect lighting strength","Scale Unity ambient or interpolated probes, inherited ground lightmaps and optional Light Volumes. 1 leaves incoming indirect illumination unchanged."),
                 C("_BakedAOInfluence","Baked ambient occlusion","Attenuate ambient lighting using the baked root AO channel."),
                 C("_SurfaceNormalInfluence","Ground normal influence","Blend up direction towards the baked source normal."),
                 C("_NormalFade","Distant normal smoothing","Blend detailed blade normals towards ground normals at distance."),
