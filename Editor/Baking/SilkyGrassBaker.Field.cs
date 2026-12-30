@@ -172,6 +172,7 @@ namespace SilkyGrass.Editor
                         mat.SetColor("_FieldPairRootColor",p.rootColor);mat.SetColor("_FieldPairTipColor",p.tipColor);
                         pairedDraws++;
                     }
+                    Baker.BindBladeDetail(mat,profile.bladeDetail,second>=0?b.profiles[second].bladeDetail:0,b.family==GrassGeometryFamily.Ribbon && lod==0);
                     var mesh=b.SharedCarrier(lod,slots,true);
                     string label=second<0?profile.name:profile.name+" + "+b.profiles[second].name;
                     b.Renderer(group.transform,label+" L"+lod+" / "+index++,mesh,mat,bounds.center,bounds.size);

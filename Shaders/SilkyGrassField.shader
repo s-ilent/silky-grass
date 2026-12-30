@@ -124,6 +124,7 @@ Shader "Silky Grass/Opaque Surface Field"
         [HideInInspector] _FieldPairDispatch("Second dispatch",Vector)=(0,0,0,0)
         [HideInInspector] _FieldPairInfo("Second profile range",Vector)=(.4,0,0,0)
         [HideInInspector] _FieldPairProfile("Second shape",Vector)=(.008,.02,.22,1)
+        [HideInInspector] _FieldPairBladeDetail("Second blade detail",Range(0,1))=0
         [HideInInspector] _FieldPairRootColor("Second root colour",Color)=(.18,.27,.07,1)
         [HideInInspector] _FieldPairTipColor("Second tip colour",Color)=(.53,.64,.22,1)
         // SG_FIELD_PAIR_PROPERTIES_END
@@ -156,6 +157,7 @@ Shader "Silky Grass/Opaque Surface Field"
         [HideInInspector] _Distances("Baked LOD distances",Vector)=(12,24,48,0)
         [HideInInspector] _HeightMax("Baked maximum height",Float)=.4
         [HideInInspector] _WidthRange("Baked width range",Vector)=(.008,.02,0,0)
+        [HideInInspector] _BladeDetail("Fine blade detail",Range(0,1))=0
         _RootColor("Root color",Color)=(.18,.27,.07,1)
         _TipColor("Tip color",Color)=(.53,.64,.22,1)
         _GroundColorInfluence("Ground color at roots",Range(0,1))=.85
@@ -200,6 +202,7 @@ Shader "Silky Grass/Opaque Surface Field"
             #pragma shader_feature_local_vertex _ WG_GROUND_LIGHTMAP WG_GROUND_LIGHTMAP_REF WG_GROUND_LIGHTMAP_REF4 WG_GROUND_LIGHTMAP_REF16 WG_GROUND_LIGHTMAP_REF32 WG_GROUND_LIGHTMAP_AFFINE
             #pragma shader_feature_local _ WG_SPECULAR
             #pragma shader_feature_local _ WG_TRANSMISSION
+            #pragma shader_feature_local _ WG_BLADE_DETAIL
             #define SG_FIELD 1
             #pragma shader_feature_local_vertex _ WG_PLANT WG_FIELD_CUSTOM
             #pragma shader_feature_local_vertex _ WG_FIELD_MIXTURE

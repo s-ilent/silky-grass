@@ -103,6 +103,7 @@ namespace SilkyGrass.Editor
                         for(long start=0;start<slots;start+=count)
                         {
                             var mat=b.Save(new Material(prototype),"triangleMaterial_"+index);
+                            Baker.BindBladeDetail(mat,profile.bladeDetail,0,b.family==GrassGeometryFamily.Ribbon && window.lod==0);
                             mat.enableInstancing=false;
                             mat.SetVector("_TriWindow",new Vector4(window.x,window.z,direct?-window.width:window.width,start));
                             mat.SetVector("_TriDispatch",new Vector4(map?map.width:0,slots,0,0));

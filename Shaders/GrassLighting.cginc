@@ -102,6 +102,31 @@ float GrassVegetationSpecular(float3 v, float3 l, float3 n, float3 ground,
 // SG_SPECULAR_FILTERED_END
 #endif
 
+// Optional optical blade detail. Contrast only, never an emissive term or
+// additional BRDF lobe. The central ridge is brighter relative to its flanks.
+#if defined(WG_BLADE_DETAIL)
+float _BladeDetail;
+float _FieldPairBladeDetail;
+half2 GrassBladeDetailVertex(float side,float t,float projected,float facing,float d,uint lod,float strength)
+{
+    // Independent of projected-density controls. Use nominal (not width-
+    // compensated) width, stereo-stable view, and fade before the near LOD ends.
+    float fade=smoothstep(5,14,projected*saturate(facing))
+        *(1-smoothstep(_Distances.x*.45,_Distances.x*.9,d))
+        *(1-smoothstep(.65,.95,t));
+    return half2(side,lod==0u?saturate(strength)*fade:0);
+}
+half GrassBladeDetailTint(half2 detail)
+{
+    // Broad longitudinal flanks, fine midrib and soft edges. No high-frequency
+    // noise, extra texture samples, derivative normals, or added light.
+    half x=abs(detail.x);
+    half ridge=saturate(1-x*8);
+    half edge=smoothstep(.68,1,x);
+    return 1-detail.y*(.10*(1-ridge)+.075*edge);
+}
+#endif
+
 // SG_BAKED_LIGHT_SHARED_BEGIN
 #if defined(WG_GROUND_LIGHTMAP_REF32)
 #define SG_GROUND_LIGHTMAP_SLOTS 32

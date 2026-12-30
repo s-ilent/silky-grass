@@ -129,6 +129,7 @@ Shader "Silky Grass/Opaque Triangle Records"
         [HideInInspector] _Distances("Baked LOD distances",Vector)=(12,24,48,0)
         [HideInInspector] _HeightMax("Baked maximum height",Float)=.4
         [HideInInspector] _WidthRange("Baked width range",Vector)=(.008,.02,0,0)
+        [HideInInspector] _BladeDetail("Fine blade detail",Range(0,1))=0
         _RootColor("Root color",Color)=(.18,.27,.07,1)
         _TipColor("Tip color",Color)=(.53,.64,.22,1)
         _GroundColorInfluence("Ground color at roots",Range(0,1))=.85
@@ -173,6 +174,7 @@ Shader "Silky Grass/Opaque Triangle Records"
             #pragma shader_feature_local_vertex _ WG_GROUND_LIGHTMAP WG_GROUND_LIGHTMAP_REF WG_GROUND_LIGHTMAP_REF4 WG_GROUND_LIGHTMAP_REF16 WG_GROUND_LIGHTMAP_REF32
             #pragma shader_feature_local _ WG_SPECULAR
             #pragma shader_feature_local _ WG_TRANSMISSION
+            #pragma shader_feature_local _ WG_BLADE_DETAIL
             #define SG_FIELD 1
             #pragma shader_feature_local_vertex _ WG_PLANT WG_FIELD_CUSTOM
             #if defined(WG_FIELD_CUSTOM)

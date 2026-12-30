@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.0-preview.69
+
+- Add optional species-authored fine ribbon blade detail: longitudinal midrib contrast and edge shading, with near-LOD and projected-width fade. No extra texture fetch, root storage, shadow pass changes or work in disabled shader variants. Surface-field detail-only rebuilds reuse packed placement.
+
 ## 0.31.0-preview.68
 
 - Add optional scene Light Probe reception using Unity's per-renderer BlendProbes mode. Default ambient lighting and existing recipes remain unchanged; toggling the option permits packed-field reuse. No shader, placement or runtime-script changes. Rename Ambient brightness to Indirect lighting strength for clarity.

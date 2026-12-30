@@ -53,6 +53,15 @@ namespace SilkyGrass.Editor
             }
             public T Save<T>(T a,string name) where T:Object
             { a.name=name; pending.Add(a);return a; }
+            // Detail is a material/appearance feature, not a root attribute.
+            internal static void BindBladeDetail(Material m,float primary,float secondary=0,bool enabled=true)
+            {
+                if(!m.HasProperty("_BladeDetail"))return;
+                m.SetFloat("_BladeDetail",primary);
+                if(m.HasProperty("_FieldPairBladeDetail"))m.SetFloat("_FieldPairBladeDetail",secondary);
+                if(enabled && (primary>0 || secondary>0))m.EnableKeyword("WG_BLADE_DETAIL");
+                else m.DisableKeyword("WG_BLADE_DETAIL");
+            }
             public Material Mat(string name,string keyword=null)
             {
                 var m=new Material(family==GrassGeometryFamily.Custom?GrassLightVolumes.GetCustomShader(s.useLightVolumes):shader); m.name=name;
@@ -80,6 +89,12 @@ namespace SilkyGrass.Editor
                     m.SetFloat("_PackedSurfaceExposure",packedSurfaceExposure?1:0);
                 }
                 m.SetColor("_RootColor",s.rootColor);m.SetColor("_TipColor",s.tipColor);m.SetFloat("_Bend",NaturalBend);
+                // Existing species palette carries the detail scalar in root colour alpha.
+                float maxOther=0;
+                if(family==GrassGeometryFamily.Ribbon)
+                    for(int i=1;i<profiles.Length;i++)
+                        if(profiles[i].geometry==GrassGeometryFamily.Ribbon && profiles[i].weight>0)maxOther=Mathf.Max(maxOther,profiles[i].bladeDetail);
+                BindBladeDetail(m,s.defaultBladeDetail,maxOther,family==GrassGeometryFamily.Ribbon);
                 if(s.specializeDataFormats && GrassDataSpecialization.CanUse(m))m.EnableKeyword(GrassDataSpecialization.Keyword);
                 return Save(m,name);
             }
@@ -176,7 +191,7 @@ namespace SilkyGrass.Editor
                     {
                     // One four-texel row per profile; the fourth is used only by plant geometry.
                     var data=new Color[4*profiles.Length];
-                    for(int i=0;i<profiles.Length;i++){var p=profiles[i];data[i*4]=new Color(p.widthMin,p.widthMax,p.bend,p.windResponse);data[i*4+1]=GrassSurfaceSampler.WorkingColor(p.rootColor);data[i*4+2]=GrassSurfaceSampler.WorkingColor(p.tipColor);data[i*4+3]=GrassSurfaceSampler.WorkingColor(p.bloomColor);}
+                    for(int i=0;i<profiles.Length;i++){var p=profiles[i];data[i*4]=new Color(p.widthMin,p.widthMax,p.bend,p.windResponse);data[i*4+1]=GrassSurfaceSampler.WorkingColor(p.rootColor);data[i*4+1].a=p.bladeDetail;data[i*4+2]=GrassSurfaceSampler.WorkingColor(p.tipColor);data[i*4+3]=GrassSurfaceSampler.WorkingColor(p.bloomColor);}
                     palette=new Texture2D(4,profiles.Length,TextureFormat.RGBAFloat,false,true);Setup(palette);palette.SetPixels(data);palette.Apply(false,false);Save(palette,"speciesPalette");
                     }
                 }

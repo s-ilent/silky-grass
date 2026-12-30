@@ -751,6 +751,27 @@ namespace SilkyGrass.Editor.Tests
             Assert.IsTrue(patch.FindOutput().GetComponentsInChildren<MeshRenderer>(true).All(r=>r.lightProbeUsage==UnityEngine.Rendering.LightProbeUsage.BlendProbes));
         }
         [Test]
+        public void BladeDetailIsOptInAndDoesNotInvalidatePackedField()
+        {
+            var s=authoring.settings;
+            s.placementStorage=GrassPlacementStorage.SurfaceField;s.fieldResolution=.25f;
+            if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
+            s.inheritGroundColor=false;
+            Save();var patch=Bake();Save();
+            Assert.IsTrue(patch.Materials(false).All(m=>!m.IsKeywordEnabled("WG_BLADE_DETAIL")));
+            var original=patch.fieldCache.assets.ToArray();
+            var key=GrassPlacementMask.RecipeSettings(s,true);
+            s.defaultBladeDetail=.7f;
+            Assert.AreEqual(key,GrassPlacementMask.RecipeSettings(s,true));
+            Bake();CollectionAssert.AreEqual(original,patch.fieldCache.assets);
+            var materials=patch.Materials(false);
+            Assert.IsTrue(materials.Any(m=>m.IsKeywordEnabled("WG_BLADE_DETAIL") && Mathf.Approximately(m.GetFloat("_BladeDetail"),.7f)));
+            Assert.IsTrue(materials.Any(m=>!m.IsKeywordEnabled("WG_BLADE_DETAIL")));
+            Save();Reload();patch=GrassSceneAuthoring.OwnedPatch(authoring);
+            Assert.AreEqual(.7f,authoring.settings.defaultBladeDetail);
+            Assert.IsTrue(patch.Materials(false).Any(m=>m.IsKeywordEnabled("WG_BLADE_DETAIL")));
+        }
+        [Test]
         public void FieldPlacementRecipeDistinguishesSourceAffectingSettings()
         {
             var s=new GrassSettings();var key=GrassPlacementMask.RecipeSettings(s,true);

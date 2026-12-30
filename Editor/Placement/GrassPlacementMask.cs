@@ -60,11 +60,11 @@ namespace SilkyGrass.Editor
                 copy.castShadows=copy.interactiveDeformation=copy.receiveLightProbes=false;
                 copy.rootOffset=copy.clumpHeight=0;
                 copy.heightMin=copy.heightMax=copy.widthMin=copy.widthMax=0;
-                copy.tipColor=default;
+                copy.tipColor=default;copy.defaultBladeDetail=0;
                 foreach(var profile in copy.species??Array.Empty<GrassSpecies>())if(profile!=null)
                 {
                     profile.heightMin=profile.heightMax=profile.widthMin=profile.widthMax=0;
-                    profile.bend=profile.windResponse=0;
+                    profile.bend=profile.windResponse=profile.bladeDetail=0;
                     profile.rootColor=profile.tipColor=profile.bloomColor=default;
                 }
             }
@@ -81,6 +81,9 @@ namespace SilkyGrass.Editor
             string json=JsonUtility.ToJson(copy);
             // Preserve recipe identity for old, untouched unpainted assets.
             // Preserve old recipe and packed-field identities when scene probes are off.
+            // Zero-valued optional detail fields do not invalidate old recipes.
+            json=json.Replace("\"defaultBladeDetail\":0.0,","").Replace("\"defaultBladeDetail\":0,","")
+                     .Replace("\"bladeDetail\":0.0,","").Replace("\"bladeDetail\":0,","");
             if(!copy.receiveLightProbes)json=json.Replace("\"receiveLightProbes\":false,", "");
             if(!copy.independentSpeciesDensities)json=json.Replace("\"independentSpeciesDensities\":false,", "");
             json=json.Replace("\"defaultSpeciesPaintFromEmpty\":false,\"defaultSpeciesPaintStamps\":[],", "");

@@ -42,6 +42,9 @@
                 #if defined(WG_SPECULAR)
                 half specular:TEXCOORD6;
                 #endif
+                #if defined(WG_BLADE_DETAIL)
+                half2 bladeDetail:TEXCOORD7;
+                #endif
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 #endif
@@ -345,16 +348,32 @@
                 #endif
                 // SG_BAKED_LIGHT_VERTEX_END
                 float3 baseTint=lerp(_RootColor.rgb,_TipColor.rgb,t);
+                #if defined(WG_BLADE_DETAIL)
+                float bladeDetailStrength=_BladeDetail;
+                #endif
                 // SG_FIELD_PAIR_TINT_BEGIN
                 #if defined(WG_FIELD_PAIR)
                 if(fieldSecondary)baseTint=lerp(_FieldPairRootColor.rgb,_FieldPairTipColor.rgb,t);
+                #if defined(WG_BLADE_DETAIL)
+                if(fieldSecondary)bladeDetailStrength=_FieldPairBladeDetail;
+                #endif
                 #endif
                 // SG_FIELD_PAIR_TINT_END
                 #if defined(WG_TRAITS)
-                    [branch] if(species!=0u) baseTint=lerp(_SpeciesPalette.Load(int3(1,species,0)).rgb,_SpeciesPalette.Load(int3(2,species,0)).rgb,t);
+                    [branch] if(species!=0u)
+                    {
+                        float4 rootTint=_SpeciesPalette.Load(int3(1,species,0));
+                        baseTint=lerp(rootTint.rgb,_SpeciesPalette.Load(int3(2,species,0)).rgb,t);
+                        #if defined(WG_BLADE_DETAIL)
+                        bladeDetailStrength=rootTint.a;
+                        #endif
+                    }
                     #if !defined(WG_SURFACE)
                         surface.rgb=baseTint;
                     #endif
+                #endif
+                #if defined(WG_BLADE_DETAIL)
+                o.bladeDetail=GrassBladeDetailVertex(side,t,projected,abs(dot(n,toCamera*invDistance)),d,lod,bladeDetailStrength);
                 #endif
                 float inherit=0;
                 #if defined(WG_SURFACE)
@@ -422,6 +441,9 @@
             half4 frag(v2f i):SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
+                #if defined(WG_BLADE_DETAIL)
+                i.tint*=GrassBladeDetailTint(i.bladeDetail);
+                #endif
                 #if defined(WG_SPECULAR)
                 half shadow=SG_SHADOW_ATTENUATION(i);
                 half3 lighting=i.ambient+i.direct*shadow;

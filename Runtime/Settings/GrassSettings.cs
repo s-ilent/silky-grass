@@ -90,6 +90,7 @@ namespace SilkyGrass.Editor
         public bool vertexColorsAreSRGB=false;
         public string albedoTextureProperty="";
         public int surfaceTextureLimit=1024;
+        [Range(0,1)] public float defaultBladeDetail;
         public Color rootColor=new Color(.18f,.27f,.07f), tipColor=new Color(.53f,.64f,.22f);
     }
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "WorldGrass.Editor", "WorldGrass.Authoring", "GrassSpecies")]
@@ -104,6 +105,7 @@ namespace SilkyGrass.Editor
         public float weight=1, heightMin=.25f, heightMax=.55f, widthMin=.012f, widthMax=.026f;
         [Range(0,.45f)] public float bend=.27f;
         [Range(0,2)] public float windResponse=1.2f;
+        [Range(0,1)] public float bladeDetail;
         public Color rootColor=new Color(.19f,.29f,.09f), tipColor=new Color(.62f,.69f,.31f);
     }
 }
