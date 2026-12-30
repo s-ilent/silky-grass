@@ -24,9 +24,13 @@ namespace SilkyGrass.Editor
         }
         internal static GrassPatch OwnedPatch(SilkyGrassAuthoring a)
         {
+            if(!a)return null;
             var p=a.outputAsset as GrassPatch;
+            // An unbuilt component has no owner link to verify. Do not make
+            // Unity resolve a scene-wide GlobalObjectId just to display it.
+            if(!p || !p.SceneManaged || p.ScenePath!=a.gameObject.scene.path)return null;
             string id=OwnerId(a);
-            return p && !string.IsNullOrEmpty(id) && p.sceneOwnerId==id && p.ScenePath==a.gameObject.scene.path ? p : null;
+            return !string.IsNullOrEmpty(id) && p.sceneOwnerId==id ? p : null;
         }
         // Only used on explicit Build, never in the inspector's repaint path.
         static bool UsesGeneratedChild(SilkyGrassAuthoring a,GrassPatch p)

@@ -31,7 +31,7 @@ Click **Build Grass** and choose a path for a named data asset inside Assets. La
 
 Save your scene after building or rebuilding, so the editor can safely retire the old generated resources. Rebuild is not an Undo operation. Keep custom objects out of the generated hierarchy, which may be replaced on build.
 
-Generated carrier meshes are excluded from Scene view picking and selection highlighting by default. Select the Grass System in the Hierarchy (or its component icon in the Scene view when icons are enabled); clicking on the grass can select the underlying ground. The Hierarchy picking controls can temporarily enable individual carriers again. No rebuild is required for existing grass, and Game view rendering is unchanged.
+Generated carrier meshes are excluded from Scene view picking and selection highlighting by default. Select the Grass System in the Hierarchy (or its component icon in the Scene view when icons are enabled); clicking on the grass can select the underlying ground. The Hierarchy picking controls can temporarily enable individual carriers again. No rebuild is required for existing grass, and Game view rendering is unchanged. Use **Hide built grass** / **Show built grass** in the Grass System inspector for a Scene-view-only comparison. These controls do not modify the saved grass renderers or player build.
 
 Appearance edits in the system are retained in its recipe. Changing placement, species geometry, planting surface transforms or bake settings requires a rebuild.
 

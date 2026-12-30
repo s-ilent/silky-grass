@@ -34,9 +34,12 @@ namespace SilkyGrass.Editor
         GrassPatch ResolvePatch() => Authoring ? GrassSceneAuthoring.OwnedPatch(Authoring) : target as GrassPatch;
         // GlobalObjectId resolution is not a cheap property getter. Resolve once
         // per GUI pass, not once for every label and property access.
-        bool drawingInspector;
+        bool drawingInspector,guiOpen;
         GrassPatch guiPatch;
         GrassPatch Patch => drawingInspector ? guiPatch : ResolvePatch();
+        static readonly ProfilerMarker inspectorMarker = new ProfilerMarker("Silky Grass.Inspector.GUI");
+        static readonly ProfilerMarker ownershipMarker = new ProfilerMarker("Silky Grass.Inspector.Ownership");
+        static readonly ProfilerMarker sceneToolsMarker = new ProfilerMarker("Silky Grass.SceneTools");
 
         const double InspectorRefreshInterval = .5;
         static readonly ProfilerMarker statusMarker = new ProfilerMarker("Silky Grass.Inspector.Status");
@@ -60,8 +63,9 @@ namespace SilkyGrass.Editor
             using(statusMarker.Auto())
             {
                 statusPatch=Patch;statusHasBake=hasBake;
-                cachedSettingsChanged=hasBake && (Authoring?GrassSceneAuthoring.SettingsChanged(Authoring,Patch):Patch.SettingsChanged);
-                cachedBlocker=BuildBlocker;
+                bool dataOnly=!Authoring && Patch && Patch.SceneManaged;
+                cachedSettingsChanged=!dataOnly && hasBake && (Authoring?GrassSceneAuthoring.SettingsChanged(Authoring,Patch):Patch.SettingsChanged);
+                cachedBlocker=dataOnly?null:BuildBlocker;
                 cachedFieldBake=hasBake && (Patch.generated??Array.Empty<Object>()).OfType<Material>().Any(GrassSurfaceField.IsMaterial);
                 cachedTriangleBake=hasBake && (Patch.generated??Array.Empty<Object>()).OfType<Material>().Any(GrassTrianglePlacement.IsMaterial);
                 statusDirty=false;statusValid=true;nextStatusRefresh=now+InspectorRefreshInterval;
@@ -87,7 +91,8 @@ namespace SilkyGrass.Editor
             if(immediate){statusValid=false;summaryValid=false;}
         }
         GrassSettings RecipeSettings => Authoring ? Authoring.settings : Patch.settings;
-        bool IsOpen => Authoring ? GrassSceneAuthoring.IsActive(Authoring) : Patch.SceneIsOpen;
+        bool ResolveIsOpen() => Authoring ? GrassSceneAuthoring.IsActive(Authoring) : Patch && Patch.SceneIsOpen;
+        bool IsOpen => drawingInspector ? guiOpen : ResolveIsOpen();
         GameObject[] ResolvedObjects(bool shelter) => Authoring ? GrassSceneAuthoring.Objects(Authoring,shelter) :
             (shelter?Patch.shelterIds:Patch.surfaceIds).Select(GrassPatch.Resolve).ToArray();
         GameObject[] ResolvedExclusions => Authoring ? Authoring.exclusions??Array.Empty<GameObject>() : (Patch.exclusionIds??Array.Empty<string>()).Select(GrassPatch.Resolve).ToArray();
@@ -138,6 +143,7 @@ namespace SilkyGrass.Editor
         {
             StopBrush();
             showPreview=false;ClearPlantingPreview();
+            InvalidateInspectorSnapshots(true);
         }
         void InspectorActiveSceneChanged(Scene before,Scene after){MarkAnalysisStale();InvalidateInspectorSnapshots(true);}
         void TerrainHeightChanged(Terrain t,RectInt region,bool synched){if(target && t)MarkAnalysisStale();}
@@ -188,8 +194,15 @@ namespace SilkyGrass.Editor
         }
         void DrawSceneBounds(SceneView view)
         {
+            // An idle Inspector must not do Scene view work on hover, layout,
+            // picking or repaint. Only explicitly enabled authoring tools need it.
+            if(brushMode==0 && !showPreview && !showBounds)return;
             if(!target||!IsOpen||EditorApplication.isPlayingOrWillChangePlaymode)return;
-            DrawBrush(view);
+            using(sceneToolsMarker.Auto())DrawActiveSceneTools(view);
+        }
+        void DrawActiveSceneTools(SceneView view)
+        {
+            if(brushMode!=0)DrawBrush(view);
             if(Event.current.type!=EventType.Repaint)return;
             if(showPreview && !analysisPending)plantingPreview?.Draw();
             if(!showBounds)return;
@@ -252,9 +265,17 @@ namespace SilkyGrass.Editor
         }
         public override void OnInspectorGUI()
         {
-            guiPatch=ResolvePatch();drawingInspector=true;
-            try{DrawInspector();}
-            finally{drawingInspector=false;guiPatch=null;}
+            using(inspectorMarker.Auto())
+            {
+                using(ownershipMarker.Auto())guiPatch=ResolvePatch();
+                drawingInspector=true;
+                try
+                {
+                    guiOpen=ResolveIsOpen();
+                    DrawInspector();
+                }
+                finally{drawingInspector=false;guiPatch=null;}
+            }
         }
         void DrawInspector()
         {
@@ -266,6 +287,7 @@ namespace SilkyGrass.Editor
                 var owner=Patch.SceneOwner;
                 using(new EditorGUI.DisabledScope(!owner))if(GUILayout.Button("Select grass system"))Selection.activeGameObject=owner.gameObject;
                 if(!owner)EditorGUILayout.LabelField("Open the owning scene to edit this grass system.",EditorStyles.wordWrappedMiniLabel);
+                RefreshInspectorStatus(HasBake);
                 Output();return;
             }
             EditorGUILayout.LabelField(Authoring?"Grass System":"Grass Patch",EditorStyles.boldLabel);

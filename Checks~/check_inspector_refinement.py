@@ -36,6 +36,15 @@ class InspectorRefinement(unittest.TestCase):
         self.assertNotIn('GrassPatch.Filters(',section)
         self.assertNotIn('GrassPatch.Terrains(',section)
         self.assertIn('GrassScenePicking.SetOutputVisibility(output,hide)',source)
+    def test_unbuilt_and_idle_inspector(self):
+        authoring = (P/'Editor/Authoring/GrassSceneAuthoring.cs').read_text()
+        owned = authoring.split('internal static GrassPatch OwnedPatch',1)[1].split('static bool UsesGeneratedChild',1)[0]
+        self.assertLess(owned.index('if(!p ||'),owned.index('string id=OwnerId(a)'))
+        source = (P/'Editor/Inspector/GrassPatchEditor.cs').read_text()
+        scene = source.split('void DrawSceneBounds',1)[1].split('void DrawActiveSceneTools',1)[0]
+        self.assertLess(scene.index('if(brushMode==0 && !showPreview && !showBounds)return;'),scene.index('!IsOpen'))
+        self.assertIn('Silky Grass.Inspector.GUI',source)
+        self.assertIn('Silky Grass.Inspector.Ownership',source)
     def test_header_stable_when_settings_changed(self):
         header=I.split('            // Fixed header layout.',1)[1].split('nextTab=GUILayout.SelectionGrid',1)[0]
         self.assertNotIn('EditorGUILayout.HelpBox(', '\n'.join(l for l in header.splitlines() if not l.strip().startswith('//')))

@@ -96,12 +96,18 @@ namespace SilkyGrass.Editor
             queued = false;
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
             seen.RemoveWhere(renderer => !renderer);
+            RegisterRenderers(SceneRenderers());
+        }
+
+        static IEnumerable<MeshRenderer> SceneRenderers()
+        {
             for (int i = 0; i < SceneManager.sceneCount; i++)
             {
                 var scene = SceneManager.GetSceneAt(i);
                 if (!scene.isLoaded) continue;
                 foreach (var root in scene.GetRootGameObjects())
-                    RegisterRenderers(root.GetComponentsInChildren<MeshRenderer>(true));
+                foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>(true))
+                    yield return renderer;
             }
         }
 

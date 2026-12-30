@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.31.0-preview.59
+
+- Avoid GlobalObjectId lookups when displaying an unbuilt grass component, reuse scene-open state within the Inspector GUI pass, and bypass passive Scene view callbacks when no authoring tool is enabled. Add profiling markers for Inspector GUI, ownership resolution and active Scene tools.
+- Preserve output diagnostics for standalone generated data and batch the fallback picking scan.
+
 ## 0.31.0-preview.58
 
 - Cache Inspector recipe/status and source-count diagnostics with change invalidation and bounded refresh; resolve the owned patch once per GUI event instead of per label. Add profiler markers for these diagnostics.
