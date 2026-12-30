@@ -33,7 +33,9 @@ class SceneAuthoring(unittest.TestCase):
         self.assertIn('GameObject/Silky Grass/Create Grass System',S)
     def test_owner_and_copy_safety(self):
         self.assertIn('GetGlobalObjectIdSlow(a)',S)
-        self.assertIn('p.sceneOwnerId==id && p.ScenePath==a.gameObject.scene.path',S)
+        owned=S.split('internal static GrassPatch OwnedPatch',1)[1].split('static bool UsesGeneratedChild',1)[0]
+        self.assertIn('if(!p || !p.SceneManaged || p.ScenePath!=a.gameObject.scene.path)return null;',owned)
+        self.assertIn('return !string.IsNullOrEmpty(id) && p.sceneOwnerId==id ? p : null;',owned)
         self.assertIn('if(!p || !CanRecover(a,p,true))throw',S)
         self.assertIn('if(owner && owner!=a)return false',S)
         self.assertIn('other!=a && other.outputAsset==p',S)

@@ -30,7 +30,7 @@ class SourceAnalysis(unittest.TestCase):
     def test_analysis_not_in_gui_repaint(self):
         self.assertIn('EditorApplication.update+=UpdateAnalysis',I)
         self.assertIn('EditorApplication.update-=UpdateAnalysis',I)
-        self.assertIn('void MarkAnalysisStale(){analysisStale=true;}',I)
+        self.assertIn('void MarkAnalysisStale(){analysisStale=true;InvalidateInspectorSnapshots();}',I)
         self.assertIn('void RequestAnalysis(){analysisPending=true;Repaint();}',I)
         self.assertEqual(I.count('RequestAnalysis();'),2)
         self.assertIn('EditorApplication.hierarchyChanged+=MarkAnalysisStale',I)
@@ -45,7 +45,9 @@ class SourceAnalysis(unittest.TestCase):
         self.assertIn('seedBuild:true',I)
         self.assertIn('analysisPending=false;analysisStale=false;analysisFromBake=true;',I)
         self.assertNotIn('analysis==null||analysisStale?"Check sources"',I)
-        self.assertIn('Patch.PendingSceneSave?"Save scene":"Built"',I)
+        self.assertIn('PendingSave?"Save scene":"Built"',I)
+        self.assertIn('get{RefreshGeneratedSnapshot();return generatedPendingSave;}',I)
+        self.assertIn('if(retired!=null)foreach(var asset in retired)if(asset){generatedPendingSave=true;break;}',I)
     def test_estimate_scope_is_explicit(self):
         self.assertIn('result.candidates=result.area*s.TotalDensity',A)
         self.assertIn('result.placementBytes=result.candidates*result.bytesPerRoot',A)
