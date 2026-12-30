@@ -31,7 +31,8 @@ namespace SilkyGrass.Editor
         bool analysisPending, analysisStale, analysisFromBake;
 
         SilkyGrassAuthoring Authoring => target as SilkyGrassAuthoring;
-        GrassPatch ResolvePatch() => Authoring ? GrassSceneAuthoring.OwnedPatch(Authoring) : target as GrassPatch;
+        GrassPatch ResolvePatch() => Authoring ? (GrassSceneAuthoring.PlayMode?
+            GrassSceneAuthoring.PreviewPatch(Authoring):GrassSceneAuthoring.OwnedPatch(Authoring)) : target as GrassPatch;
         // Passive GUI events reuse ownership until an actual change. Commands
         // and input events still resolve ownership against the current scene.
         bool drawingInspector,guiOpen,ownershipValid;
@@ -158,7 +159,7 @@ namespace SilkyGrass.Editor
             if(immediate){statusValid=false;summaryValid=false;}
         }
         GrassSettings RecipeSettings => Authoring ? Authoring.settings : Patch.settings;
-        bool ResolveIsOpen() => Authoring ? GrassSceneAuthoring.IsActive(Authoring) : Patch && Patch.SceneIsOpen;
+        bool ResolveIsOpen() => !GrassSceneAuthoring.PlayMode && (Authoring ? GrassSceneAuthoring.IsActive(Authoring) : Patch && Patch.SceneIsOpen);
         bool IsOpen => drawingInspector ? guiOpen : ResolveIsOpen();
         GameObject[] ResolvedObjects(bool shelter) => Authoring ? GrassSceneAuthoring.Objects(Authoring,shelter) :
             (shelter?Patch.shelterIds:Patch.surfaceIds).Select(GrassPatch.Resolve).ToArray();
@@ -387,6 +388,7 @@ namespace SilkyGrass.Editor
         void DrawInspector()
         {
             serializedObject.Update();
+            if(GrassSceneAuthoring.PlayMode){DrawPlayModeInspector();return;}
             if(!Authoring && Patch.SceneManaged)
             {
                 EditorGUILayout.LabelField("Generated Grass Data",EditorStyles.boldLabel);
@@ -446,6 +448,31 @@ namespace SilkyGrass.Editor
             if(Authoring && Authoring.outputAsset && !Patch)
                 EditorGUILayout.HelpBox("The saved grass data link needs verification. Build will try to recover this system’s existing data before asking for a new asset. Data owned by another system is protected.",MessageType.Info);
             if(!string.IsNullOrEmpty(error))EditorGUILayout.HelpBox(error,MessageType.Error);
+        }
+
+        // Only live appearance is meaningful without an Edit Mode bake.
+        // Bypass source IDs, fingerprint/status refresh and scene authoring UI.
+        void DrawPlayModeInspector()
+        {
+            EditorGUILayout.LabelField(Authoring?"Grass System":"Grass Patch",EditorStyles.boldLabel);
+            if(!EditorApplication.isPlaying)
+            {
+                EditorGUILayout.LabelField("Switching Play Mode…",EditorStyles.wordWrappedMiniLabel);
+                return;
+            }
+            if(!Authoring && Patch && Patch.SceneManaged)
+            {
+                EditorGUILayout.HelpBox("Select the scene's Grass System to adjust its live appearance.",MessageType.Info);
+                return;
+            }
+            if(!HasBake)
+            {
+                EditorGUILayout.HelpBox("No linked current grass output to tune. Exit Play Mode to build or repair the grass.",MessageType.Info);
+                return;
+            }
+            EditorGUILayout.LabelField("Live appearance",EditorStyles.boldLabel);
+            Appearance();
+            EditorGUILayout.HelpBox("Build and placement editing are unavailable in Play Mode. Live material changes can persist on generated assets; scene recipe changes are not saved.",MessageType.Info);
         }
 
         void SetBuiltGrassVisibility(bool hide)

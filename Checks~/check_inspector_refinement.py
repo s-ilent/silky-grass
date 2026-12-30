@@ -63,6 +63,25 @@ class InspectorRefinement(unittest.TestCase):
         self.assertNotIn('GetComponentsInChildren',bounds)
         self.assertIn('propertyByName.TryGetValue(field.name',M)
         self.assertIn('keywords.Clear()',M)
+    def test_play_mode_bypasses_scene_persistence(self):
+        scene=(P/'Editor/Authoring/GrassSceneAuthoring.cs').read_text()
+        patch=(P/'Editor/Authoring/GrassPatch.cs').read_text()
+        inspector=(P/'Editor/Inspector/GrassPatchEditor.cs').read_text()
+        preview=scene.split('internal static GrassPatch PreviewPatch',1)[1].split('static bool UsesGeneratedChild',1)[0]
+        self.assertNotIn('GlobalObjectId',preview)
+        self.assertNotIn('OwnerId(',preview)
+        self.assertIn('renderer.sharedMaterials.Any(materials.Contains)',preview)
+        dirty=scene.split('internal static void Dirty',1)[1].split('internal static string Recipe',1)[0]
+        self.assertLess(dirty.index('if(PlayMode)return;'),dirty.index('EditorSceneManager.MarkSceneDirty'))
+        self.assertIn('if(PlayMode || !a',scene)
+        self.assertIn('!GrassSceneAuthoring.PlayMode && GlobalObjectId.TryParse',patch)
+        self.assertIn('if(GrassSceneAuthoring.PlayMode || !GlobalObjectId.TryParse',patch)
+        gui=inspector.split('void DrawInspector()',1)[1].split('void DrawPlayModeInspector()',1)[0]
+        self.assertLess(gui.index('if(GrassSceneAuthoring.PlayMode)'),gui.index('RefreshInspectorStatus'))
+        play=inspector.split('void DrawPlayModeInspector()',1)[1].split('void SetBuiltGrassVisibility',1)[0]
+        self.assertIn('Appearance();',play)
+        for forbidden in ('RefreshInspectorStatus','BuildBlocker','FindOutput','GrassPatch.Resolve','GlobalObjectId'):
+            self.assertNotIn(forbidden,play)
     def test_header_stable_when_settings_changed(self):
         header=I.split('            // Fixed header layout.',1)[1].split('nextTab=GUILayout.SelectionGrid',1)[0]
         self.assertNotIn('EditorGUILayout.HelpBox(', '\n'.join(l for l in header.splitlines() if not l.strip().startswith('//')))

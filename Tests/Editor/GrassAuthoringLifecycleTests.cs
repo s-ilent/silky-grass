@@ -106,6 +106,27 @@ namespace SilkyGrass.Editor.Tests
             return go.GetComponent<Terrain>();
         }
         [Test]
+        public void PreviewPatchUsesCurrentChildMaterialsWithoutResolvingSceneIds()
+        {
+            Assert.IsNull(GrassSceneAuthoring.PreviewPatch(authoring));
+            var patch=Bake();Save();
+            Assert.AreSame(patch,GrassSceneAuthoring.PreviewPatch(authoring));
+            var savedOwner=patch.sceneOwnerId;
+            // Preview must not depend on the edit-time ID surviving a Play Mode
+            // scene reload, and must never repair the saved ownership metadata.
+            patch.sceneOwnerId="Unavailable in Play Mode";
+            Assert.AreSame(patch,GrassSceneAuthoring.PreviewPatch(authoring));
+            Assert.AreEqual("Unavailable in Play Mode",patch.sceneOwnerId);
+            patch.sceneOwnerId=savedOwner;
+            var other=new GameObject("Unbuilt linked system").AddComponent<SilkyGrassAuthoring>();
+            other.outputAsset=patch;
+            Assert.IsNull(GrassSceneAuthoring.PreviewPatch(other));
+            // A nested system's generated material is not its parent's output.
+            authoring.transform.SetParent(other.transform);
+            Assert.IsNull(GrassSceneAuthoring.PreviewPatch(other));
+            Assert.AreSame(patch,GrassSceneAuthoring.PreviewPatch(authoring));
+        }
+        [Test]
         public void LargeLandscapePlanKeepsDensityAndCameraBudgetIndependentOfArea()
         {
             var s=new GrassSettings();

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.0-preview.67
+
+- Keep live appearance tuning available during Play Mode without scene ID resolution, source diagnostics, or scene/prefab dirty operations. Resume ordinary authoring and ownership verification after exiting Play Mode.
+
 ## 0.31.0-preview.66
 
 - Reuse deterministic orientation-noise corner vectors within each bounded terrain attribute worker. Adjacent field samples retain their original interpolation and quantization; no placement, texture layout or shader changes.

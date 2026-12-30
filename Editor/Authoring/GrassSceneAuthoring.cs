@@ -16,21 +16,38 @@ namespace SilkyGrass.Editor
         internal static bool IsActive(SilkyGrassAuthoring a) => a && a.gameObject.scene.IsValid() &&
             a.gameObject.scene == SceneManager.GetActiveScene() && PrefabStageUtility.GetPrefabStage(a.gameObject)==null &&
             !EditorUtility.IsPersistent(a) && !EditorApplication.isPlayingOrWillChangePlaymode;
+        internal static bool PlayMode => EditorApplication.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode;
         internal static string OwnerId(SilkyGrassAuthoring a)
         {
-            if(!a || EditorUtility.IsPersistent(a) || !a.gameObject.scene.IsValid() || PrefabStageUtility.GetPrefabStage(a.gameObject)!=null || string.IsNullOrEmpty(a.gameObject.scene.path))return "";
+            if(PlayMode || !a || EditorUtility.IsPersistent(a) || !a.gameObject.scene.IsValid() || PrefabStageUtility.GetPrefabStage(a.gameObject)!=null || string.IsNullOrEmpty(a.gameObject.scene.path))return "";
             var id=GlobalObjectId.GetGlobalObjectIdSlow(a);
             return id.targetObjectId!=0 && GlobalObjectId.GlobalObjectIdentifierToObjectSlow(id)==a ? id.ToString() : "";
         }
         internal static GrassPatch OwnedPatch(SilkyGrassAuthoring a)
         {
-            if(!a)return null;
+            if(PlayMode || !a)return null;
             var p=a.outputAsset as GrassPatch;
             // An unbuilt component has no owner link to verify. Do not make
             // Unity resolve a scene-wide GlobalObjectId just to display it.
             if(!p || !p.SceneManaged || p.ScenePath!=a.gameObject.scene.path)return null;
             string id=OwnerId(a);
             return !string.IsNullOrEmpty(id) && p.sceneOwnerId==id ? p : null;
+        }
+        // Play Mode is not an ownership/recovery operation. Use the serialized
+        // link and the live child's current material references, not scene IDs
+        // (which can trigger scene serialization and are unstable in Play Mode).
+        // Never adopt or relink a patch here.
+        internal static GrassPatch PreviewPatch(SilkyGrassAuthoring a)
+        {
+            if(!a || EditorUtility.IsPersistent(a))return null;
+            var p=a.outputAsset as GrassPatch;
+            if(!p || !p.SceneManaged || string.IsNullOrEmpty(p.ScenePath) || p.ScenePath!=a.gameObject.scene.path)return null;
+            var materials=new HashSet<Material>(p.Materials(false).Concat(p.Materials(true)));
+            if(materials.Count==0)return null;
+            foreach(var renderer in a.GetComponentsInChildren<MeshRenderer>(true))
+                if(renderer.GetComponentInParent<SilkyGrassAuthoring>(true)==a &&
+                    renderer.sharedMaterials.Any(materials.Contains))return p;
+            return null;
         }
         // Only used on explicit Build, never in the inspector's repaint path.
         static bool UsesGeneratedChild(SilkyGrassAuthoring a,GrassPatch p)
@@ -69,6 +86,9 @@ namespace SilkyGrass.Editor
         }
         internal static void Dirty(SilkyGrassAuthoring a)
         {
+            // Scene/prefab persistence is an Edit Mode operation. Appearance
+            // controls can still adjust the live materials during Play Mode.
+            if(PlayMode)return;
             EditorUtility.SetDirty(a);PrefabUtility.RecordPrefabInstancePropertyModifications(a);
             EditorSceneManager.MarkSceneDirty(a.gameObject.scene);
         }
@@ -81,6 +101,7 @@ namespace SilkyGrass.Editor
         }
         internal static bool SettingsChanged(SilkyGrassAuthoring a,GrassPatch p)
         {
+            if(PlayMode)return false;
             try{return p && p.bakedRecipe!=Recipe(a);}catch{return true;}
         }
         internal static string BuildBlocker(SilkyGrassAuthoring a,bool thorough=false)

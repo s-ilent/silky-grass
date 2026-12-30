@@ -22,7 +22,7 @@ namespace SilkyGrass.Editor
         [SerializeField] internal string sceneGuid = "";
         [SerializeField, HideInInspector] internal string sceneOwnerId = "";
         internal bool SceneManaged => !string.IsNullOrEmpty(sceneOwnerId);
-        internal SilkyGrassAuthoring SceneOwner => GlobalObjectId.TryParse(sceneOwnerId,out var gid) ? GlobalObjectId.GlobalObjectIdentifierToObjectSlow(gid) as SilkyGrassAuthoring : null;
+        internal SilkyGrassAuthoring SceneOwner => !GrassSceneAuthoring.PlayMode && GlobalObjectId.TryParse(sceneOwnerId,out var gid) ? GlobalObjectId.GlobalObjectIdentifierToObjectSlow(gid) as SilkyGrassAuthoring : null;
         [SerializeField] internal bool includeChildren=true;
         [SerializeField] internal string[] surfaceIds = Array.Empty<string>();
         [SerializeField] internal string[] shelterIds = Array.Empty<string>();
@@ -87,11 +87,12 @@ namespace SilkyGrass.Editor
         internal bool PendingSceneSave => retired!=null && retired.Any(o=>o);
         internal static GameObject Resolve(string id)
         {
-            if(!GlobalObjectId.TryParse(id,out var gid))return null;
+            if(GrassSceneAuthoring.PlayMode || !GlobalObjectId.TryParse(id,out var gid))return null;
             return GlobalObjectId.GlobalObjectIdentifierToObjectSlow(gid) as GameObject;
         }
         internal static string ObjectId(GameObject go)
         {
+            if(GrassSceneAuthoring.PlayMode)throw new InvalidOperationException("Scene references can only be edited outside Play Mode.");
             if(!go || !go.scene.IsValid() || go.scene.path != SceneManager.GetActiveScene().path || string.IsNullOrEmpty(go.scene.path))
                 throw new InvalidOperationException("Select objects in the saved active scene.");
             var id=GlobalObjectId.GetGlobalObjectIdSlow(go);
