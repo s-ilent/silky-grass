@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.0-preview.61
+
+- Reuse verified packed surface fields across dispatch-only rebuilds. Preserve placement texture references and scene-save recovery; fully rebuild when placement or source data changes.
+
 ## 0.31.0-preview.60
 
 - Reuse validated ownership across passive Inspector events; refresh on input, link changes and editor invalidation. Consolidate generated asset and material diagnostics in a single cached traversal.

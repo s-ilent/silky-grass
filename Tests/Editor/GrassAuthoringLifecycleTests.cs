@@ -656,6 +656,62 @@ namespace SilkyGrass.Editor.Tests
             }
             Verify(patch);Save();Reload();Verify(GrassSceneAuthoring.OwnedPatch(authoring));
         }
+        [TestCase(false)]
+        [TestCase(true)]
+        public void IncrementalFieldRetainsPackedTexturesAcrossReloadAndDispatchChanges(bool sparsePaint)
+        {
+            var s=authoring.settings;s.placementStorage=GrassPlacementStorage.SurfaceField;s.fieldResolution=.25f;
+            if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
+            s.inheritGroundColor=false;s.clumpDensity=0;s.clumpOrientation=0;
+            var ground=authoring.surfaces[0];ground.transform.localScale=new Vector3(4,1,4);
+            if(sparsePaint)
+            {
+                if(!SystemInfo.IsFormatSupported(UnityEngine.Experimental.Rendering.GraphicsFormat.R16_UNorm,UnityEngine.Experimental.Rendering.FormatUsage.Sample))Assert.Ignore("Requires sparse tile sampling");
+                var other=Object.Instantiate(ground);other.transform.position=new Vector3(64,0,64);
+                authoring.surfaces=new[]{ground,other};
+                s.defaultSpeciesPaintStamps=new[]{new GrassPaintStamp{center=new Vector3(2,0,2),radius=1,strength=1,erase=true}};
+            }
+            Save();var patch=Bake();Save();Reload();patch=GrassSceneAuthoring.OwnedPatch(authoring);
+            Assert.IsNotNull(patch.fieldCache);Assert.IsTrue(patch.fieldCache.prototype);
+            if(sparsePaint){Assert.IsNotNull(patch.fieldCache.Sparse());Assert.IsNotEmpty(patch.fieldCache.Paint());}
+            var assets=patch.fieldCache.assets.ToArray();var old=patch.generated.ToArray();var before=patch.FindOutput();
+            var geometry=patch.Materials(false)[0].GetTexture("_FieldGeom");int roots=patch.rootCount;
+            s=authoring.settings;s.farDistance=20;s.widthMax=.04f;s.rootOffset=-.02f;s.castShadows=false;
+            Assert.Throws<OperationCanceledException>(()=>Bake((message,fraction)=>{if(message=="Saving generated surface field")throw new OperationCanceledException();}));
+            CollectionAssert.AreEqual(old,patch.generated);Assert.AreSame(before,patch.FindOutput());
+            var messages=new List<string>();Bake((message,fraction)=>messages.Add(message));
+            CollectionAssert.Contains(messages,"Reusing verified packed surface field");
+            CollectionAssert.DoesNotContain(messages,"Rasterizing compact surface field");
+            CollectionAssert.DoesNotContain(messages,"Packing surface field textures");
+            Assert.AreEqual(roots,patch.rootCount);CollectionAssert.AreEqual(assets,patch.fieldCache.assets);
+            foreach(var mat in patch.Materials(false))
+            {
+                Assert.AreEqual(geometry,mat.GetTexture("_FieldGeom"));Assert.AreEqual(-.02f,mat.GetVector("_FieldHeight").w);
+                Assert.AreEqual(20,mat.GetVector("_Distances").z);Assert.AreEqual(.04f,mat.GetVector("_WidthRange").y);
+            }
+            Assert.IsTrue(patch.FindOutput().GetComponentsInChildren<MeshRenderer>(true).All(r=>r.shadowCastingMode==UnityEngine.Rendering.ShadowCastingMode.Off));
+            // Discard the new scene output: its predecessor still owns the shared textures.
+            Reload();patch=GrassSceneAuthoring.OwnedPatch(authoring);patch.RetireAfterSceneSave(Active);
+            CollectionAssert.AreEquivalent(old,patch.generated);Assert.IsTrue(assets.All(o=>o));
+            Assert.AreEqual(geometry,patch.Materials(false)[0].GetTexture("_FieldGeom"));
+            // Change source geometry along with a render setting. Reuse must be rejected.
+            authoring.surfaces[0].transform.position+=Vector3.up;
+            authoring.settings.farDistance=20;messages.Clear();Bake((message,fraction)=>messages.Add(message));
+            CollectionAssert.Contains(messages,"Rasterizing compact surface field");
+            CollectionAssert.DoesNotContain(messages,"Reusing verified packed surface field");
+            Assert.AreNotEqual(geometry,patch.Materials(false)[0].GetTexture("_FieldGeom"));
+        }
+        [Test]
+        public void FieldPlacementRecipeDistinguishesSourceAffectingSettings()
+        {
+            var s=new GrassSettings();var key=GrassPlacementMask.RecipeSettings(s,true);
+            s.farDistance=64;s.castShadows=false;s.interactiveDeformation=true;s.rootOffset=-.05f;s.clumpHeight=.8f;s.widthMax=.06f;
+            Assert.AreEqual(key,GrassPlacementMask.RecipeSettings(s,true));
+            s.rootColor=Color.red;Assert.AreNotEqual(key,GrassPlacementMask.RecipeSettings(s,true));
+            s=new GrassSettings();s.seed++;Assert.AreNotEqual(key,GrassPlacementMask.RecipeSettings(s,true));
+            s=new GrassSettings();s.density*=2;Assert.AreNotEqual(key,GrassPlacementMask.RecipeSettings(s,true));
+            s=new GrassSettings();s.maxSlope=45;Assert.AreNotEqual(key,GrassPlacementMask.RecipeSettings(s,true));
+        }
         [Test]
         public void FieldConstantStorageSurvivesSceneReload()
         {

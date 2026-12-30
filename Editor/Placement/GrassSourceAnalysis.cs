@@ -78,6 +78,8 @@ namespace SilkyGrass.Editor
             {
                 w.Write(texture!=null);if(!texture)continue;
                 w.Write(texture.width);w.Write(texture.height);w.Write((int)texture.format);w.Write(texture.imageContentsHash.ToString());
+                bool persistent=AssetDatabase.TryGetGUIDAndLocalFileIdentifier(texture,out string guid,out long localId);
+                w.Write(persistent);if(persistent){w.Write(guid);w.Write(localId);}
                 string path=AssetDatabase.GetAssetPath(texture);w.Write(string.IsNullOrEmpty(path)?"":AssetDatabase.GetAssetDependencyHash(path).ToString());
             }
             return true;
@@ -106,7 +108,7 @@ namespace SilkyGrass.Editor
             }
             w.Write(digest);
         }
-        internal static GrassSourceAnalysis Capture(IEnumerable<MeshFilter> sources, GrassSettings s, IEnumerable<Terrain> terrains=null,Dictionary<Terrain,GrassTerrainSource> terrainSnapshots=null)
+        internal static GrassSourceAnalysis Capture(IEnumerable<MeshFilter> sources, GrassSettings s, IEnumerable<Terrain> terrains=null,Dictionary<Terrain,GrassTerrainSource> terrainSnapshots=null,GrassSurfaceField.PackedCache verifiedCandidate=null)
         {
             if(s==null || !(s.TotalDensity>0) || float.IsInfinity(s.TotalDensity) || !(s.maxSlope>=0 && s.maxSlope<=89))
                 throw new InvalidOperationException("Enter valid density and slope settings.");
@@ -115,6 +117,7 @@ namespace SilkyGrass.Editor
             var filters=SilkyGrassBaker.OrderedSources(sources);
             var orderedTerrains=SilkyGrassBaker.OrderedTerrains(terrains);
             var result=new GrassSourceAnalysis{meshes=filters.Length,terrains=orderedTerrains.Length};
+            bool fingerprintOnly=verifiedCandidate!=null;
             var tokens=SilkyGrassBaker.MaterialTokens(s.materialFilter);
             var textures=new Dictionary<Texture2D,string>();
             long cachedTerrainBytes=0;
@@ -146,7 +149,7 @@ namespace SilkyGrass.Editor
                     if(WriteLightmap(w,renderer.lightmapIndex,renderer.lightmapScaleOffset,subtractive)){var uv2=mesh.uv2;w.Write(uv2.Length);foreach(var v in uv2)Write(w,v);}
                     if(s.inheritSurfaceNormal){var normals=mesh.normals;w.Write(normals.Length);foreach(var v in normals)Write(w,v);}
                     if(s.vertexColors!=GrassVertexColorMode.Ignore || s.maskSource==GrassMaskSource.VertexColors){var colors=mesh.colors;w.Write(colors.Length);foreach(var c in colors)Write(w,c);}
-                    for(int i=0;i<vertices.Length;i++)vertices[i]=matrix.MultiplyPoint3x4(vertices[i]);
+                    if(!fingerprintOnly)for(int i=0;i<vertices.Length;i++)vertices[i]=matrix.MultiplyPoint3x4(vertices[i]);
                     bool flipped=matrix.determinant<0;
                     var materials=f.GetComponent<MeshRenderer>().sharedMaterials;w.Write(mesh.subMeshCount);
                     for(int sm=0;sm<mesh.subMeshCount;sm++)
@@ -158,6 +161,7 @@ namespace SilkyGrass.Editor
                         var ix=mesh.GetTriangles(sm);w.Write(ix.Length);foreach(int i in ix)w.Write(i);
                         if(!SilkyGrassBaker.MaterialAllowed(tokens,mat) || !HasSpecies(s,mat))continue;
                         GrassPlacementMask.ValidateMesh(s,mesh,uv.Length==vertices.Length,s.maskSource!=GrassMaskSource.VertexColors || mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Color));
+                        if(fingerprintOnly)continue;
                         for(int i=0;i<ix.Length;i+=3)
                         {
                             Vector3 a=vertices[ix[i]],cross=Vector3.Cross(vertices[ix[i+1]]-a,vertices[ix[i+2]]-a);
@@ -178,7 +182,7 @@ namespace SilkyGrass.Editor
                         terrain.WriteFingerprint(w,WriteTexture);
                         WriteLightmap(w,t.lightmapIndex,t.lightmapScaleOffset,subtractive);
                         if(!terrain.Eligible(s))continue;
-                        terrain.Analyze(result,slope);
+                        if(!fingerprintOnly)terrain.Analyze(result,slope);
                     }
                 }
                 if(s.bakeWindExposure)
@@ -226,6 +230,17 @@ namespace SilkyGrass.Editor
                 }
                 new GrassModelBlockers(s,false).WriteFingerprint(w);
                 w.Flush();crypto.FlushFinalBlock();result.fingerprint=BitConverter.ToString(hash.Hash).Replace("-","");
+            }
+            if(fingerprintOnly)
+            {
+                // The recipe was already checked by the caller. A changed source
+                // requires new area/bounds, never stale cached geometry.
+                if(result.fingerprint!=verifiedCandidate.fingerprint)
+                {
+                    terrainSnapshots?.Clear();
+                    return Capture(filters,s,orderedTerrains,terrainSnapshots);
+                }
+                verifiedCandidate.RestoreAnalysis(result);
             }
             result.candidates=result.area*s.TotalDensity;
             result.bytesPerRoot=BytesPerRoot(s,SystemInfo.IsFormatSupported(GraphicsFormat.R8G8_UNorm,FormatUsage.Sample));

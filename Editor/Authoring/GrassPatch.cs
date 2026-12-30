@@ -33,6 +33,7 @@ namespace SilkyGrass.Editor
         [SerializeField, HideInInspector] internal string bakedSourceFingerprint = "";
         [SerializeField, HideInInspector] internal int rootCount, blockCount, rendererCount;
         [SerializeField, HideInInspector] internal bool bakedInheritGroundColor;
+        [SerializeField, HideInInspector] internal GrassSurfaceField.PackedCache fieldCache;
 
         // Keep enough metadata to recover the last saved generation after a discarded rebuild.
         [Serializable] internal sealed class BakeGeneration
@@ -41,6 +42,7 @@ namespace SilkyGrass.Editor
             public string recipe, hierarchy, sourceFingerprint;
             public int roots, blocks, renderers;
             public bool inheritGroundColor;
+            public GrassSurfaceField.PackedCache fieldCache;
         }
         [SerializeField, HideInInspector] internal BakeGeneration[] previousBakes=Array.Empty<BakeGeneration>();
         [SerializeField, HideInInspector] internal string bakedHierarchy="";
@@ -55,11 +57,11 @@ namespace SilkyGrass.Editor
             lastBuildAnalysis=analysis;lastBuildSettings=settings;lastBuildField=field;
         }
         internal Object[] AllGenerated => (generated??Array.Empty<Object>()).Concat(retired??Array.Empty<Object>()).Where(o=>o).Distinct().ToArray();
-        internal BakeGeneration CurrentGeneration() => new BakeGeneration { assets=generated??Array.Empty<Object>(),recipe=bakedRecipe,hierarchy=bakedHierarchy,sourceFingerprint=bakedSourceFingerprint,roots=rootCount,blocks=blockCount,renderers=rendererCount,inheritGroundColor=bakedInheritGroundColor };
+        internal BakeGeneration CurrentGeneration() => new BakeGeneration { assets=generated??Array.Empty<Object>(),recipe=bakedRecipe,hierarchy=bakedHierarchy,sourceFingerprint=bakedSourceFingerprint,roots=rootCount,blocks=blockCount,renderers=rendererCount,inheritGroundColor=bakedInheritGroundColor,fieldCache=fieldCache };
         void SetGeneration(BakeGeneration g)
         {
             generated=g.assets; bakedRecipe=g.recipe; bakedHierarchy=g.hierarchy; bakedSourceFingerprint=g.sourceFingerprint;
-            rootCount=g.roots; blockCount=g.blocks; rendererCount=g.renderers; bakedInheritGroundColor=g.inheritGroundColor;
+            rootCount=g.roots; blockCount=g.blocks; rendererCount=g.renderers; bakedInheritGroundColor=g.inheritGroundColor;fieldCache=g.fieldCache;
             lastBuildAnalysis=null;lastBuildSettings=null;lastBuildField=null;
         }
         // Structural signature, deliberately independent of display names and activation state.
@@ -77,7 +79,9 @@ namespace SilkyGrass.Editor
         }
         internal string ScenePath => AssetDatabase.GUIDToAssetPath(sceneGuid);
         internal bool SceneIsOpen => SceneManager.GetActiveScene().path == ScenePath && !string.IsNullOrEmpty(ScenePath);
-        internal string Recipe => includeChildren + "\n" + GrassPlacementMask.RecipeSettings(settings) + "\n" + string.Join("\n",surfaceIds) + "\n--\n" + string.Join("\n",shelterIds) + "\n--\n" + string.Join("\n",exclusionIds);
+        internal string Recipe => RecipeFor(false);
+        internal string FieldPlacementRecipe => RecipeFor(true);
+        string RecipeFor(bool placementOnly) => includeChildren + "\n" + GrassPlacementMask.RecipeSettings(settings,placementOnly) + "\n" + string.Join("\n",surfaceIds) + "\n--\n" + string.Join("\n",shelterIds) + "\n--\n" + string.Join("\n",exclusionIds);
         internal bool HasBake => generated != null && generated.Any(o=>o);
         internal bool SettingsChanged => HasBake && bakedRecipe != Recipe;
         internal bool PendingSceneSave => retired!=null && retired.Any(o=>o);
@@ -218,7 +222,7 @@ namespace SilkyGrass.Editor
             // Inflate slightly to cover transform roundoff. World placement is independent of this transform.
             t.localScale=local.size*1.00001f;
         }
-        internal void Commit(GameObject output, List<Object> pending, GameObject previous, int roots,int blocks,int renderers,string sourceFingerprint)
+        internal void Commit(GameObject output, List<Object> pending, GameObject previous, int roots,int blocks,int renderers,string sourceFingerprint,GrassSurfaceField.PackedCache packed=null,bool reusePacked=false)
         {
             var old=generated;var oldRetired=retired;var oldHistory=previousBakes;var oldGeneration=CurrentGeneration();
             try
@@ -243,10 +247,13 @@ namespace SilkyGrass.Editor
                     .Where(m=>m && !privateAssets.Contains(m)).Distinct().ToArray();
                 if(sharedMeshes.Any(m=>!GrassCarrierCache.IsShared(m)))
                     throw new InvalidOperationException("Unexpected external mesh in grass bake.");
+                var reused=reusePacked?packed.assets:Array.Empty<Object>();
+                if(reusePacked && (packed!=fieldCache || reused.Any(o=>!o || !old.Contains(o) || !AssetDatabase.IsSubAsset(o) || AssetDatabase.GetAssetPath(o)!=AssetDatabase.GetAssetPath(this))))
+                    throw new InvalidOperationException("Cannot reuse field data outside the current owned generation.");
                 StorePending(pending,false);
                 RememberCurrent();
                 retired=(retired??Array.Empty<Object>()).Concat(old??Array.Empty<Object>()).Distinct().ToArray();
-                generated=pending.Concat(sharedMeshes.Cast<Object>()).ToArray();bakedRecipe=Recipe;bakedSourceFingerprint=sourceFingerprint;bakedHierarchy=HierarchySignature(output);bakedInheritGroundColor=settings.inheritGroundColor;rootCount=roots;blockCount=blocks;rendererCount=renderers;
+                generated=pending.Concat(reused).Concat(sharedMeshes.Cast<Object>()).Distinct().ToArray();fieldCache=packed;bakedRecipe=Recipe;bakedSourceFingerprint=sourceFingerprint;bakedHierarchy=HierarchySignature(output);bakedInheritGroundColor=settings.inheritGroundColor;rootCount=roots;blockCount=blocks;rendererCount=renderers;
                 EditorUtility.SetDirty(this);AssetDatabase.SaveAssetIfDirty(this);
             }
             catch
@@ -389,7 +396,7 @@ namespace SilkyGrass.Editor
                 if(material)GrassMaterialGUI.SaveAppearance(AppearanceOwner,canopy,material,false,bakedInheritGroundColor);
             }
         }
-        internal Material[] Materials(bool canopy) => (generated??Array.Empty<Object>()).OfType<Material>().Where(m=>m && m.shader && (m.shader.name.IndexOf("Aggregate",StringComparison.Ordinal)>=0)==canopy).ToArray();
+        internal Material[] Materials(bool canopy) => (generated??Array.Empty<Object>()).OfType<Material>().Where(m=>m && m.shader && m!=fieldCache?.prototype && (m.shader.name.IndexOf("Aggregate",StringComparison.Ordinal)>=0)==canopy).ToArray();
         internal static GrassPatch Create(string path,IEnumerable<GameObject> surfaces,GrassSettings initial=null,bool children=true)
         {
             var patch=CreateInstance<GrassPatch>();patch.name=System.IO.Path.GetFileNameWithoutExtension(path);patch.includeChildren=children;

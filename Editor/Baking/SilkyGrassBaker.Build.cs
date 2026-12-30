@@ -24,7 +24,7 @@ namespace SilkyGrass.Editor
             var shader=GrassLightVolumes.GetShader(false,s.useLightVolumes);
             if(!shader || !shader.isSupported)throw new InvalidOperationException("Grass shader is unsupported on the current editor graphics backend.");
             if(!SystemInfo.SupportsTextureFormat(TextureFormat.RGBAFloat))throw new InvalidOperationException("RGBAFloat data textures unsupported.");
-            var b=new Baker{s=s,shader=shader,profiles=profiles,HeightMax=profiles.Max(p=>p.heightMax),WidthMax=profiles.Max(p=>p.widthMax),useTraits=profiles.Length>1||s.clumpOrientation>0,aggregate=s.aggregateLOD?new GrassAggregateBuilder(s):null};var sampler=new GrassSurfaceSampler(s);b.lightmaps=sampler.lightmaps;var placement=new GrassPlacementMask(s,sampler);var maskRandom=new System.Random(unchecked(s.seed^0x3f2985a1));var rng=new System.Random(s.seed);
+            var b=new Baker{s=s,shader=shader,profiles=profiles,HeightMax=profiles.Max(p=>p.heightMax),WidthMax=profiles.Max(p=>p.widthMax),useTraits=profiles.Length>1||s.clumpOrientation>0,aggregate=s.aggregateLOD?new GrassAggregateBuilder(s):null};var sampler=new GrassSurfaceSampler(s);b.lightmaps=sampler.lightmaps;var maskRandom=new System.Random(unchecked(s.seed^0x3f2985a1));var rng=new System.Random(s.seed);
             foreach(var p in profiles)if(p.weight>0&&p.geometry==GrassGeometryFamily.Custom){if(!p.plantTemplate || !AssetDatabase.Contains(p.plantTemplate))throw new InvalidOperationException("Save the custom plant template as a project asset: "+p.name);b.Custom(p);}
             var filters=OrderedSources(sources);var terrains=OrderedTerrains(terrainSources);
             if(terrains.Any(t=>t.gameObject.scene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene()))throw new InvalidOperationException("All terrains must be in the active scene.");
@@ -33,35 +33,40 @@ namespace SilkyGrass.Editor
             progress?.Invoke("Analysing planting surfaces",.08f);
             var terrainSnapshots=GrassSurfaceField.Unsupported(s)==null && s.placementStorage!=GrassPlacementStorage.ExplicitRoots && s.placementStorage!=GrassPlacementStorage.TriangleRecords
                 ?new Dictionary<Terrain,GrassTerrainSource>():null;
-            var sourceAnalysis=GrassSourceAnalysis.Capture(filters,s,terrains,terrainSnapshots);
+            var candidate=patch.fieldCache;
+            var sourceAnalysis=terrainSnapshots!=null && candidate!=null && candidate.CanVerify(patch,previous)
+                ?GrassSourceAnalysis.Capture(filters,s,terrains,terrainSnapshots,candidate)
+                :GrassSourceAnalysis.Capture(filters,s,terrains,terrainSnapshots);
+            GrassPlacementMask placement=null;
+            GrassPlacementMask Placement()=>placement??(placement=new GrassPlacementMask(s,sampler));
             double analysisSeconds=bakeClock.Elapsed.TotalSeconds-setupSeconds;
             if(s.placementStorage==GrassPlacementStorage.TriangleRecords || (s.placementStorage==GrassPlacementStorage.Auto && GrassSurfaceField.Unsupported(s)!=null && GrassTrianglePlacement.Unsupported(s)==null))
-                return BakeTriangles(b,filters,terrains,patch,previous,sourceAnalysis,sampler,placement,progress);
+                return BakeTriangles(b,filters,terrains,patch,previous,sourceAnalysis,sampler,Placement(),progress);
             if(GrassSurfaceField.Requested(s,sourceAnalysis))
             {
                 // Prefer fields for ordinary lawns regardless of candidate count.
                 // If a single-valued field cannot represent stacked geometry, use
                 // procedural triangles, never the oversized explicit-root path.
-                try{return BakeField(b,filters,terrains,patch,previous,sourceAnalysis,sampler,placement,progress,bakeClock,setupSeconds,analysisSeconds,terrainSnapshots);}
+                try{return BakeField(b,filters,terrains,patch,previous,sourceAnalysis,sampler,progress,bakeClock,setupSeconds,analysisSeconds,terrainSnapshots);}
                 catch(GrassSurfaceField.OverlappingSurfacesException) when(s.placementStorage==GrassPlacementStorage.Auto)
                 {
                     terrainSnapshots?.Clear();
-                    return BakeTriangles(b,filters,terrains,patch,previous,sourceAnalysis,sampler,placement,progress);
+                    return BakeTriangles(b,filters,terrains,patch,previous,sourceAnalysis,sampler,Placement(),progress);
                 }
                 catch(GrassSurfaceField.FieldExtentException) when(s.placementStorage==GrassPlacementStorage.Auto)
                 {
                     terrainSnapshots?.Clear();
-                    return BakeTriangles(b,filters,terrains,patch,previous,sourceAnalysis,sampler,placement,progress);
+                    return BakeTriangles(b,filters,terrains,patch,previous,sourceAnalysis,sampler,Placement(),progress);
                 }
                 catch(GrassSurfaceField.EmptyFieldException) when(s.placementStorage==GrassPlacementStorage.Auto)
                 {
                     // Sub-texel verges or painted islands may contain eligible triangle area
                     // even if they miss every field sample. Try the geometry representation.
                     terrainSnapshots?.Clear();
-                    return BakeTriangles(b,filters,terrains,patch,previous,sourceAnalysis,sampler,placement,progress);
+                    return BakeTriangles(b,filters,terrains,patch,previous,sourceAnalysis,sampler,Placement(),progress);
                 }
             }
-            var tiles=ScatterRoots(filters,b,sampler,placement,wind,rng,maskRandom,progress,1d,0,out _,terrains);
+            var tiles=ScatterRoots(filters,b,sampler,Placement(),wind,rng,maskRandom,progress,1d,0,out _,terrains);
             if(wind!=null)Debug.Log($"Silky Grass wind exposure: {wind.TriangleCount:N0} occluder triangles, {wind.SampleCount:N0} shared directional samples.");
             if(b.total==0)throw new InvalidOperationException("No grass roots. Check selection, material filter, slopes, placement mask, painted density and exclusions.");
             progress?.Invoke("Organising planted roots",.5f);

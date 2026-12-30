@@ -136,7 +136,7 @@ class SpeciesDispatch(unittest.TestCase):
         self.assertIn('if(fieldSecondary)profile=_FieldPairProfile',shader);self.assertIn('if(fieldSecondary)profile=_FieldPairProfile',shadow)
         self.assertIn('if(fieldSecondary)baseTint=lerp(_FieldPairRootColor.rgb,_FieldPairTipColor.rgb,t)',shader)
         self.assertNotIn('_FieldPairRootColor.rgb',shadow)
-        self.assertIn('pairable=r.work==null && !field.paintTextures.ContainsKey(r.profile)',b);self.assertIn('mat.enableInstancing=false',b)
+        self.assertIn('pairable=r.work==null && !paintTextures.ContainsKey(r.profile)',b);self.assertIn('mat.enableInstancing=false',b)
         self.assertIn('Count(total)>=Count(a.slots)+Count(b.slots)',planner);self.assertIn('current+delta>budget',planner)
 
 if __name__=='__main__':unittest.main(verbosity=2)

@@ -47,11 +47,27 @@ namespace SilkyGrass.Editor
         internal bool RequiresAttributeSubdivision => settings.maskSource!=GrassMaskSource.None || boxes.Length!=0 || paint!=null;
         internal bool Active => RequiresAttributeSubdivision || models.Active;
         internal bool ModelMayOverlap(Vector3 a,Vector3 b,Vector3 c)=>models.MayOverlap(a,b,c);
-        internal static string RecipeSettings(GrassSettings s)
+        internal static string RecipeSettings(GrassSettings s,bool fieldPlacementOnly=false)
         {
             // JsonUtility encodes Unity object references as session-local instance IDs.
             // Use the asset GUID and local file ID instead so save/reopen is stable.
             var copy=JsonUtility.FromJson<GrassSettings>(JsonUtility.ToJson(s));
+            if(fieldPlacementOnly)
+            {
+                // These values affect field dispatch, bounds or shader uniforms only.
+                // Everything else is conservatively part of the placement recipe.
+                copy.nearDistance=copy.midDistance=copy.farDistance=0;
+                copy.castShadows=copy.interactiveDeformation=false;
+                copy.rootOffset=copy.clumpHeight=0;
+                copy.heightMin=copy.heightMax=copy.widthMin=copy.widthMax=0;
+                copy.tipColor=default;
+                foreach(var profile in copy.species??Array.Empty<GrassSpecies>())if(profile!=null)
+                {
+                    profile.heightMin=profile.heightMax=profile.widthMin=profile.widthMax=0;
+                    profile.bend=profile.windResponse=0;
+                    profile.rootColor=profile.tipColor=profile.bloomColor=default;
+                }
+            }
             copy.placementMask=null;
             string id="";
             if(s.maskSource==GrassMaskSource.Texture && s.placementMask && AssetDatabase.TryGetGUIDAndLocalFileIdentifier(s.placementMask,out string guid,out long localId))id=guid+":"+localId;

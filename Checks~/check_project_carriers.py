@@ -61,7 +61,7 @@ class ProjectCarriers(unittest.TestCase):
         self.assertIn('b.shareProjectCarriers=patch.SceneManaged',B)
         self.assertIn('!large || family!=GrassGeometryFamily.Ribbon',B)
         self.assertIn('else Save(mesh,"carrier_"+key)',B)
-        self.assertIn('generated=pending.Concat(sharedMeshes.Cast<Object>())',A)
+        self.assertIn('generated=pending.Concat(reused).Concat(sharedMeshes.Cast<Object>())',A)
         self.assertIn('sharedMeshes.Any(m=>!GrassCarrierCache.IsShared(m))',A)
         self.assertIn('StorePending(pending,false)',A)
         self.assertIn('AssetDatabase.IsSubAsset(o) && AssetDatabase.GetAssetPath(o)==path',R)

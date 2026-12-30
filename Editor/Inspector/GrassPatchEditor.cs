@@ -99,6 +99,7 @@ namespace SilkyGrass.Editor
                 else if(asset is Texture2D)generatedTextureCount++;
                 else if(asset is Material material)
                 {
+                    if(material==patch.fieldCache?.prototype)continue;
                     generatedMaterialCount++;
                     if(!material.shader)continue;
                     if(material.shader.name.IndexOf("Aggregate",StringComparison.Ordinal)>=0)canopy.Add(material);

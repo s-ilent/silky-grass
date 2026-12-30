@@ -24,6 +24,7 @@ PARTS = {
         'Editor/Placement/GrassSurfaceField.Compression.cs',
         'Editor/Placement/GrassSurfaceField.Raster.cs',
         'Editor/Placement/GrassSurfaceField.Textures.cs',
+        'Editor/Placement/GrassSurfaceField.Cache.cs',
     ],
     'Editor/Inspector/GrassPatchEditor.cs': [
         'Editor/Inspector/GrassPatchEditor.Placement.cs',

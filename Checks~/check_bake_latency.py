@@ -56,6 +56,34 @@ class BakeLatency(unittest.TestCase):
         old=b''.join(struct.pack('<f',v) for v in a.flat)+b''.join(struct.pack('<?',bool(v)) for v in holes.flat)
         new=a.tobytes()+holes.tobytes()
         self.assertEqual(hashlib.sha256(old).digest(),hashlib.sha256(new).digest())
+    def test_incremental_tile_map_roundtrip(self):
+        rng=random.Random(58)
+        for _ in range(300):
+            n=rng.randrange(1,4096);count=rng.randrange(1,n+1)
+            positions=rng.sample(range(n),count)
+            original=np.zeros(n,dtype=np.uint16)
+            for i,pos in enumerate(positions):original[pos]=i+1
+            packed=np.empty(count,dtype=np.int32)
+            for i,slot in enumerate(original):
+                if slot:packed[int(slot)-1]=i
+            rebuilt=np.zeros(n,dtype=np.uint16)
+            for i,pos in enumerate(packed):rebuilt[pos]=i+1
+            np.testing.assert_array_equal(original,rebuilt)
+    def test_incremental_pipeline_contract(self):
+        cache=(P/'Placement/GrassSurfaceField.Cache.cs').read_text()
+        bake=(P/'Baking/SilkyGrassBaker.Field.cs').read_text()
+        analysis=(P/'Placement/GrassSourceAnalysis.cs').read_text()
+        patch=(P/'Authoring/GrassPatch.cs').read_text()
+        for token in ('recipe==patch.FieldPlacementRecipe','fingerprint!=analysis.fingerprint','environment!=EnvironmentKey','patch.OutputIsCurrent(previous)','AssetDatabase.IsSubAsset(o)','assets.Contains(p.texture)','tiles[Sparse.map[i]-1]=i'):
+            self.assertIn(token,cache)
+        self.assertIn('var field=reuse?null:',bake)
+        self.assertIn('if(!reuse){progress?.Invoke("Packing surface field textures"',bake)
+        self.assertIn('if(!fingerprintOnly)terrain.Analyze(result,slope)',analysis)
+        self.assertLess(analysis.index('result.fingerprint!=verifiedCandidate.fingerprint'),analysis.index('verifiedCandidate.RestoreAnalysis(result)'))
+        self.assertIn('return Capture(filters,s,orderedTerrains,terrainSnapshots);',analysis)
+        self.assertIn('generated=pending.Concat(reused).Concat(sharedMeshes.Cast<Object>())',patch)
+        self.assertIn('fieldCache=g.fieldCache',patch)
+        self.assertIn('m!=fieldCache?.prototype',patch)
     def test_shipping_policy_source(self):
         field=read_source((P/'GrassSurfaceField.cs'));bake=read_source((P/'SilkyGrassBaker.cs'));terrain=read_source((P/'GrassTerrainSource.cs'));lv=read_source((P/'GrassLightVolumes.cs'));patch=read_source((P/'GrassPatch.cs'))
         for token in ('AutoTargetSamples=2L*1024*1024','GradientErrorLimit=.05f','NormalErrorLimit=15f','Mathf.Max(GradientErrorLimit,.2f*spacing)','TextureCompressionQuality.Fast','!pairs.shape && !sampler.lightmaps.HasDirectional','totalDensity=s.TotalDensity','if(density<=0)continue','terrain.FieldTriangles','terrain.PrepareColors(sampler)'):
