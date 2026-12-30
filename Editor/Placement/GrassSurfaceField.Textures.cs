@@ -14,7 +14,7 @@ namespace SilkyGrass.Editor
         {
             Texture2D Save(Texture2D tex,string name){tex.name=name;tex.filterMode=FilterMode.Point;tex.wrapMode=TextureWrapMode.Clamp;pending.Add(tex);return tex;}
             RasterCells=raster.AllocatedCells;RasterPayloadBytes=raster.PayloadBytes;hasLightmap=raster.HasLight;
-            sparse=raster.Choose(occupied,SystemInfo.maxTextureSize,SystemInfo.IsFormatSupported(GraphicsFormat.R16_UNorm,FormatUsage.Sample));
+            sparse=raster.Choose(occupied,SystemInfo.maxTextureSize,GrassTextureFormats.SupportsSampling(GraphicsFormat.R16_UNorm));
             int storageWidth=sparse==null?plan.width:sparse.width,storageHeight=sparse==null?plan.height:sparse.height;
             long storageSamples=StorageSamples;
             var packed=raster.Pack(sparse);
@@ -31,7 +31,7 @@ namespace SilkyGrass.Editor
                 sparseMap.SetPixelData(sparse.map,0);sparseMap.Apply(false,false);
                 mapBytes=2L*sparse.map.Length;
             }
-            Planar=constants.planar && SystemInfo.IsFormatSupported(GraphicsFormat.R16G16_UNorm,FormatUsage.Sample);
+            Planar=constants.planar && GrassTextureFormats.SupportsSampling(GraphicsFormat.R16G16_UNorm);
             UniformAttributes=Planar && constants.attributes;
             UniformColor=constants.color;
             if(Planar)
@@ -42,7 +42,7 @@ namespace SilkyGrass.Editor
             }
             if(UniformColor)uniformColor=Normalized(packedColors[constants.first]);
             Texture2D gradients=null;
-            if(!Planar && SystemInfo.IsFormatSupported(GraphicsFormat.R16G16_UNorm,FormatUsage.Sample))
+            if(!Planar && GrassTextureFormats.SupportsSampling(GraphicsFormat.R16G16_UNorm))
             {
                 progress?.Invoke("Checking compressed surface gradients",.70f);
                 gradients=CompressGradients(storageWidth,storageHeight,packedGeometry,plan.gradient,plan.resolution,out gradientRange);
@@ -64,8 +64,8 @@ namespace SilkyGrass.Editor
             {
                 // The shader decodes only R/G. A single-channel texture returns
                 // zero in G; select it only when every occupied class fits in R.
-                int channels=usedMixtures.Max()<=255 && SystemInfo.IsFormatSupported(GraphicsFormat.R8_UNorm,FormatUsage.Sample)?1:
-                    SystemInfo.IsFormatSupported(GraphicsFormat.R8G8_UNorm,FormatUsage.Sample)?2:4;
+                int channels=usedMixtures.Max()<=255 && GrassTextureFormats.SupportsSampling(GraphicsFormat.R8_UNorm)?1:
+                    GrassTextureFormats.SupportsSampling(GraphicsFormat.R8G8_UNorm)?2:4;
                 if(channels==4)ids=Attr(packedMixtures,"fieldMixtureIds");
                 else
                 {
@@ -91,7 +91,7 @@ namespace SilkyGrass.Editor
             Texture2D weights=null;
             if(Mixed)
             {
-                bool scalar=SystemInfo.IsFormatSupported(GraphicsFormat.R32_SFloat,FormatUsage.Sample);
+                bool scalar=GrassTextureFormats.SupportsSampling(GraphicsFormat.R32_SFloat);
                 weights=Save(new Texture2D(profiles.Length,mixtures.Count,scalar?GraphicsFormat.R32_SFloat:GraphicsFormat.R32G32B32A32_SFloat,TextureCreationFlags.None),"fieldSpeciesWeights");
                 int stride=scalar?1:4;
                 var values=new float[checked(profiles.Length*mixtures.Count*stride)];
@@ -126,7 +126,7 @@ namespace SilkyGrass.Editor
                 var a=packedAttributes[constants.first];
                 // The usual clump orientation varies. If normals are constant,
                 // keep height/orientation exactly in RG8, with no extra fetch.
-                if(pairs.normal && SystemInfo.IsFormatSupported(GraphicsFormat.R8G8_UNorm,FormatUsage.Sample))
+                if(pairs.normal && GrassTextureFormats.SupportsSampling(GraphicsFormat.R8G8_UNorm))
                 {
                     constantNormal=true;attributePair=new Vector2(a.r/255f,a.g/255f);
                     fieldAttr=Save(new Texture2D(storageWidth,storageHeight,GraphicsFormat.R8G8_UNorm,TextureCreationFlags.None),"fieldAttributes");

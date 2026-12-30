@@ -35,7 +35,7 @@ namespace SilkyGrass.Editor
             // Coverage is only a staging hint; final GPU format selection is exact.
             bool likelyDense=p.likelyDense && !placement.Active && string.IsNullOrWhiteSpace(s.terrainLayerFilter) &&
                 profiles.All(profile=>string.IsNullOrWhiteSpace(profile.materialFilter));
-            raster=new RasterStorage(p.width,p.height,hasColors,hasMixtures,!likelyDense && p.Samples>=65536 && SystemInfo.IsFormatSupported(GraphicsFormat.R16_UNorm,FormatUsage.Sample));
+            raster=new RasterStorage(p.width,p.height,hasColors,hasMixtures,!likelyDense && p.Samples>=65536 && GrassTextureFormats.SupportsSampling(GraphicsFormat.R16_UNorm));
             slope=Mathf.Cos(s.maxSlope*Mathf.Deg2Rad);
             totalDensity=s.TotalDensity;hasPlacementMask=placement.Active;
         }

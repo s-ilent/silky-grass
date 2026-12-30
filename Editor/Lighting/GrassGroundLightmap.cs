@@ -109,7 +109,7 @@ namespace SilkyGrass.Editor
             // Only suppress the live main diffuse lobe when the sole eligible
             // directional light actually participated in a subtractive mixed bake.
             // A scene's configured mode alone does not prove direct was baked.
-            var lights=Object.FindObjectsOfType<Light>().Where(l=>l.isActiveAndEnabled && l.type==LightType.Directional && l.intensity>0 && l.lightmapBakeType!=LightmapBakeType.Baked).ToArray();
+            var lights=Object.FindObjectsByType<Light>(FindObjectsSortMode.None).Where(l=>l.isActiveAndEnabled && l.type==LightType.Directional && l.intensity>0 && l.lightmapBakeType!=LightmapBakeType.Baked).ToArray();
             if(lights.Length!=1)return false;
             var output=lights[0].bakingOutput;
             return output.isBaked && output.lightmapBakeType==LightmapBakeType.Mixed && output.mixedLightingMode==MixedLightingMode.Subtractive;

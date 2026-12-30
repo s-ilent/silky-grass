@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.31.0-preview.65
+
+- Store the incremental field material template as a normal sub-asset; exclude it from appearance editing by reference rather than hierarchy hide flags.
+- Use the Unity 6 graphics format capability API when available and modern object lookup APIs on Unity 2022.3 and newer.
+
 ## 0.31.0-preview.64
 
 - Directly address native terrain cells from coarse surface-field sample centres and evaluate their candidate faces in bounded worker batches. Preserve inclusive edge ordering and fall back to triangle traversal on fine or ambiguous grids.

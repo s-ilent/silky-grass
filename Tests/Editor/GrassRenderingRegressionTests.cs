@@ -304,7 +304,7 @@ namespace SilkyGrass.Editor.Tests
         public void FilteredSpecularRenders(GrassPlacementStorage storage)
         {
             authoring.settings.placementStorage=storage;
-            Object.FindObjectOfType<Light>().transform.rotation=Quaternion.Euler(8f,-35f,0f);
+            Object.FindFirstObjectByType<Light>().transform.rotation=Quaternion.Euler(8f,-35f,0f);
             Assert.IsTrue(EditorSceneManager.SaveScene(SceneManager.GetActiveScene()));
             GrassSceneAuthoring.Build(authoring,null,assetPath);
             patch=GrassSceneAuthoring.OwnedPatch(authoring);

@@ -55,7 +55,7 @@ namespace SilkyGrass.Editor.Tests
         {
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
             EditorSceneManager.OpenScene(scenePath,OpenSceneMode.Single);
-            authoring=Object.FindObjectOfType<SilkyGrassAuthoring>();Assert.IsNotNull(authoring);
+            authoring=Object.FindFirstObjectByType<SilkyGrassAuthoring>();Assert.IsNotNull(authoring);
         }
         [Test] public void FirstBuildAndReopen()
         {

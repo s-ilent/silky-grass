@@ -32,6 +32,25 @@ class Storage(unittest.TestCase):
         self.assertIn('!seen.Add(o) || EditorUtility.IsPersistent(o)',A)
         self.assertIn('objectPath==patchPath && o!=patch && !AssetDatabase.IsMainAsset(o)',B)
         self.assertIn('string.IsNullOrEmpty(objectPath) && !EditorUtility.IsPersistent(o)',B)
+    def test_cached_material_remains_a_normal_subasset(self):
+        field=(P/'Baking/SilkyGrassBaker.Field.cs').read_text()
+        self.assertIn('prototype.hideFlags=HideFlags.None',field)
+        self.assertNotIn('HideFlags.HideInHierarchy',field)
+        self.assertIn('m!=fieldCache?.prototype',A)
+        tests=(P.parent/'Tests/Editor/GrassAuthoringLifecycleTests.cs').read_text()
+        self.assertIn('Assert.IsTrue(AssetDatabase.IsSubAsset(prototype))',tests)
+        self.assertIn('CollectionAssert.DoesNotContain(patch.Materials(false),prototype)',tests)
+    def test_format_api_compatibility(self):
+        source=(P/'Baking/GrassTextureFormats.cs').read_text()
+        self.assertIn('#if UNITY_6000_0_OR_NEWER',source)
+        self.assertIn('IsFormatSupported(format, GraphicsFormatUsage.Sample)',source)
+        self.assertIn('IsFormatSupported(format, FormatUsage.Sample)',source)
+        for root in (P,P.parent/'Tests'):
+            for path in root.rglob('*.cs'):
+                if path.name!='GrassTextureFormats.cs':
+                    self.assertNotIn('FormatUsage.Sample',path.read_text(),str(path))
+                    self.assertNotIn('Object.FindObjectOfType<',path.read_text(),str(path))
+                    self.assertNotIn('Object.FindObjectsOfType<',path.read_text(),str(path))
     def test_smoke_test_isolated(self):
         self.assertIn('AssetDatabase.GenerateUniqueAssetPath',D)
         self.assertIn('patch.StorePending(pending)',D)

@@ -40,7 +40,7 @@ namespace SilkyGrass.Editor
             {
                 patch=ScriptableObject.CreateInstance<GrassPatch>();
                 AssetDatabase.CreateAsset(patch,path);
-                var wide=SystemInfo.IsFormatSupported(GraphicsFormat.R16G16B16A16_UNorm,FormatUsage.Sample);
+                var wide=GrassTextureFormats.SupportsSampling(GraphicsFormat.R16G16B16A16_UNorm);
                 var tex=wide ? new Texture2D(4,4,GraphicsFormat.R16G16B16A16_UNorm,TextureCreationFlags.None) : new Texture2D(4,4,TextureFormat.RGBA32,false,true);
                 tex.name="roots";pending.Add(tex);
                 if(wide){var words=new ushort[64];words[0]=12345;tex.SetPixelData(words,0);}

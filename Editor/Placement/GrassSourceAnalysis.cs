@@ -243,7 +243,7 @@ namespace SilkyGrass.Editor
                 verifiedCandidate.RestoreAnalysis(result);
             }
             result.candidates=result.area*s.TotalDensity;
-            result.bytesPerRoot=BytesPerRoot(s,SystemInfo.IsFormatSupported(GraphicsFormat.R8G8_UNorm,FormatUsage.Sample));
+            result.bytesPerRoot=BytesPerRoot(s,GrassTextureFormats.SupportsSampling(GraphicsFormat.R8G8_UNorm));
             result.placementBytes=result.candidates*result.bytesPerRoot;
             return result;
         }

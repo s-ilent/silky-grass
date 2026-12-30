@@ -677,7 +677,7 @@ class PackedDataCheck(unittest.TestCase):
         self.assertIn('if(header.z>0.0){blockID=(uint)header.z-1u;return true;}',d)
         self.assertLess(d.index('if(slot >= (uint)header.y)'),d.index('if(header.z>0.0)'))
         self.assertIn('if(a[i]!=b[i])return false',c)
-        self.assertIn('GraphicsFormat.R32_SFloat,FormatUsage.Sample',b)
+        self.assertIn('GrassTextureFormats.SupportsSampling(GraphicsFormat.R32_SFloat)',b)
         self.assertIn('return FloatTexture(map,"nativeMap")',b)
         # Baked geometry uses original quantized attributes, not packed atlas texels.
         self.assertIn('colors.Add(br.r.surface)',b);self.assertIn('uv4.Add((Vector4)(Color)br.r.exposure)',b)

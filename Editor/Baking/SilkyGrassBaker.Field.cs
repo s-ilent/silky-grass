@@ -60,7 +60,8 @@ namespace SilkyGrass.Editor
                 prototype.SetFloat("_GroundColorInfluence",s.inheritGroundColor ? .65f : 0);
                 if(!reuse)
                 {
-                    prototype.hideFlags=HideFlags.HideInHierarchy;
+                    // Keep the cached material a normal persistent sub-asset.
+                    // The authoring UI excludes it by reference, not HideFlags.
                     cache=field.CapturePacked(patch,analysis,prototype,b.pending);
                 }
                 var maxShare=reuse?cache.maxShare:field.maxShare;
@@ -99,7 +100,7 @@ namespace SilkyGrass.Editor
                             ribbonOldBytes+=GrassFieldDispatch.MeshBytes(GrassSurfaceField.CarrierSlots(total,vpb,ribbonLimit),window.lod,positionStride);
                         GrassSparseDispatch.Work work=null;
                         if(sparse!=null && (ribbonSpecies<=1 || b.family!=GrassGeometryFamily.Ribbon) &&
-                            SystemInfo.IsFormatSupported(GraphicsFormat.R32_UInt,FormatUsage.Sample))
+                            GrassTextureFormats.SupportsSampling(GraphicsFormat.R32_UInt))
                         {
                             float inner=window.lod==0?0:entry.distances[window.lod-1];
                             work=GrassSparseDispatch.Choose(sparse,plan.width,plan.height,plan.resolution,entry.spacing,

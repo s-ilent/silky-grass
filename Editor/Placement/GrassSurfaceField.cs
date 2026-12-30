@@ -35,7 +35,7 @@ namespace SilkyGrass.Editor
             if(s.backends!=GrassBackend.Camera)return "Surface fields require Rendering > Advanced > Rendering method: Camera (recommended).";
             if(s.aggregateLOD)return "Surface fields do not yet support distant canopy. Disable Rendering > Advanced > Enable canopy (experimental).";
             if(s.bakeWindExposure)return "Surface fields do not yet support baked wind shelter. Disable Wind > Shelter from obstacles.";
-            if(!SystemInfo.IsFormatSupported(GraphicsFormat.R16G16B16A16_UNorm,FormatUsage.Sample))return "Surface fields require RGBA16 UNorm texture sampling.";
+            if(!GrassTextureFormats.SupportsSampling(GraphicsFormat.R16G16B16A16_UNorm))return "Surface fields require RGBA16 UNorm texture sampling.";
             return null;
         }
         internal struct Window

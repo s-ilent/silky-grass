@@ -77,7 +77,7 @@ namespace SilkyGrass.Editor.Tests
         {
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
-            authoring = Object.FindObjectOfType<SilkyGrassAuthoring>();
+            authoring = Object.FindFirstObjectByType<SilkyGrassAuthoring>();
             Assert.IsNotNull(authoring);
         }
 
@@ -399,8 +399,8 @@ namespace SilkyGrass.Editor.Tests
             Assert.Throws<InvalidOperationException>(()=>first.FindOutput());Object.DestroyImmediate(copy);
             var old=first.generated.ToArray();Bake();Assert.AreSame(otherOutput,second.FindOutput());
             Assert.IsTrue(shared.All(m=>m && GrassCarrierCache.IsShared(m)));
-            Reload();first=GrassSceneAuthoring.OwnedPatch(Object.FindObjectsOfType<SilkyGrassAuthoring>().Single(a=>a.name=="System"));
-            second=GrassSceneAuthoring.OwnedPatch(Object.FindObjectsOfType<SilkyGrassAuthoring>().Single(a=>a.name=="Other system"));
+            Reload();first=GrassSceneAuthoring.OwnedPatch(Object.FindObjectsByType<SilkyGrassAuthoring>(FindObjectsSortMode.None).Single(a=>a.name=="System"));
+            second=GrassSceneAuthoring.OwnedPatch(Object.FindObjectsByType<SilkyGrassAuthoring>(FindObjectsSortMode.None).Single(a=>a.name=="Other system"));
             Assert.IsNotNull(first);Assert.IsNotNull(second);
             first.RetireAfterSceneSave(Active);CollectionAssert.AreEquivalent(old,first.generated);
             first.RemoveGrass();Save();first.RetireAfterSceneSave(Active);
@@ -620,8 +620,8 @@ namespace SilkyGrass.Editor.Tests
             var s=authoring.settings;s.placementStorage=GrassPlacementStorage.SurfaceField;s.fieldResolution=.25f;
             s.inheritGroundColor=false;s.clumpDensity=0;s.clumpOrientation=0;
             if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
-            if(!SystemInfo.IsFormatSupported(UnityEngine.Experimental.Rendering.GraphicsFormat.R16_UNorm,UnityEngine.Experimental.Rendering.FormatUsage.Sample) ||
-               !SystemInfo.IsFormatSupported(UnityEngine.Experimental.Rendering.GraphicsFormat.R16G16_UNorm,UnityEngine.Experimental.Rendering.FormatUsage.Sample))Assert.Ignore("Requires R16/RG16 sampling");
+            if(!GrassTextureFormats.SupportsSampling(UnityEngine.Experimental.Rendering.GraphicsFormat.R16_UNorm) ||
+               !GrassTextureFormats.SupportsSampling(UnityEngine.Experimental.Rendering.GraphicsFormat.R16G16_UNorm))Assert.Ignore("Requires R16/RG16 sampling");
             if(!SystemInfo.supportsAsyncGPUReadback)Assert.Ignore("Requires raw texture readback");
             var ground=authoring.surfaces[0];ground.transform.localScale=new Vector3(4,1,4);
             var other=Object.Instantiate(ground);other.transform.position=new Vector3(64,0,64);
@@ -637,7 +637,7 @@ namespace SilkyGrass.Editor.Tests
                 Assert.AreEqual(2,ids.Count(id=>id!=0));
                 var words=GrassStorageDiagnostics.ReadRaw<ushort>(geo);
                 Assert.AreEqual(512,Enumerable.Range(0,words.Length/2).Count(i=>(words[i*2+1]&255)!=0));
-                bool supportsWork=SystemInfo.IsFormatSupported(UnityEngine.Experimental.Rendering.GraphicsFormat.R32_UInt,UnityEngine.Experimental.Rendering.FormatUsage.Sample);
+                bool supportsWork=GrassTextureFormats.SupportsSampling(UnityEngine.Experimental.Rendering.GraphicsFormat.R32_UInt);
                 var workMaterials=p.Materials(false).Where(m=>m.IsKeywordEnabled("WG_FIELD_WORK")).ToArray();
                 if(supportsWork)Assert.IsNotEmpty(workMaterials);
                 foreach(var m in workMaterials)
@@ -666,13 +666,22 @@ namespace SilkyGrass.Editor.Tests
             var ground=authoring.surfaces[0];ground.transform.localScale=new Vector3(4,1,4);
             if(sparsePaint)
             {
-                if(!SystemInfo.IsFormatSupported(UnityEngine.Experimental.Rendering.GraphicsFormat.R16_UNorm,UnityEngine.Experimental.Rendering.FormatUsage.Sample))Assert.Ignore("Requires sparse tile sampling");
+                if(!GrassTextureFormats.SupportsSampling(UnityEngine.Experimental.Rendering.GraphicsFormat.R16_UNorm))Assert.Ignore("Requires sparse tile sampling");
                 var other=Object.Instantiate(ground);other.transform.position=new Vector3(64,0,64);
                 authoring.surfaces=new[]{ground,other};
                 s.defaultSpeciesPaintStamps=new[]{new GrassPaintStamp{center=new Vector3(2,0,2),radius=1,strength=1,erase=true}};
             }
             Save();var patch=Bake();Save();Reload();patch=GrassSceneAuthoring.OwnedPatch(authoring);
             Assert.IsNotNull(patch.fieldCache);Assert.IsTrue(patch.fieldCache.prototype);
+            var prototype=patch.fieldCache.prototype;
+            string path=AssetDatabase.GetAssetPath(patch);
+            Assert.AreEqual(HideFlags.None,prototype.hideFlags);
+            Assert.IsTrue(EditorUtility.IsPersistent(prototype));
+            Assert.IsTrue(AssetDatabase.IsSubAsset(prototype));
+            Assert.AreEqual(path,AssetDatabase.GetAssetPath(prototype));
+            Assert.AreSame(patch,AssetDatabase.LoadMainAssetAtPath(path));
+            CollectionAssert.Contains(AssetDatabase.LoadAllAssetsAtPath(path),prototype);
+            CollectionAssert.DoesNotContain(patch.Materials(false),prototype);
             if(sparsePaint){Assert.IsNotNull(patch.fieldCache.Sparse());Assert.IsNotEmpty(patch.fieldCache.Paint());}
             var assets=patch.fieldCache.assets.ToArray();var old=patch.generated.ToArray();var before=patch.FindOutput();
             var geometry=patch.Materials(false)[0].GetTexture("_FieldGeom");int roots=patch.rootCount;
@@ -717,7 +726,7 @@ namespace SilkyGrass.Editor.Tests
         {
             var s=authoring.settings;s.placementStorage=GrassPlacementStorage.SurfaceField;s.inheritGroundColor=true;s.sampleAlbedoTexture=false;
             if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
-            if(!SystemInfo.IsFormatSupported(UnityEngine.Experimental.Rendering.GraphicsFormat.R16G16_UNorm,UnityEngine.Experimental.Rendering.FormatUsage.Sample))Assert.Ignore("Requires RG16 sampling");
+            if(!GrassTextureFormats.SupportsSampling(UnityEngine.Experimental.Rendering.GraphicsFormat.R16G16_UNorm))Assert.Ignore("Requires RG16 sampling");
             Save();var patch=Bake();
             void Verify(GrassPatch p)
             {
@@ -982,7 +991,7 @@ namespace SilkyGrass.Editor.Tests
         {
             var s=authoring.settings;s.placementStorage=GrassPlacementStorage.SurfaceField;s.fieldResolution=.25f;s.inheritGroundColor=false;
             if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
-            if(!GrassSurfaceField.CanCompressSurface(TextureFormat.BC5) || !SystemInfo.IsFormatSupported(UnityEngine.Experimental.Rendering.GraphicsFormat.R16G16_UNorm,UnityEngine.Experimental.Rendering.FormatUsage.Sample))Assert.Ignore("Requires BC5/RG16 sampling");
+            if(!GrassSurfaceField.CanCompressSurface(TextureFormat.BC5) || !GrassTextureFormats.SupportsSampling(UnityEngine.Experimental.Rendering.GraphicsFormat.R16G16_UNorm))Assert.Ignore("Requires BC5/RG16 sampling");
             var ground=authoring.surfaces[0];ground.transform.localScale=new Vector3(8,1,8);
             var mesh=ground.GetComponent<MeshFilter>().sharedMesh;var vertices=mesh.vertices;vertices[3].y=.08f;
             mesh.vertices=vertices;mesh.RecalculateNormals();mesh.RecalculateBounds();EditorUtility.SetDirty(mesh);
@@ -1012,7 +1021,7 @@ namespace SilkyGrass.Editor.Tests
         {
             var s=authoring.settings;s.placementStorage=GrassPlacementStorage.SurfaceField;s.fieldResolution=.25f;s.clumpOrientation=.5f;s.inheritGroundColor=false;
             if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
-            if(!SystemInfo.IsFormatSupported(UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8_UNorm,UnityEngine.Experimental.Rendering.FormatUsage.Sample))Assert.Ignore("Requires RG8 sampling");
+            if(!GrassTextureFormats.SupportsSampling(UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8_UNorm))Assert.Ignore("Requires RG8 sampling");
             authoring.surfaces[0].transform.localScale=new Vector3(8,1,8);Save();var patch=Bake();
             var attr=patch.generated.OfType<Texture2D>().Single(t=>t.name=="fieldAttributes");
             Assert.AreEqual(UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8_UNorm,attr.graphicsFormat);
@@ -1061,8 +1070,8 @@ namespace SilkyGrass.Editor.Tests
             var patch=Bake();Assert.IsTrue(patch.Materials(false).All(m=>m.IsKeywordEnabled("WG_FIELD_MIXTURE")));
             var ids=patch.generated.OfType<Texture2D>().Single(t=>t.name=="fieldMixtureIds");
             var weights=patch.generated.OfType<Texture2D>().Single(t=>t.name=="fieldSpeciesWeights");
-            if(SystemInfo.IsFormatSupported(UnityEngine.Experimental.Rendering.GraphicsFormat.R8_UNorm,UnityEngine.Experimental.Rendering.FormatUsage.Sample))Assert.AreEqual(UnityEngine.Experimental.Rendering.GraphicsFormat.R8_UNorm,ids.graphicsFormat);
-            if(SystemInfo.IsFormatSupported(UnityEngine.Experimental.Rendering.GraphicsFormat.R32_SFloat,UnityEngine.Experimental.Rendering.FormatUsage.Sample))Assert.AreEqual(UnityEngine.Experimental.Rendering.GraphicsFormat.R32_SFloat,weights.graphicsFormat);
+            if(GrassTextureFormats.SupportsSampling(UnityEngine.Experimental.Rendering.GraphicsFormat.R8_UNorm))Assert.AreEqual(UnityEngine.Experimental.Rendering.GraphicsFormat.R8_UNorm,ids.graphicsFormat);
+            if(GrassTextureFormats.SupportsSampling(UnityEngine.Experimental.Rendering.GraphicsFormat.R32_SFloat))Assert.AreEqual(UnityEngine.Experimental.Rendering.GraphicsFormat.R32_SFloat,weights.graphicsFormat);
         }
         [Test]
         public void SurfaceFieldTerrainHoleAndHeightAreStored()
@@ -1909,7 +1918,7 @@ namespace SilkyGrass.Editor.Tests
             string duplicatePath = folder + "/Duplicate.unity";
             Assert.IsTrue(EditorSceneManager.SaveScene(Active, duplicatePath));
             Assert.AreEqual(duplicatePath, Active.path);
-            authoring = Object.FindObjectOfType<SilkyGrassAuthoring>();
+            authoring = Object.FindFirstObjectByType<SilkyGrassAuthoring>();
             Assert.IsNotNull(authoring);
             var oldMeshes = new HashSet<Mesh>(originalAssets.OfType<Mesh>());
             var copiedRoot = authoring.transform.Cast<Transform>().Select(t=>t.gameObject).FirstOrDefault(go => go.GetComponentsInChildren<MeshFilter>(true).Any(f => oldMeshes.Contains(f.sharedMesh)));
@@ -2051,11 +2060,11 @@ namespace SilkyGrass.Editor.Tests
 
             Undo.IncrementCurrentGroup();
             Undo.DestroyObjectImmediate(authoring);
-            Assert.IsNull(Object.FindObjectOfType<SilkyGrassAuthoring>());
+            Assert.IsNull(Object.FindFirstObjectByType<SilkyGrassAuthoring>());
             Assert.IsTrue(patch.OutputIsCurrent(patch.FindOutput()),
                 "Deleting the authoring component must leave its existing renderer hierarchy valid");
             Undo.PerformUndo();
-            var restored = Object.FindObjectOfType<SilkyGrassAuthoring>();
+            var restored = Object.FindFirstObjectByType<SilkyGrassAuthoring>();
             Assert.IsNotNull(restored);
             var restoredPatch = GrassSceneAuthoring.OwnedPatch(restored);
             Assert.IsNotNull(restoredPatch);

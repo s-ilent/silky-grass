@@ -39,7 +39,7 @@ namespace SilkyGrass.Editor
         internal static long SurfaceBlockBytes(int width,int height,TextureFormat format)=>
             (long)(BlockExtent(width)/4)*(BlockExtent(height)/4)*(format==TextureFormat.DXT1?8:16);
         internal static bool CanCompressSurface(TextureFormat format)=>
-            SystemInfo.SupportsTextureFormat(format) && SystemInfo.IsFormatSupported(GraphicsFormatUtility.GetGraphicsFormat(format,false),FormatUsage.Sample);
+            SystemInfo.SupportsTextureFormat(format) && GrassTextureFormats.SupportsSampling(GraphicsFormatUtility.GetGraphicsFormat(format,false));
         // The shader uses integer Load at the original field cell coordinates.
         // Align only the colour image, never the placement grid. Empty cells and
         // padding cannot shade grass, but they influence BC endpoints: extend

@@ -96,7 +96,7 @@ namespace SilkyGrass.Editor
             }
             public void Pack()
             {
-                wideRoots=s.compactRoots && SystemInfo.IsFormatSupported(GraphicsFormat.R16G16B16A16_UNorm,FormatUsage.Sample);
+                wideRoots=s.compactRoots && GrassTextureFormats.SupportsSampling(GraphicsFormat.R16G16B16A16_UNorm);
                 int w=AtlasWidth,hgt=Height(checked(total*(wideRoots?1:2)),w);
                 var wide=wideRoots?new ushort[checked(w*hgt*4)]:null;
                 var raw=wideRoots?null:new Color32[checked(w*hgt)];
@@ -137,7 +137,7 @@ namespace SilkyGrass.Editor
                 if(lightData!=null)bakedLight=Save(lightmaps.Texture(w,attrHeight,lightData,"rootLightmapAddress"),"rootLightmapAddress");
                 Texture2D Attr(Color32[] pixels,string name){var tex=new Texture2D(w,attrHeight,TextureFormat.RGBA32,false,true);Setup(tex);tex.SetPixels32(pixels);tex.Apply(false,false);return Save(tex,name);}
                 packedSurfaceExposure=s.packAttributes && surfaceData!=null && exposureData!=null &&
-                    SystemInfo.IsFormatSupported(GraphicsFormat.R16G16B16A16_UNorm,FormatUsage.Sample);
+                    GrassTextureFormats.SupportsSampling(GraphicsFormat.R16G16B16A16_UNorm);
                 if(packedSurfaceExposure)
                 {
                     // Low byte = surface, high byte = exposure; exact with a linear UNorm16 Load.
@@ -165,7 +165,7 @@ namespace SilkyGrass.Editor
                 }
                 if(useTraits)
                 {
-                    if(!packedNormalTraits && SystemInfo.IsFormatSupported(GraphicsFormat.R8G8_UNorm,FormatUsage.Sample))
+                    if(!packedNormalTraits && GrassTextureFormats.SupportsSampling(GraphicsFormat.R8G8_UNorm))
                     {
                         var bytes=new byte[traitData.Length*2];for(int i=0;i<traitData.Length;i++){bytes[i*2]=traitData[i].r;bytes[i*2+1]=traitData[i].g;}
                         traits=new Texture2D(w,attrHeight,GraphicsFormat.R8G8_UNorm,TextureCreationFlags.None);Setup(traits);traits.SetPixelData(bytes,0);traits.Apply(false,false);Save(traits,"speciesOrientation");
@@ -182,7 +182,7 @@ namespace SilkyGrass.Editor
                 }
                 if(normalData!=null && !packedNormalTraits)
                 {
-                    if(SystemInfo.IsFormatSupported(GraphicsFormat.R8G8_UNorm,FormatUsage.Sample))
+                    if(GrassTextureFormats.SupportsSampling(GraphicsFormat.R8G8_UNorm))
                     {
                         var bytes=new byte[normalData.Length*2];
                         for(int i=0;i<normalData.Length;i++){bytes[2*i]=normalData[i].r;bytes[2*i+1]=normalData[i].g;}
@@ -207,7 +207,7 @@ namespace SilkyGrass.Editor
             }
             Texture2D NativeMapTexture(Color[] map)
             {
-                if(!s.compactCameraLists || !SystemInfo.IsFormatSupported(GraphicsFormat.R32_SFloat,FormatUsage.Sample))return FloatTexture(map,"nativeMap");
+                if(!s.compactCameraLists || !GrassTextureFormats.SupportsSampling(GraphicsFormat.R32_SFloat))return FloatTexture(map,"nativeMap");
                 var values=new float[map.Length];for(int i=0;i<values.Length;i++)values[i]=map[i].r;
                 var tex=new Texture2D(map.Length,1,GraphicsFormat.R32_SFloat,TextureCreationFlags.None);
                 Setup(tex);tex.SetPixelData(values,0);tex.Apply(false,false);return Save(tex,"nativeMapR32");
