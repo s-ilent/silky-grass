@@ -55,32 +55,54 @@ namespace SilkyGrass.Editor
             return true;
         }
 
+        // Explicit Scene visibility only; never modify activeSelf, Renderer.enabled
+        // or shader properties. Scene visibility does not affect player builds.
+        internal static void SetOutputVisibility(GameObject output,bool hidden)
+        {
+            if(!output || EditorApplication.isPlayingOrWillChangePlaymode)return;
+            var visibility=SceneVisibilityManager.instance;
+            if(hidden)visibility.Hide(output,true);
+            else visibility.Show(output,true);
+            SceneView.RepaintAll();
+        }
+
         // Only hierarchy changes trigger a coalesced renderer scan. No mesh data,
         // source analysis, per-frame traversal, shader replacement or runtime work.
+        // Register a new generation before returning to the selected Inspector.
+        // Do not wait for the next delayed full-scene scan to suppress selection.
+        internal static void RegisterOutput(GameObject output)
+        {
+            if(!output || EditorApplication.isPlayingOrWillChangePlaymode)return;
+            RegisterRenderers(output.GetComponentsInChildren<MeshRenderer>(true));
+        }
+
+        static void RegisterRenderers(IEnumerable<MeshRenderer> renderers)
+        {
+            var unpickable=new List<GameObject>();
+            var visibility=SceneVisibilityManager.instance;
+            foreach(var renderer in renderers)
+            {
+                if(!renderer || seen.Contains(renderer) || !IsCarrier(renderer))continue;
+                seen.Add(renderer);
+                EditorUtility.SetSelectedRenderState(renderer,EditorSelectedRenderState.Hidden);
+                if(!visibility.IsPickingDisabled(renderer.gameObject,false))unpickable.Add(renderer.gameObject);
+            }
+            // Respect explicit Hierarchy picking overrides for already seen carriers.
+            if(unpickable.Count!=0)visibility.DisablePicking(unpickable.ToArray(), false);
+        }
+
         internal static void Refresh()
         {
             queued = false;
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
             seen.RemoveWhere(renderer => !renderer);
-            var unpickable = new List<GameObject>();
-            var visibility = SceneVisibilityManager.instance;
             for (int i = 0; i < SceneManager.sceneCount; i++)
             {
                 var scene = SceneManager.GetSceneAt(i);
                 if (!scene.isLoaded) continue;
                 foreach (var root in scene.GetRootGameObjects())
-                foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>(true))
-                {
-                    if (seen.Contains(renderer) || !IsCarrier(renderer)) continue;
-                    seen.Add(renderer);
-                    EditorUtility.SetSelectedRenderState(renderer, EditorSelectedRenderState.Hidden);
-                    if (!visibility.IsPickingDisabled(renderer.gameObject, false))
-                        unpickable.Add(renderer.gameObject);
-                }
+                    RegisterRenderers(root.GetComponentsInChildren<MeshRenderer>(true));
             }
-            // Respect explicit Hierarchy picking overrides for already seen carriers.
-            // Never disable a whole subtree: it may contain user-authored objects.
-            if (unpickable.Count != 0) visibility.DisablePicking(unpickable.ToArray(), false);
         }
 
         static void HideSelection()

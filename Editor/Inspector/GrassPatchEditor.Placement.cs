@@ -135,15 +135,14 @@ namespace SilkyGrass.Editor
             EditorGUILayout.PropertyField(serializedObject.FindProperty("includeChildren"),Label("Include children","Plant on meshes and terrains below listed objects as well as the objects themselves."));
             if(IsOpen)
             {
-                var filters=GrassPatch.Filters(ResolvedObjects(false),serializedObject.FindProperty("includeChildren").boolValue);
-                var terrains=GrassPatch.Terrains(ResolvedObjects(false),IncludeChildren);
-                EditorGUILayout.LabelField("Mesh objects",filters.Length.ToString());
-                EditorGUILayout.LabelField("Terrain objects",terrains.Length.ToString());
-                if(filters.Any(f=>!f.sharedMesh.isReadable))EditorGUILayout.HelpBox("Some meshes are not readable. Enable Read/Write in their model import settings before building.",MessageType.Warning);
+                RefreshSourceSummary();
+                EditorGUILayout.LabelField("Mesh objects",sourceMeshCount.ToString());
+                EditorGUILayout.LabelField("Terrain objects",sourceTerrainCount.ToString());
+                if(sourceUnreadable)EditorGUILayout.HelpBox("Some meshes are not readable. Enable Read/Write in their model import settings before building.",MessageType.Warning);
             }
             EditorGUI.BeginChangeCheck();showBounds=EditorGUILayout.Toggle(Label("Show surface bounds","Outline planting mesh and terrain bounds in the Scene view; blocker bounds are red and wind occluders are shown on the Wind tab."),showBounds);if(EditorGUI.EndChangeCheck())SceneView.RepaintAll();
             Field("materialFilter","Material names","Only plant on materials whose names contain one of these comma-separated terms. Leave empty for all materials.");
-            if(IsOpen && GrassPatch.Terrains(ResolvedObjects(false),IncludeChildren).Length>0)
+            if(IsOpen && sourceTerrainCount>0)
             {
                 Field("terrainLayerFilter","Terrain layers","Comma-separated Terrain Layer asset names. Matching painted layer weights thin terrain grass; empty plants everywhere. Material names still filter the terrain material template.");
                 if(Settings.FindPropertyRelative("maskSource").enumValueIndex==(int)GrassMaskSource.VertexColors)EditorGUILayout.HelpBox("Terrain has no vertex colours. Use a texture mask or painted density instead.",MessageType.Warning);

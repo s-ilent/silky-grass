@@ -33,13 +33,21 @@ namespace SilkyGrass.Editor.Tests
                 var carrier = Add("Carrier", grass);
                 var surface = Add("Ground", ground);
                 var visibility = SceneVisibilityManager.instance;
-                GrassScenePicking.Refresh();
+                GrassScenePicking.RegisterOutput(system);
                 Assert.IsTrue(visibility.IsPickingDisabled(carrier.gameObject, false));
                 Assert.IsFalse(visibility.IsPickingDisabled(system, false));
                 Assert.IsFalse(visibility.IsPickingDisabled(surface.gameObject, false));
                 Assert.IsTrue(carrier.enabled && carrier.gameObject.activeInHierarchy);
                 Assert.AreSame(grass, carrier.sharedMaterial);
                 Assert.AreSame(mesh, carrier.GetComponent<MeshFilter>().sharedMesh);
+                GrassScenePicking.SetOutputVisibility(carrier.gameObject,true);
+                Assert.IsTrue(visibility.IsHidden(carrier.gameObject));
+                Assert.IsFalse(visibility.IsHidden(system));
+                Assert.IsFalse(visibility.IsHidden(surface.gameObject));
+                Assert.IsTrue(carrier.enabled && carrier.gameObject.activeInHierarchy);
+                GrassScenePicking.SetOutputVisibility(carrier.gameObject,false);
+                Assert.IsFalse(visibility.IsHidden(carrier.gameObject));
+                Assert.IsTrue(visibility.IsPickingDisabled(carrier.gameObject,false));
                 // An intentional picking override is not reset by another scan.
                 visibility.EnablePicking(carrier.gameObject, false);
                 GrassScenePicking.Refresh();

@@ -21,6 +21,21 @@ class InspectorRefinement(unittest.TestCase):
         for part in (P/'Editor/Inspector').glob('GrassPatchEditor.*.cs'):
             self.assertNotIn('public override void OnInspectorGUI()', part.read_text())
             self.assertNotIn('class GrassSpeciesPresetEditor', part.read_text())
+    def test_inspector_snapshots(self):
+        source = (P/'Editor/Inspector/GrassPatchEditor.cs').read_text()
+        placement = (P/'Editor/Inspector/GrassPatchEditor.Placement.cs').read_text()
+        gui = source.split('void DrawInspector()',1)[1].split('void SetBuiltGrassVisibility',1)[0]
+        self.assertIn('RefreshInspectorStatus(hasBake)',gui)
+        self.assertNotIn('GrassSceneAuthoring.SettingsChanged',gui)
+        self.assertNotIn('FindOutput()',gui)
+        self.assertIn('now<nextStatusRefresh',source)
+        self.assertIn('now<nextSummaryRefresh',source)
+        self.assertIn('InvalidateInspectorSnapshots()',source)
+        section = placement.split('void Placement()',1)[1]
+        self.assertIn('RefreshSourceSummary()',section)
+        self.assertNotIn('GrassPatch.Filters(',section)
+        self.assertNotIn('GrassPatch.Terrains(',section)
+        self.assertIn('GrassScenePicking.SetOutputVisibility(output,hide)',source)
     def test_header_stable_when_settings_changed(self):
         header=I.split('            // Fixed header layout.',1)[1].split('nextTab=GUILayout.SelectionGrid',1)[0]
         self.assertNotIn('EditorGUILayout.HelpBox(', '\n'.join(l for l in header.splitlines() if not l.strip().startswith('//')))

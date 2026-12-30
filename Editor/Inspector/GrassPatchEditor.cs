@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Object=UnityEngine.Object;
@@ -30,7 +31,61 @@ namespace SilkyGrass.Editor
         bool analysisPending, analysisStale, analysisFromBake;
 
         SilkyGrassAuthoring Authoring => target as SilkyGrassAuthoring;
-        GrassPatch Patch => Authoring ? GrassSceneAuthoring.OwnedPatch(Authoring) : target as GrassPatch;
+        GrassPatch ResolvePatch() => Authoring ? GrassSceneAuthoring.OwnedPatch(Authoring) : target as GrassPatch;
+        // GlobalObjectId resolution is not a cheap property getter. Resolve once
+        // per GUI pass, not once for every label and property access.
+        bool drawingInspector;
+        GrassPatch guiPatch;
+        GrassPatch Patch => drawingInspector ? guiPatch : ResolvePatch();
+
+        const double InspectorRefreshInterval = .5;
+        static readonly ProfilerMarker statusMarker = new ProfilerMarker("Silky Grass.Inspector.Status");
+        static readonly ProfilerMarker sourceSummaryMarker = new ProfilerMarker("Silky Grass.Inspector.SourceSummary");
+        bool statusDirty=true, statusValid, cachedSettingsChanged, cachedFieldBake, cachedTriangleBake;
+        GrassPatch statusPatch;
+        bool statusHasBake;
+        string cachedBlocker;
+        double nextStatusRefresh;
+        bool summaryDirty=true, summaryValid;
+        double nextSummaryRefresh;
+        int sourceMeshCount, sourceTerrainCount;
+        bool sourceUnreadable;
+        // Expensive recipe serialization, asset/material enumeration and source
+        // hierarchy counts are display snapshots, not build validation.
+        void RefreshInspectorStatus(bool hasBake)
+        {
+            double now=EditorApplication.timeSinceStartup;
+            if(statusValid && statusPatch==Patch && statusHasBake==hasBake &&
+                (!statusDirty || now<nextStatusRefresh))return;
+            using(statusMarker.Auto())
+            {
+                statusPatch=Patch;statusHasBake=hasBake;
+                cachedSettingsChanged=hasBake && (Authoring?GrassSceneAuthoring.SettingsChanged(Authoring,Patch):Patch.SettingsChanged);
+                cachedBlocker=BuildBlocker;
+                cachedFieldBake=hasBake && (Patch.generated??Array.Empty<Object>()).OfType<Material>().Any(GrassSurfaceField.IsMaterial);
+                cachedTriangleBake=hasBake && (Patch.generated??Array.Empty<Object>()).OfType<Material>().Any(GrassTrianglePlacement.IsMaterial);
+                statusDirty=false;statusValid=true;nextStatusRefresh=now+InspectorRefreshInterval;
+            }
+        }
+        void RefreshSourceSummary()
+        {
+            double now=EditorApplication.timeSinceStartup;
+            if(summaryValid && (!summaryDirty || now<nextSummaryRefresh))return;
+            using(sourceSummaryMarker.Auto())
+            {
+                var surfaces=ResolvedObjects(false);
+                var filters=GrassPatch.Filters(surfaces,IncludeChildren);
+                sourceMeshCount=filters.Length;
+                sourceTerrainCount=GrassPatch.Terrains(surfaces,IncludeChildren).Length;
+                sourceUnreadable=filters.Any(f=>!f.sharedMesh.isReadable);
+                summaryDirty=false;summaryValid=true;nextSummaryRefresh=now+InspectorRefreshInterval;
+            }
+        }
+        void InvalidateInspectorSnapshots(bool immediate=false)
+        {
+            statusDirty=true;summaryDirty=true;
+            if(immediate){statusValid=false;summaryValid=false;}
+        }
         GrassSettings RecipeSettings => Authoring ? Authoring.settings : Patch.settings;
         bool IsOpen => Authoring ? GrassSceneAuthoring.IsActive(Authoring) : Patch.SceneIsOpen;
         GameObject[] ResolvedObjects(bool shelter) => Authoring ? GrassSceneAuthoring.Objects(Authoring,shelter) :
@@ -49,6 +104,7 @@ namespace SilkyGrass.Editor
             TerrainCallbacks.textureChanged+=TerrainTextureChanged;
             EditorApplication.hierarchyChanged+=MarkAnalysisStale;
             EditorApplication.projectChanged+=MarkAnalysisStale;
+            UnityEditor.SceneManagement.EditorSceneManager.activeSceneChangedInEditMode+=InspectorActiveSceneChanged;
             Undo.undoRedoPerformed+=MarkAnalysisStale;
             ObjectChangeEvents.changesPublished+=SourcesEdited;
             EditorApplication.update+=UpdateAnalysis;
@@ -63,6 +119,7 @@ namespace SilkyGrass.Editor
             TerrainCallbacks.textureChanged-=TerrainTextureChanged;
             EditorApplication.hierarchyChanged-=MarkAnalysisStale;
             EditorApplication.projectChanged-=MarkAnalysisStale;
+            UnityEditor.SceneManagement.EditorSceneManager.activeSceneChangedInEditMode-=InspectorActiveSceneChanged;
             Undo.undoRedoPerformed-=MarkAnalysisStale;
             ObjectChangeEvents.changesPublished-=SourcesEdited;
             EditorApplication.update-=UpdateAnalysis;
@@ -82,12 +139,13 @@ namespace SilkyGrass.Editor
             StopBrush();
             showPreview=false;ClearPlantingPreview();
         }
+        void InspectorActiveSceneChanged(Scene before,Scene after){MarkAnalysisStale();InvalidateInspectorSnapshots(true);}
         void TerrainHeightChanged(Terrain t,RectInt region,bool synched){if(target && t)MarkAnalysisStale();}
         void TerrainTextureChanged(Terrain t,string textureName,RectInt region,bool synched)=>TerrainHeightChanged(t,region,synched);
         void SourcesEdited(ref ObjectChangeEventStream stream)=>MarkAnalysisStale();
         // Event callbacks are deliberately O(1). Never traverse sources, invalidate the
         // brush BVH, rebuild preview geometry, or repaint from a change notification.
-        void MarkAnalysisStale(){analysisStale=true;}
+        void MarkAnalysisStale(){analysisStale=true;InvalidateInspectorSnapshots();}
         void RequestAnalysis(){analysisPending=true;Repaint();}
         void UpdateAnalysis()
         {
@@ -177,6 +235,8 @@ namespace SilkyGrass.Editor
             catch(Exception ex){error=ex.Message;Debug.LogException(ex);serializedObject.Update();}
             finally
             {
+                if(drawingInspector)guiPatch=ResolvePatch();
+                InvalidateInspectorSnapshots(true);
                 if(succeeded && seedBuild && Patch && Patch.lastBuildAnalysis!=null)
                 {
                     analysis=Patch.lastBuildAnalysis;analysisSettings=Patch.lastBuildSettings;analysisField=Patch.lastBuildField;
@@ -191,6 +251,12 @@ namespace SilkyGrass.Editor
             }
         }
         public override void OnInspectorGUI()
+        {
+            guiPatch=ResolvePatch();drawingInspector=true;
+            try{DrawInspector();}
+            finally{drawingInspector=false;guiPatch=null;}
+        }
+        void DrawInspector()
         {
             serializedObject.Update();
             if(!Authoring && Patch.SceneManaged)
@@ -208,8 +274,9 @@ namespace SilkyGrass.Editor
             // Fixed header layout. Inserting a HelpBox above editable IMGUI controls when
             // a property changes can move the controls between input and repaint events.
             bool hasBake=HasBake;
-            bool settingsChanged=hasBake && (Authoring?GrassSceneAuthoring.SettingsChanged(Authoring,Patch):Patch.SettingsChanged);
-            string blocker=BuildBlocker;
+            RefreshInspectorStatus(hasBake);
+            bool settingsChanged=hasBake && cachedSettingsChanged;
+            string blocker=cachedBlocker;
             bool legacy=hasBake && string.IsNullOrEmpty(Patch.bakedSourceFingerprint);
             bool sourcesChanged=hasBake && !analysisPending && !analysisStale && analysis!=null && !legacy && analysis.fingerprint!=Patch.bakedSourceFingerprint;
             string status=blocker!=null?"Cannot build":!hasBake?"Not built":settingsChanged||sourcesChanged||legacy?"Rebuild needed":analysisPending?"Checking sources":Patch.PendingSceneSave?"Save scene":"Built";
@@ -226,6 +293,14 @@ namespace SilkyGrass.Editor
                         GUIUtility.ExitGUI();
                     }
                 }
+            using(new EditorGUI.DisabledScope(!hasBake || !IsOpen))
+            {
+                EditorGUILayout.BeginHorizontal();
+                bool hide=GUILayout.Button(Label("Hide built grass","Hide generated grass in the Scene view only. Does not change the scene, materials or uploaded world."),EditorStyles.miniButtonLeft);
+                bool show=GUILayout.Button(Label("Show built grass","Restore generated grass in the Scene view."),EditorStyles.miniButtonRight);
+                EditorGUILayout.EndHorizontal();
+                if(hide || show)SetBuiltGrassVisibility(hide);
+            }
             EditorGUILayout.Space(5);
             // Two rows fit Unity's narrow default inspector without a horizontal scroll or truncated labels.
             int nextTab=GUILayout.SelectionGrid(tab,Tabs,3,EditorStyles.miniButton);
@@ -244,6 +319,21 @@ namespace SilkyGrass.Editor
             if(!string.IsNullOrEmpty(error))EditorGUILayout.HelpBox(error,MessageType.Error);
         }
 
+        void SetBuiltGrassVisibility(bool hide)
+        {
+            try
+            {
+                // Only explicit user actions locate the generated hierarchy.
+                var patch=ResolvePatch();
+                if(!patch || !IsOpen)throw new InvalidOperationException("Open the owning scene first.");
+                var output=patch.FindOutput();
+                if(!output)throw new InvalidOperationException("Generated grass not found. Rebuild to recreate it.");
+                GrassScenePicking.SetOutputVisibility(output,hide);
+                error=null;
+            }
+            catch(Exception ex){error=ex.Message;}
+        }
+
         void DrawPreviewStatus()
         {
             if(!showPreview)return;
@@ -255,8 +345,8 @@ namespace SilkyGrass.Editor
             if(!analysisPending && !string.IsNullOrEmpty(plantingPreviewError))EditorGUILayout.HelpBox(plantingPreviewError,MessageType.Warning);
             if(HasBake)EditorGUILayout.LabelField("Hide the existing grass using Scene visibility to compare the preview.",EditorStyles.wordWrappedMiniLabel);
         }
-        bool TriangleBake=>Patch && (Patch.generated??Array.Empty<UnityEngine.Object>()).OfType<Material>().Any(GrassTrianglePlacement.IsMaterial);
-        bool FieldBake=>Patch && (Patch.generated??Array.Empty<UnityEngine.Object>()).OfType<Material>().Any(GrassSurfaceField.IsMaterial);
+        bool TriangleBake=>cachedTriangleBake;
+        bool FieldBake=>cachedFieldBake;
         void DrawEstimate()
         {
             Heading("Estimated build");

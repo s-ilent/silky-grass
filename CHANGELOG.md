@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.31.0-preview.58
+
+- Cache Inspector recipe/status and source-count diagnostics with change invalidation and bounded refresh; resolve the owned patch once per GUI event instead of per label. Add profiler markers for these diagnostics.
+- Register newly built carriers immediately for selection suppression. Add explicit Scene-view-only Hide/Show built grass controls without changing generated materials, renderer enabled state, or runtime output.
+
 ## 0.31.0-preview.57
 
 - Analyze native terrain snapshots by row bands, reusing horizontal-cell geometry and bounded editor-side parallel work. Preserve full source fingerprinting and placement traversal.
