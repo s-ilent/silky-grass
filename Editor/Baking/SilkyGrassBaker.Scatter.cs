@@ -28,11 +28,51 @@ namespace SilkyGrass.Editor
         {
             float x=p.x/size,z=p.z/size;int ix=Mathf.FloorToInt(x),iz=Mathf.FloorToInt(z);
             float u=x-ix,v=z-iz;u=u*u*(3-2*u);v=v*v*(3-2*v);
-            Vector2 At(int a,int b){float angle=Random01(unchecked((uint)a*0x9e3779b9u^(uint)b*0x85ebca6bu^(uint)seed^0x243f6a88u))*2*Mathf.PI;return new Vector2(Mathf.Cos(angle),Mathf.Sin(angle));}
+            Vector2 At(int a,int b)=>OrientationCorner(a,b,seed);
             Vector2 field=Vector2.Lerp(Vector2.Lerp(At(ix,iz),At(ix+1,iz),u),Vector2.Lerp(At(ix,iz+1),At(ix+1,iz+1),u),v);
+            return FinishOrientation(field,strength,random);
+        }
+        static Vector2 OrientationCorner(int a,int b,int seed)
+        {
+            float angle=Random01(unchecked((uint)a*0x9e3779b9u^(uint)b*0x85ebca6bu^(uint)seed^0x243f6a88u))*2*Mathf.PI;
+            return new Vector2(Mathf.Cos(angle),Mathf.Sin(angle));
+        }
+        static byte FinishOrientation(Vector2 field,float strength,float random)
+        {
             float a0=random*2*Mathf.PI;var r=new Vector2(Mathf.Cos(a0),Mathf.Sin(a0));
             Vector2 dir=Vector2.Lerp(r,field,strength);if(dir.sqrMagnitude<1e-8f)dir=r;
             return (byte)(Mathf.RoundToInt(Mathf.Atan2(dir.y,dir.x)*(256f/(2*Mathf.PI)))&255);
+        }
+        // A field visits many adjacent samples of the same world-space noise
+        // cell. Cache only the deterministic corner vectors, never the
+        // interpolated or quantised direction. One cache belongs to a single
+        // worker range and seed; arbitrary jumps still use the exact corners.
+        internal struct FieldOrientationCache
+        {
+            readonly int seed;
+            int ix,iz;
+            bool valid;
+            Vector2 a,b,c,d;
+            internal FieldOrientationCache(int seed)
+            {this.seed=seed;ix=iz=0;valid=false;a=b=c=d=default;}
+            internal byte Sample(Vector3 p,float size)
+            {
+                float x=p.x/size,z=p.z/size;int i=Mathf.FloorToInt(x),j=Mathf.FloorToInt(z);
+                float u=x-i,v=z-j;u=u*u*(3-2*u);v=v*v*(3-2*v);
+                if(!valid || i!=ix || j!=iz)
+                {
+                    if(valid && j==iz && i==unchecked(ix+1))
+                    {a=b;c=d;b=OrientationCorner(unchecked(i+1),j,seed);d=OrientationCorner(unchecked(i+1),unchecked(j+1),seed);}
+                    else
+                    {
+                        a=OrientationCorner(i,j,seed);b=OrientationCorner(unchecked(i+1),j,seed);
+                        c=OrientationCorner(i,unchecked(j+1),seed);d=OrientationCorner(unchecked(i+1),unchecked(j+1),seed);
+                    }
+                    ix=i;iz=j;valid=true;
+                }
+                var field=Vector2.Lerp(Vector2.Lerp(a,b,u),Vector2.Lerp(c,d,u),v);
+                return FinishOrientation(field,1,0);
+            }
         }
         internal static bool Matches(string filter,string material)=>string.IsNullOrWhiteSpace(filter)||filter.Split(',').Any(t=>!string.IsNullOrWhiteSpace(t)&&material.IndexOf(t.Trim(),StringComparison.OrdinalIgnoreCase)>=0);
         static float SpeciesMaskRandom(Vector3 point,int seed)=>Random01(unchecked((uint)point.x.GetHashCode()*0x9e3779b9u^(uint)point.y.GetHashCode()*0x85ebca6bu^(uint)point.z.GetHashCode()*0xc2b2ae35u^(uint)seed^0x8427b61du));

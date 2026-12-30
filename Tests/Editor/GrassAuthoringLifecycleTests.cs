@@ -758,6 +758,21 @@ namespace SilkyGrass.Editor.Tests
                 GrassSurfaceField.SurfaceBlockPixels(w,h,geom,colors));
         }
         [Test]
+        public void CachedFieldOrientationMatchesScalarAcrossCellBoundaries()
+        {
+            foreach(float size in new[]{.125f,1.2f,8f})
+            foreach(int seed in new[]{-19,0,46})
+            {
+                var cache=new SilkyGrassBaker.FieldOrientationCache(seed);
+                for(int z=-17;z<18;z++)for(int k=0;k<140;k++)
+                {
+                    int x=z%2==0?k-70:69-k;
+                    var p=new Vector3(x*.5f+.25f,0,z*.5f+.25f);
+                    Assert.AreEqual(SilkyGrassBaker.Orientation(p,size,seed,1,0),cache.Sample(p,size));
+                }
+            }
+        }
+        [Test]
         public void TerrainAttributeWorkerPreparationMatchesSerial()
         {
             var terrain=CreateTerrain();var data=terrain.terrainData;

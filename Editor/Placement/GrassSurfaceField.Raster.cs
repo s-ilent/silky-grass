@@ -85,10 +85,12 @@ namespace SilkyGrass.Editor
             // have been evaluated on the main thread before entering this loop.
             FieldRanges(count,4096,(first,end)=>
             {
+                var orientation=new SilkyGrassBaker.FieldOrientationCache(seed);
                 for(int i=first;i<end;i++)
                 {
                     ref var q=ref samples[i];
-                    q.attributes=EncodeAttributes(q.normal,q.position,q.height,orient,clumpSize,seed);
+                    q.attributes=EncodeAttributes(q.normal,q.position,q.height,false,clumpSize,seed);
+                    if(orient)q.attributes.a=orientation.Sample(q.position,clumpSize);
                     if(colors)q.color=terrain.ColorAt(q.uv);
                 }
             },allowParallel);

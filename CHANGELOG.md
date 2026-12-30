@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.0-preview.66
+
+- Reuse deterministic orientation-noise corner vectors within each bounded terrain attribute worker. Adjacent field samples retain their original interpolation and quantization; no placement, texture layout or shader changes.
+
 ## 0.31.0-preview.65
 
 - Store the incremental field material template as a normal sub-asset; exclude it from appearance editing by reference rather than hierarchy hide flags.
