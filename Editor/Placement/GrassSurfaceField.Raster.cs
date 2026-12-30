@@ -49,6 +49,7 @@ namespace SilkyGrass.Editor
             public Color32 color;
             public Color bakedLight;
             public float layerDensity;
+            public bool flatNormal;
         }
         // Bounded workers for pure managed field preparation. Each range owns
         // disjoint output indices. Unity object access and texture creation stay
@@ -176,7 +177,7 @@ namespace SilkyGrass.Editor
             }
             public void Attributes(ref Sample q,float u,float v)
             {
-                var terrainNormal=inheritNormal || lightmap.directional?terrain.Normal(q.uv):face;
+                var terrainNormal=inheritNormal || lightmap.directional?(q.flatNormal?Vector3.up:terrain.Normal(q.uv)):face;
                 q.normal=inheritNormal?terrainNormal:face;
                 if(hasColors)q.color=terrain.ColorAt(q.uv);
                 q.bakedLight=lightmap.Sample(q.uv,terrainNormal);
@@ -184,7 +185,7 @@ namespace SilkyGrass.Editor
         }
         // The rasterizer evaluates source triangles at texel centres, keeping a local
         // height plane for sub-texel blade placement. It does not allocate candidate roots.
-        void Raster<T>(Vector3 a,Vector3 b,Vector3 c,Vector3 face,int mixture,T source,TerrainAttributeBatch batch=null) where T:struct,IRasterSource
+        void Raster<T>(Vector3 a,Vector3 b,Vector3 c,Vector3 face,int mixture,T source,TerrainAttributeBatch batch=null,TerrainCoverageBatch coverage=null) where T:struct,IRasterSource
         {
             float gx=-face.x/face.y,gz=-face.z/face.y;
             float inv=1/((b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x));
@@ -201,6 +202,7 @@ namespace SilkyGrass.Editor
                 float u=(dx*(c.z-a.z)-dz*(c.x-a.x))*inv,v=((b.x-a.x)*dz-(b.z-a.z)*dx)*inv;
                 if(u< -1e-5f || v< -1e-5f || u+v>1.00001f)continue;
                 coveredSamples++;
+                if(coverage!=null){coverage.Add(x,z,px,pz,face,gx,gz);continue;}
                 var q=source.Coverage(new Vector3(px,a.y+gx*dx+gz*dz,pz),u,v);
                 Color mask=hasPlacementMask?placement.Sample(q.uv,q.vertex):Color.white;
                 float density=hasPlacementMask?placement.Density(q.p,mask)*q.layerDensity:q.layerDensity;
@@ -210,46 +212,126 @@ namespace SilkyGrass.Editor
                 // the actual surface-area density, including authored masks and clumping.
                 float probability=density*Mathf.Lerp(1,clump,settings.clumpDensity)*totalDensity*plan.spacing*plan.spacing/face.y;
                 byte weight=Q8(probability);if(weight==0)continue;
-                int i=z*plan.width+x;var tile=raster.Cell(x,z,out int cell);int j=cell*4;var geometry=tile.geometry;
-                if((geometry[j+3]&255)!=0)
-                {
-                    float oldY=plan.baseY+geometry[j]*(plan.rangeY/65535f);
-                    // Refuse actual stacked surfaces instead of silently dropping a layer.
-                    if(Mathf.Abs(oldY-q.p.y)>Mathf.Max(.03f,2*plan.rangeY/65535f))
-                        throw new OverlappingSurfacesException();
-                    continue;
-                }
-                source.Attributes(ref q,u,v);
-                geometry[j]=Q16((q.p.y-plan.baseY)/plan.rangeY);
-                geometry[j+1]=Q16(gx/plan.gradient*.5f+.5f);geometry[j+2]=Q16(gz/plan.gradient*.5f+.5f);
-                geometry[j+3]=(ushort)(weight|(Q8(clump)<<8));
-                byte height=Q8(placement.HeightScale(mask));
-                if(batch==null)
-                {
-                    tile.attributes[cell]=EncodeAttributes(q.normal,q.p,height,settings.clumpOrientation>0,settings.clumpSize,settings.seed);
-                    if(hasColors)tile.colors[cell]=q.color;
-                }
-                raster.SetLight(tile,cell,q.bakedLight);
-                if(hasMixtures)tile.mixtures[cell]=new Color32((byte)mixture,(byte)(mixture>>8),0,255);
-                UseMixture(mixture);
-                float shareSum=0;
-                for(int pi=0;pi<profiles.Length;pi++)
-                {
-                    float share=mixtures[mixture][pi];if(share<=0)continue;
-                    if(paintSamples.TryGetValue(pi,out var painted))
-                    {
-                        byte sample=Q8(placement.SpeciesDensity(profiles[pi],q.p));
-                        if(sample!=painted.initial)painted.changed[i]=sample;
-                        if(sample>0)painted.any=true;
-                        share*=sample/255f;
-                    }
-                    shareSum+=share;
-                }
-                occupied++;expectedRoots+=(weight/255.0)*r*r/(plan.spacing*plan.spacing)*shareSum;
-                batch?.Add(x,z,q,height);
+                CommitSample(x,z,u,v,gx,gz,mixture,source,q,mask,weight,clump,batch);
             }
         }
-        internal void Fill(MeshFilter[] filters,Terrain[] terrains,Dictionary<Terrain,GrassTerrainSource> terrainSnapshots=null)
+        void CommitSample<T>(int x,int z,float u,float v,float gx,float gz,int mixture,T source,Sample q,Color mask,byte weight,float clump,TerrainAttributeBatch batch) where T:struct,IRasterSource
+        {
+            int i=z*plan.width+x;var tile=raster.Cell(x,z,out int cell);int j=cell*4;var geometry=tile.geometry;
+            if((geometry[j+3]&255)!=0)
+            {
+                float oldY=plan.baseY+geometry[j]*(plan.rangeY/65535f);
+                // Refuse actual stacked surfaces instead of silently dropping a layer.
+                if(Mathf.Abs(oldY-q.p.y)>Mathf.Max(.03f,2*plan.rangeY/65535f))
+                    throw new OverlappingSurfacesException();
+                return;
+            }
+            source.Attributes(ref q,u,v);
+            geometry[j]=Q16((q.p.y-plan.baseY)/plan.rangeY);
+            geometry[j+1]=Q16(gx/plan.gradient*.5f+.5f);geometry[j+2]=Q16(gz/plan.gradient*.5f+.5f);
+            geometry[j+3]=(ushort)(weight|(Q8(clump)<<8));
+            byte height=Q8(placement.HeightScale(mask));
+            if(batch==null)
+            {
+                tile.attributes[cell]=EncodeAttributes(q.normal,q.p,height,settings.clumpOrientation>0,settings.clumpSize,settings.seed);
+                if(hasColors)tile.colors[cell]=q.color;
+            }
+            raster.SetLight(tile,cell,q.bakedLight);
+            if(hasMixtures)tile.mixtures[cell]=new Color32((byte)mixture,(byte)(mixture>>8),0,255);
+            UseMixture(mixture);
+            float shareSum=0;
+            for(int pi=0;pi<profiles.Length;pi++)
+            {
+                float share=mixtures[mixture][pi];if(share<=0)continue;
+                if(paintSamples.TryGetValue(pi,out var painted))
+                {
+                    byte sample=Q8(placement.SpeciesDensity(profiles[pi],q.p));
+                    if(sample!=painted.initial)painted.changed[i]=sample;
+                    if(sample>0)painted.any=true;
+                    share*=sample/255f;
+                }
+                shareSum+=share;
+            }
+            occupied++;expectedRoots+=(weight/255.0)*plan.resolution*plan.resolution/(plan.spacing*plan.spacing)*shareSum;
+            batch?.Add(x,z,q,height);
+        }
+        internal struct TerrainCoverageSample
+        {
+            internal int x,z;
+            internal Vector3 position,face;
+            internal float gx,gz,clump;
+            internal Vector2 uv;
+            internal byte weight;
+            internal bool flatNormal;
+        }
+        internal static void EvaluateTerrainCoverage(TerrainCoverageSample[] samples,int count,GrassTerrainSource terrain,
+            float clumpSize,int seed,float clumpDensity,float totalDensity,float spacing,bool normals,bool flat,bool allowParallel=true)
+        {
+            FieldRanges(count,4096,(first,end)=>
+            {
+                for(int i=first;i<end;i++)
+                {
+                    ref var q=ref samples[i];
+                    float density=terrain.Density(q.uv);
+                    q.weight=0;q.flatNormal=false;
+                    if(density<=0)continue;
+                    q.clump=SilkyGrassBaker.ClumpField(q.position,clumpSize,seed);
+                    q.weight=Q8(density*Mathf.Lerp(1,q.clump,clumpDensity)*totalDensity*spacing*spacing/q.face.y);
+                    if(q.weight!=0 && normals)q.flatNormal=flat || terrain.FlatNormalAt(q.uv);
+                }
+            },allowParallel);
+        }
+        sealed class TerrainCoverageBatch
+        {
+            const int Capacity=32768;
+            readonly TerrainCoverageSample[] samples=new TerrainCoverageSample[Capacity];
+            readonly GrassSurfaceField field;
+            readonly GrassTerrainSource terrain;
+            readonly GrassTerrainSource.FieldHeightGrid heights;
+            readonly TerrainAttributeBatch attributes;
+            readonly int mixture;
+            readonly bool flat,normals;
+            TerrainRasterSource source;
+            int count;
+            internal TerrainCoverageBatch(GrassSurfaceField field,GrassTerrainSource terrain,GrassTerrainSource.FieldHeightGrid heights,
+                int mixture,TerrainRasterSource source,TerrainAttributeBatch attributes)
+            {
+                this.field=field;this.terrain=terrain;this.heights=heights;this.mixture=mixture;this.source=source;this.attributes=attributes;
+                normals=source.inheritNormal || source.lightmap.directional;
+                flat=normals && heights.Flat;
+                if(heights.Flat)field.constantHeightSamples+=heights.Count;
+                else field.bulkHeightSamples+=heights.Count;
+            }
+            internal void Add(int x,int z,float px,float pz,Vector3 face,float gx,float gz)
+            {
+                var p=new Vector3(px,0,pz);var uv=terrain.UV(p);
+                if(!heights.TryHeight(x,z,out p.y))p.y=terrain.Height(uv);
+                samples[count++]=new TerrainCoverageSample{x=x,z=z,position=p,uv=uv,face=face,gx=gx,gz=gz};
+                if(count==Capacity)Flush();
+            }
+            internal void Flush()
+            {
+                if(count==0)return;
+                var s=field.settings;
+                EvaluateTerrainCoverage(samples,count,terrain,s.clumpSize,s.seed,s.clumpDensity,field.totalDensity,field.plan.spacing,normals,flat);
+                // Retain original triangle and cell order, including duplicate
+                // coverage at edges. The existing writer owns overlap detection,
+                // sparse promotion, lightmap addresses and expected root totals.
+                for(int i=0;i<count;i++)
+                {
+                    ref var q=ref samples[i];
+                    if(q.weight==0)continue;
+                    source.face=q.face;
+                    int before=field.occupied;
+                    field.CommitSample(q.x,q.z,0,0,q.gx,q.gz,mixture,source,
+                        new Sample{p=q.position,uv=q.uv,vertex=Color.white,flatNormal=q.flatNormal},Color.white,q.weight,q.clump,attributes);
+                    if(q.flatNormal && before!=field.occupied)field.flatNormalSamples++;
+                }
+                field.parallelCoverageSamples+=count;count=0;
+            }
+        }
+        internal long bulkHeightSamples,constantHeightSamples,parallelCoverageSamples,flatNormalSamples;
+        internal void Fill(MeshFilter[] filters,Terrain[] terrains,Dictionary<Terrain,GrassTerrainSource> terrainSnapshots=null,bool allowBulk=true)
         {
             var tokens=SilkyGrassBaker.MaterialTokens(settings.materialFilter);
             foreach(var f in filters)
@@ -293,15 +375,22 @@ namespace SilkyGrass.Editor
                 double terrainSamples=(double)terrain.size.x*terrain.size.z/(plan.resolution*plan.resolution);
                 var batch=terrainSamples>=65536 && plan.Samples>=65536 && Environment.ProcessorCount>2 &&
                     (hasColors || settings.clumpOrientation>0)?new TerrainAttributeBatch(this,terrain):null;
+                // Paint uses a mutable scratch list and world-height tests. Keep
+                // masked/painted surfaces on the exact scalar placement path.
+                var bulk=allowBulk && !hasPlacementMask && paintSamples.Count==0 && Environment.ProcessorCount>2?
+                    terrain.CaptureFieldHeights(plan):null;
+                var terrainSource=new TerrainRasterSource{terrain=terrain,lightmap=lm,inheritNormal=settings.inheritSurfaceNormal,hasColors=hasColors&&batch==null};
+                var coverage=bulk!=null?new TerrainCoverageBatch(this,terrain,bulk,mixture,terrainSource,batch):null;
                 int i=0;
                 foreach(var tri in terrain.FieldTriangles(plan.origin,plan.resolution,plan.width,plan.height))
                 {
                     if((++i&65535)==0)progress?.Invoke("Rasterizing "+t.name,.4f);
                     var cross=tri.Cross;float mag=cross.magnitude;if(!SilkyGrassBaker.AcceptTriangle(cross,mag,false,slope))continue;
                     var face=cross/mag;
-                    Raster(tri.a,tri.b,tri.c,face,mixture,new TerrainRasterSource{
-                        terrain=terrain,lightmap=lm,face=face,inheritNormal=settings.inheritSurfaceNormal,hasColors=hasColors&&batch==null},batch);
+                    terrainSource.face=face;
+                    Raster(tri.a,tri.b,tri.c,face,mixture,terrainSource,batch,coverage);
                 }
+                coverage?.Flush();
                 batch?.Flush();
             }
             foreach(var kv in paintSamples)if(!kv.Value.any)maxShare[kv.Key]=0;

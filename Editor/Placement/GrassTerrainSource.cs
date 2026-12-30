@@ -193,6 +193,86 @@ namespace SilkyGrass.Editor
         internal Vector2 UV(Vector3 p) => new Vector2(Mathf.Clamp01((p.x-origin.x)/size.x),Mathf.Clamp01((p.z-origin.z)/size.z));
         internal float Height(Vector2 uv) => origin.y+data.GetInterpolatedHeight(uv.x,uv.y);
         internal Vector3 Normal(Vector2 uv) => data.GetInterpolatedNormal(uv.x,uv.y);
+        // Bulk native height queries keep Unity's interpolation, but amortize the
+        // managed/native transition. Restrict the extra staging to ordinary sized
+        // fields and use scalar queries for any cells outside the captured rectangle.
+        internal sealed class FieldHeightGrid
+        {
+            internal readonly int x,z,width,height;
+            readonly float[,] values;
+            readonly float baseY;
+            internal FieldHeightGrid(int x,int z,int width,int height,float[,] values,float baseY)
+            {this.x=x;this.z=z;this.width=width;this.height=height;this.values=values;this.baseY=baseY;}
+            internal bool Flat=>values==null;
+            internal int Count=>width*height;
+            internal bool TryHeight(int ix,int iz,out float y)
+            {
+                ix-=x;iz-=z;
+                if(ix<0 || iz<0 || ix>=width || iz>=height){y=0;return false;}
+                y=Flat?baseY:baseY+values[iz,ix];return true;
+            }
+        }
+        internal FieldHeightGrid CaptureFieldHeights(GrassSurfaceField.Plan plan)
+        {
+            float r=plan.resolution;var o=plan.origin;
+            int x0=Mathf.Max(0,Mathf.CeilToInt((origin.x-o.x)/r-.5f));
+            int x1=Mathf.Min(plan.width-1,Mathf.FloorToInt((origin.x+cells*dx-o.x)/r-.5f));
+            int z0=Mathf.Max(0,Mathf.CeilToInt((origin.z-o.y)/r-.5f));
+            int z1=Mathf.Min(plan.height-1,Mathf.FloorToInt((origin.z+cells*dz-o.y)/r-.5f));
+            int w=x1-x0+1,h=z1-z0+1;
+            if(w<=0 || h<=0 || (long)w*h<65536 || (long)w*h>GrassSurfaceField.AutoTargetSamples)return null;
+            // Flat lawns need neither a native grid nor a per-sample normal.
+            // Use a native scalar height once, rather than assuming that the
+            // normalized snapshot and interpolated height have identical rounding.
+            if(AllHeightsEqual())return new FieldHeightGrid(x0,z0,w,h,null,Height(Vector2.zero));
+            // UV() clamps the original scalar queries. Compute normalized grid
+            // coordinates from the unclamped base, so edge clamping never shifts
+            // the rest of the query grid. At extreme world offsets, keep scalar.
+            float u=(o.x+(x0+.5f)*r-origin.x)/size.x,v=(o.y+(z0+.5f)*r-origin.z)/size.z;
+            float du=r/size.x,dv=r/size.z;
+            // Check every coordinate on each axis (not every 2D sample) before
+            // allocating the native grid. This catches cancellation at large
+            // world coordinates without increasing work with the grid area.
+            for(int i=0;i<w;i++)
+            {
+                float actual=Mathf.Clamp01((o.x+(x0+i+.5f)*r-origin.x)/size.x);
+                if(Mathf.Abs(Mathf.Clamp01(u+i*du)-actual)*size.x>.001f)return null;
+            }
+            for(int j=0;j<h;j++)
+            {
+                float actual=Mathf.Clamp01((o.y+(z0+j+.5f)*r-origin.z)/size.z);
+                if(Mathf.Abs(Mathf.Clamp01(v+j*dv)-actual)*size.z>.001f)return null;
+            }
+            var values=data.GetInterpolatedHeights(u,v,w,h,du,dv);
+            var grid=new FieldHeightGrid(x0,z0,w,h,values,origin.y);
+            // Sanity check the native bulk/scalar convention and floating-point
+            // coordinate drift on this terrain. This is not a global error bound.
+            for(int j=0;j<=4;j++)for(int i=0;i<=4;i++)
+            {
+                int x=x0+(w-1)*i/4,z=z0+(h-1)*j/4;
+                var uv=UV(new Vector3(o.x+(x+.5f)*r,0,o.y+(z+.5f)*r));
+                grid.TryHeight(x,z,out float height);
+                if(Mathf.Abs(height-Height(uv))>.01f)return null;
+            }
+            return grid;
+        }
+        internal bool AllHeightsEqual()
+        {
+            float h=heights[0,0];
+            foreach(float y in heights)if(y!=h)return false;
+            return true;
+        }
+        // A constant interior 4x4 stencil contains the neighbourhoods of all
+        // four surrounding height vertices. Their interpolated normal is up.
+        // Leave terrain edges and every varying stencil to Unity's native API.
+        internal bool FlatNormalAt(Vector2 uv)
+        {
+            int x=Mathf.FloorToInt(uv.x*cells),z=Mathf.FloorToInt(uv.y*cells);
+            if(x<1 || z<1 || x+2>cells || z+2>cells)return false;
+            float h=heights[z,x];
+            for(int j=z-1;j<=z+2;j++)for(int i=x-1;i<=x+2;i++)if(heights[j,i]!=h)return false;
+            return true;
+        }
         // Every layer uses the same control-map footprint. Compute bilinear
         // coordinates once per sample instead of repeating them for every layer.
         struct ControlSample

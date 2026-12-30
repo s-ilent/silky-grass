@@ -785,6 +785,62 @@ namespace SilkyGrass.Editor.Tests
                 Assert.AreEqual(new Color32(n.r,n.g,a[i].height,SilkyGrassBaker.Orientation(a[i].position,settings.clumpSize,settings.seed,1,0)),b[i].attributes);
             }
         }
+        [TestCase(false)]
+        [TestCase(true)]
+        public void BulkTerrainCoverageMatchesScalarField(bool uneven)
+        {
+            if(Environment.ProcessorCount<=2)Assert.Ignore("Requires more than two logical processors for the bulk path.");
+            var terrain=CreateTerrain();var data=terrain.terrainData;
+            data.heightmapResolution=65;data.size=new Vector3(32,4,32);
+            var heights=new float[65,65];var holes=new bool[64,64];
+            for(int z=0;z<65;z++)for(int x=0;x<65;x++)
+            {
+                heights[z,x]=uneven && x>=24?.25f+(x-24)/256f+(z%5)/512f:.25f;
+                if(x<64 && z<64)holes[z,x]=(x+z)%31!=0;
+            }
+            data.SetHeights(0,0,heights);data.SetHoles(0,0,holes);
+            var settings=new GrassSettings{inheritSurfaceNormal=true,inheritGroundColor=true,clumpDensity=.5f,clumpOrientation=.5f};
+            if(GrassSurfaceField.Unsupported(settings)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(settings));
+            var plan=new GrassSurfaceField.Plan{width=256,height=256,resolution=.125f,spacing=.04f,baseY=3,rangeY=4,gradient=2,
+                origin=new Vector2(10,20),likelyDense=true};
+            var snapshot=new GrassTerrainSource(terrain,settings);
+            var grid=snapshot.CaptureFieldHeights(plan);
+            Assert.IsNotNull(grid);Assert.AreEqual(65536,grid.Count);
+            Assert.IsFalse(grid.TryHeight(-1,0,out _));Assert.IsFalse(grid.TryHeight(256,0,out _));
+            Assert.AreEqual(!uneven,snapshot.AllHeightsEqual());
+            for(int z=0;z<256;z+=7)for(int x=0;x<256;x+=5)
+            {
+                var p=new Vector3(10+(x+.5f)*.125f,0,20+(z+.5f)*.125f);
+                var uv=snapshot.UV(p);
+                Assert.IsTrue(grid.TryHeight(x,z,out float y));
+                Assert.AreEqual(snapshot.Height(uv),y,.01f);
+                if(snapshot.FlatNormalAt(uv))Assert.Less(Vector3.Angle(Vector3.up,snapshot.Normal(uv)),.01f);
+            }
+            GrassSurfaceField Create(bool bulk)
+            {
+                var sampler=new GrassSurfaceSampler(settings);
+                var field=new GrassSurfaceField(plan,settings,sampler,new GrassPlacementMask(settings,sampler),null);
+                field.Fill(Array.Empty<MeshFilter>(),new[]{terrain},null,bulk);
+                return field;
+            }
+            var scalar=Create(false);var fast=Create(true);
+            Assert.AreEqual(0,scalar.bulkHeightSamples+scalar.constantHeightSamples);
+            Assert.AreEqual(uneven?65536:0,fast.bulkHeightSamples);
+            Assert.AreEqual(uneven?0:65536,fast.constantHeightSamples);
+            Assert.AreEqual(scalar.occupied,fast.occupied);Assert.AreEqual(scalar.coveredSamples,fast.coveredSamples);
+            Assert.AreEqual(scalar.expectedRoots,fast.expectedRoots);Assert.Greater(fast.parallelCoverageSamples,0);
+            Assert.Greater(fast.flatNormalSamples,0);
+            if(!uneven)Assert.AreEqual(fast.occupied,fast.flatNormalSamples);
+            var storage=typeof(GrassSurfaceField).GetField("raster",BindingFlags.Instance|BindingFlags.NonPublic);
+            var a=((GrassSurfaceField.RasterStorage)storage.GetValue(scalar)).Pack(null);
+            var b=((GrassSurfaceField.RasterStorage)storage.GetValue(fast)).Pack(null);
+            for(int i=0;i<a.geometry.Length;i++)
+            {
+                if((i&3)==0)Assert.LessOrEqual(Math.Abs((int)a.geometry[i]-b.geometry[i])*plan.rangeY/65535f,.0101f);
+                else Assert.AreEqual(a.geometry[i],b.geometry[i]);
+            }
+            CollectionAssert.AreEqual(a.attributes,b.attributes);CollectionAssert.AreEqual(a.colors,b.colors);
+        }
         [Test]
         public void SurfaceCompressionPaddingPreservesOccupiedTexelsAndAOClassification()
         {

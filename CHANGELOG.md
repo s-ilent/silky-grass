@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.0-preview.63
+
+- Bulk-query interpolated heights for eligible terrain fields (one height query for a flat terrain), evaluate candidate coverage in bounded workers and avoid native normal queries for constant height neighbourhoods. Retain ordered placement writes and scalar fallback.
+
 ## 0.31.0-preview.62
 
 - Prepare terrain surface attributes and BC block staging on bounded workers using captured source arrays. Preserve editor-thread terrain API calls, placement order and texture creation. Reuse terrain control-map sampling coordinates across layers.

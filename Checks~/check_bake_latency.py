@@ -114,6 +114,46 @@ class BakeLatency(unittest.TestCase):
             rows=[]
             for i in range(ranges):rows.extend(range(i*grain*4,min((i+1)*grain,h//4)*4))
             self.assertEqual(rows,list(range(h)))
+    def test_bulk_terrain_coverage_contract(self):
+        raster=(P/'Placement/GrassSurfaceField.Raster.cs').read_text()
+        terrain=(P/'Placement/GrassTerrainSource.cs').read_text()
+        capture=terrain.split('internal FieldHeightGrid CaptureFieldHeights',1)[1].split('internal bool AllHeightsEqual',1)[0]
+        self.assertIn('data.GetInterpolatedHeights(u,v,w,h,du,dv)',capture)
+        self.assertIn('(long)w*h>GrassSurfaceField.AutoTargetSamples',capture)
+        self.assertIn('height-Height(uv)',capture)
+        self.assertIn('if(AllHeightsEqual())return new FieldHeightGrid(x0,z0,w,h,null,Height(Vector2.zero))',capture)
+        self.assertIn('for(int i=0;i<w;i++)',capture)
+        self.assertIn('for(int j=0;j<h;j++)',capture)
+        worker=raster.split('internal static void EvaluateTerrainCoverage',1)[1].split('sealed class TerrainCoverageBatch',1)[0]
+        for token in ('terrain.Density(q.uv)','SilkyGrassBaker.ClumpField','terrain.FlatNormalAt(q.uv)','FieldRanges(count,4096'):
+            self.assertIn(token,worker)
+        for token in ('terrain.Height(', 'terrain.Normal(', 'placement.', 'raster.Cell(', 'CommitSample('):
+            self.assertNotIn(token,worker)
+        batch=raster.split('sealed class TerrainCoverageBatch',1)[1].split('internal long bulkHeightSamples',1)[0]
+        self.assertIn('Capacity=32768',batch)
+        self.assertLess(batch.index('EvaluateTerrainCoverage(samples'),batch.index('field.CommitSample('))
+        self.assertIn('if(!heights.TryHeight(x,z,out p.y))p.y=terrain.Height(uv)',batch)
+        self.assertIn('allowBulk && !hasPlacementMask && paintSamples.Count==0',raster)
+        self.assertIn('coverage?.Flush();',raster)
+        self.assertIn('q.flatNormal?Vector3.up:terrain.Normal(q.uv)',raster)
+    def test_bulk_grid_and_flat_stencil_reference(self):
+        # Reference indexing only, not an emulation of Unity's native interpolation.
+        for o,size,r in ((10,32,.125),(-21.5,600,.5),(100,72,.125)):
+            g=math.floor(o/r)*r
+            count=math.ceil((o+size-g)/r)
+            x0=max(0,math.ceil((o-g)/r-.5));x1=min(count-1,math.floor((o+size-g)/r-.5))
+            base=np.float32((g+(x0+.5)*r-o)/size);du=np.float32(r/size)
+            for x in range(x0,x1+1):
+                scalar=np.float32((g+(x+.5)*r-o)/size)
+                bulk=base+np.float32(x-x0)*du
+                self.assertLess(abs(float(scalar-bulk))*size,.001)
+        h=np.zeros((9,9),dtype=np.float32);h[4,4]=1
+        for z in range(1,7):
+            for x in range(1,7):
+                patch=h[z-1:z+3,x-1:x+3]
+                flat=np.all(patch==patch[1,1])
+                self.assertEqual(flat,not (x-1<=4<=x+2 and z-1<=4<=z+2))
+        self.assertEqual(1200*1200*4,5760000)
     def test_shipping_policy_source(self):
         field=read_source((P/'GrassSurfaceField.cs'));bake=read_source((P/'SilkyGrassBaker.cs'));terrain=read_source((P/'GrassTerrainSource.cs'));lv=read_source((P/'GrassLightVolumes.cs'));patch=read_source((P/'GrassPatch.cs'))
         for token in ('AutoTargetSamples=2L*1024*1024','GradientErrorLimit=.05f','NormalErrorLimit=15f','Mathf.Max(GradientErrorLimit,.2f*spacing)','TextureCompressionQuality.Fast','!pairs.shape && !sampler.lightmaps.HasDirectional','totalDensity=s.TotalDensity','if(density<=0)continue','terrain.FieldTriangles','terrain.PrepareColors(sampler)'):
