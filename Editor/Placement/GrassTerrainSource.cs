@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using UnityEngine;
 
 namespace SilkyGrass.Editor
@@ -79,6 +80,90 @@ namespace SilkyGrass.Editor
                 if(!Solid(x,z))continue;
                 Cell(x,z,out var a,out var b);yield return a;yield return b;
             }
+        }
+        // Source analysis only needs area, slope extrema and the bounds of accepted
+        // triangles. Scan the immutable snapshot directly instead of yielding two
+        // Triangle structs per cell and expanding a Bounds six times per cell.
+        struct AreaSummary
+        {
+            internal double area;
+            internal float minUp;
+            internal Vector3 lo,hi;
+            internal bool hasBounds;
+            internal void Include(Vector3 p)
+            {
+                if(!hasBounds){lo=hi=p;hasBounds=true;return;}
+                lo=Vector3.Min(lo,p);hi=Vector3.Max(hi,p);
+            }
+            internal void Add(float mag,float up)
+            {
+                area+=(double)mag*.5;minUp=Mathf.Min(minUp,up/mag);
+            }
+        }
+        internal void Analyze(GrassSourceAnalysis result,float slope,bool allowParallel=true)
+        {
+            // Cache world coordinates, not idealized grid deltas: float rounding
+            // at large world offsets must agree with Point() and the rasterizer.
+            var xs=new float[cells+1];var zs=new float[cells+1];
+            var hx=new int[cells];var hz=new int[cells];
+            int hw=holes.GetLength(1),hh=holes.GetLength(0);
+            for(int i=0;i<=cells;i++)
+            {
+                xs[i]=origin.x+i*dx;zs[i]=origin.z+i*dz;
+                if(i<cells){hx[i]=Mathf.Min(hw-1,i*hw/cells);hz[i]=Mathf.Min(hh-1,i*hh/cells);}
+            }
+            // Fixed row bands make the reduction independent of worker scheduling.
+            // Only managed arrays and numerical value types are touched by workers.
+            const int rowsPerBand=32;
+            var bands=new AreaSummary[(cells+rowsPerBand-1)/rowsPerBand];
+            void Scan(int band)
+            {
+                var summary=new AreaSummary{minUp=1};
+                int begin=band*rowsPerBand,end=Math.Min(cells,begin+rowsPerBand);
+                var lower=new float[cells+1];var upper=new float[cells+1];
+                void ReadRow(int z,float[] row)
+                {for(int x=0;x<=cells;x++)row[x]=origin.y+heights[z,x]*size.y;}
+                ReadRow(begin,lower);
+                for(int z=begin;z<end;z++)
+                {
+                    ReadRow(z+1,upper);
+                    for(int x=0;x<cells;x++)
+                    {
+                        if(!holes[hz[z],hx[x]])continue;
+                        var p=new Vector3(xs[x],lower[x],zs[z]);
+                        var q=new Vector3(xs[x+1],lower[x+1],zs[z]);
+                        var r=new Vector3(xs[x],upper[x],zs[z+1]);
+                        var t=new Vector3(xs[x+1],upper[x+1],zs[z+1]);
+                        var cross=Vector3.Cross(r-p,q-p);float mag=cross.magnitude;
+                        bool first=SilkyGrassBaker.AcceptTriangle(cross,mag,false,slope);
+                        if(first)summary.Add(mag,cross.y);
+                        // Horizontal cells have identical crosses for both faces.
+                        // Reuse the first slope test and magnitude on flat ground.
+                        bool second=first;
+                        if(p.y!=q.y || p.y!=r.y || p.y!=t.y)
+                        {cross=Vector3.Cross(r-q,t-q);mag=cross.magnitude;second=SilkyGrassBaker.AcceptTriangle(cross,mag,false,slope);}
+                        if(second)summary.Add(mag,cross.y);
+                        if(first || second){summary.Include(q);summary.Include(r);}
+                        if(first)summary.Include(p);
+                        if(second)summary.Include(t);
+                    }
+                    var swap=lower;lower=upper;upper=swap;
+                }
+                bands[band]=summary;
+            }
+            int workers=allowParallel && cells>=512?Math.Min(8,Math.Max(1,Environment.ProcessorCount-1)):1;
+            if(workers>1)Parallel.For(0,bands.Length,new ParallelOptions{MaxDegreeOfParallelism=workers},Scan);
+            else for(int i=0;i<bands.Length;i++)Scan(i);
+            // Commit summaries on the editor thread. No changes to the fingerprint
+            // stream, terrain traversal used by placement, or raster sample positions.
+            var total=new AreaSummary{minUp=1};
+            foreach(var band in bands)
+            {
+                if(!band.hasBounds)continue;
+                total.area+=band.area;total.minUp=Mathf.Min(total.minUp,band.minUp);
+                total.Include(band.lo);total.Include(band.hi);
+            }
+            if(total.hasBounds)result.AddTerrainSummary(total.area,total.minUp,total.lo,total.hi);
         }
         // A field samples texel centres only. Avoid constructing heightmap triangles
         // whose XZ cell contains none of them. Test the same centre/bounds math

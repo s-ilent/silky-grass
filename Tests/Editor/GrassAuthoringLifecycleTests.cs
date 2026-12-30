@@ -118,6 +118,47 @@ namespace SilkyGrass.Editor.Tests
             var small=GrassSurfaceField.MakePlan(s,a);Assert.AreEqual(p.Slots,small.Slots);
             Assert.AreEqual(512,s.density);
         }
+        [TestCase(33)]
+        [TestCase(513)]
+        public void TerrainAreaScanMatchesTriangleTraversal(int resolution)
+        {
+            var t=CreateTerrain();var data=t.terrainData;
+            data.heightmapResolution=resolution;data.size=new Vector3(64,16,32);
+            var heights=new float[resolution,resolution];
+            var holes=new bool[resolution-1,resolution-1];
+            for(int z=0;z<resolution;z++)for(int x=0;x<resolution;x++)
+            {
+                heights[z,x]=x<resolution/3?.25f:(x%13)*.02f+(z%7)*.01f;
+                if(x<resolution-1 && z<resolution-1)holes[z,x]=x>0 && (x+z)%11!=0;
+            }
+            data.SetHeights(0,0,heights);data.SetHoles(0,0,holes);
+            var terrain=new GrassTerrainSource(t,new GrassSettings());
+            float slope=Mathf.Cos(50*Mathf.Deg2Rad);
+            double area=0;float minUp=1;bool any=false;
+            Vector3 lo=Vector3.zero,hi=Vector3.zero;
+            foreach(var tri in terrain.Triangles())
+            {
+                var cross=tri.Cross;float mag=cross.magnitude;
+                if(!SilkyGrassBaker.AcceptTriangle(cross,mag,false,slope))continue;
+                area+=(double)mag*.5;minUp=Mathf.Min(minUp,cross.y/mag);
+                var a=Vector3.Min(tri.a,Vector3.Min(tri.b,tri.c));
+                var b=Vector3.Max(tri.a,Vector3.Max(tri.b,tri.c));
+                lo=any?Vector3.Min(lo,a):a;hi=any?Vector3.Max(hi,b):b;any=true;
+            }
+            var serial=new GrassSourceAnalysis();terrain.Analyze(serial,slope,false);
+            var automatic=new GrassSourceAnalysis();terrain.Analyze(automatic,slope);
+            Assert.IsTrue(any);Assert.IsTrue(serial.hasBounds);
+            Assert.AreEqual(area,serial.area,Math.Max(1e-8,area*1e-10));
+            Assert.AreEqual(minUp,serial.minUp,1e-6f);
+            Assert.Less((lo-serial.bounds.min).magnitude,1e-4f);
+            Assert.Less((hi-serial.bounds.max).magnitude,1e-4f);
+            Assert.AreEqual(serial.area,automatic.area);
+            Assert.AreEqual(serial.minUp,automatic.minUp);
+            Assert.AreEqual(serial.bounds,automatic.bounds);
+            data.SetHoles(0,0,new bool[resolution-1,resolution-1]);
+            var empty=new GrassSourceAnalysis();new GrassTerrainSource(t,new GrassSettings()).Analyze(empty,slope);
+            Assert.IsFalse(empty.hasBounds);Assert.AreEqual(0,empty.area);
+        }
         [Test]
         public void FieldTerrainEnumerationSkipsOnlyCellsWithoutSampleCentres()
         {

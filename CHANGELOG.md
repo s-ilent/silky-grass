@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.0-preview.57
+
+- Analyze native terrain snapshots by row bands, reusing horizontal-cell geometry and bounded editor-side parallel work. Preserve full source fingerprinting and placement traversal.
+
 ## 0.31.0-preview.56
 
 - Restore the species preset inspector and eliminate the duplicate grass patch inspector override introduced by the source split.

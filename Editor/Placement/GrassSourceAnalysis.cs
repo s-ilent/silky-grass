@@ -23,6 +23,12 @@ namespace SilkyGrass.Editor
             if(!hasBounds){bounds=new Bounds(a,Vector3.zero);hasBounds=true;}
             bounds.Encapsulate(a);bounds.Encapsulate(b);bounds.Encapsulate(c);
         }
+        internal void AddTerrainSummary(double terrainArea,float terrainMinUp,Vector3 lo,Vector3 hi)
+        {
+            area+=terrainArea;minUp=Mathf.Min(minUp,terrainMinUp);
+            if(hasBounds){lo=Vector3.Min(lo,bounds.min);hi=Vector3.Max(hi,bounds.max);}
+            bounds.SetMinMax(lo,hi);hasBounds=true;
+        }
         internal bool ExceedsCandidateBudget(GrassSettings s) => candidates > s.maxBlades;
 
         // The estimate is an expectation before stochastic rounding and clump thinning.
@@ -172,11 +178,7 @@ namespace SilkyGrass.Editor
                         terrain.WriteFingerprint(w,WriteTexture);
                         WriteLightmap(w,t.lightmapIndex,t.lightmapScaleOffset,subtractive);
                         if(!terrain.Eligible(s))continue;
-                        foreach(var tri in terrain.Triangles())
-                        {
-                            var cross=tri.Cross;float mag=cross.magnitude;
-                            if(SilkyGrassBaker.AcceptTriangle(cross,mag,false,slope))result.AddTriangle(tri.a,tri.b,tri.c,mag,cross.y);
-                        }
+                        terrain.Analyze(result,slope);
                     }
                 }
                 if(s.bakeWindExposure)
