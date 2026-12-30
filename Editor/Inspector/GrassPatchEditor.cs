@@ -292,6 +292,12 @@ namespace SilkyGrass.Editor
                 if(GUILayout.Button(Label("Recheck sources","Explicitly recalculate the estimate, source fingerprint and enabled planting preview. This can take time on large landscapes."),EditorStyles.miniButton))RequestAnalysis();
             if(!analysisPending && !string.IsNullOrEmpty(analysisError))EditorGUILayout.HelpBox(analysisError,MessageType.Warning);
         }
+    }
+    [CustomEditor(typeof(SilkyGrassAuthoring))]
+    public sealed class GrassSystemEditor : GrassPatchEditor { }
+    [CustomEditor(typeof(GrassSpeciesPreset))]
+    public sealed class GrassSpeciesPresetEditor : UnityEditor.Editor
+    {
         internal static void DrawProfile(SerializedProperty p,bool independent=false)
         {
             void Draw(string field,string label,string tip)=>EditorGUILayout.PropertyField(p.FindPropertyRelative(field),new GUIContent(label,tip));

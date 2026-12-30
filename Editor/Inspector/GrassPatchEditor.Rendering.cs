@@ -86,10 +86,4 @@ namespace SilkyGrass.Editor
             }
         }
     }
-    [CustomEditor(typeof(SilkyGrassAuthoring))]
-    public sealed class GrassSystemEditor : GrassPatchEditor { }
-    [CustomEditor(typeof(GrassSpeciesPreset))]
-    public sealed class GrassSpeciesPresetEditor : UnityEditor.Editor
-    {
-    }
 }

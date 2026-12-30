@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.0-preview.56
+
+- Restore the species preset inspector and eliminate the duplicate grass patch inspector override introduced by the source split.
+
 ## 0.31.0-preview.55
 
 - Suppress Scene view picking and selection highlighting on procedural carrier meshes without altering rendering.

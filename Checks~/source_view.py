@@ -95,7 +95,7 @@ def read_source(path, *args, **kwargs):
         # Read partial declarations in their previous logical order; do not hide source changes.
         fragments = [(ROOT / part).read_text().split("namespace SilkyGrass.Editor\n{\n", 1)[1].split("\n    {\n", 1)[1].rsplit("    }\n}\n", 1)[0] for part in PARTS[rel]]
         if path.name == "GrassPatchEditor.cs":
-            pos = text.index("        internal static void DrawProfile(")
+            pos = text.index("    }\n    [CustomEditor(typeof(SilkyGrassAuthoring))]")
         else:
             pos = text.rindex("    }\n}\n")
         text = text[:pos] + "".join(fragments) + text[pos:]

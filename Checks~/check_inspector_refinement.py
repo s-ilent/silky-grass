@@ -7,6 +7,20 @@ I=read_source((P/'Editor/Inspector/GrassPatchEditor.cs'))
 M=read_source((P/'Editor/Inspector/GrassMaterialGUI.cs'))
 L=read_source((P/'Editor/Plants/GrassSpeciesLibrary.cs'))
 class InspectorRefinement(unittest.TestCase):
+    def test_custom_inspector_method_ownership(self):
+        # Check the actual split files, not only the combined historical source view.
+        inspector = (P/'Editor/Inspector/GrassPatchEditor.cs').read_text()
+        split = inspector.split('    [CustomEditor(typeof(SilkyGrassAuthoring))]', 1)
+        self.assertEqual(len(split), 2)
+        self.assertEqual(split[0].count('public override void OnInspectorGUI()'), 1)
+        self.assertNotIn('internal static void DrawProfile(', split[0])
+        self.assertIn('public sealed class GrassSystemEditor : GrassPatchEditor { }', split[1])
+        preset = split[1].split('public sealed class GrassSpeciesPresetEditor : UnityEditor.Editor', 1)[1]
+        self.assertEqual(preset.count('public override void OnInspectorGUI()'), 1)
+        self.assertIn('internal static void DrawProfile(', preset)
+        for part in (P/'Editor/Inspector').glob('GrassPatchEditor.*.cs'):
+            self.assertNotIn('public override void OnInspectorGUI()', part.read_text())
+            self.assertNotIn('class GrassSpeciesPresetEditor', part.read_text())
     def test_header_stable_when_settings_changed(self):
         header=I.split('            // Fixed header layout.',1)[1].split('nextTab=GUILayout.SelectionGrid',1)[0]
         self.assertNotIn('EditorGUILayout.HelpBox(', '\n'.join(l for l in header.splitlines() if not l.strip().startswith('//')))
