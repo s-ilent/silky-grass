@@ -89,3 +89,7 @@ Run in a disposable Unity 2022.3 Built-in project first. Earlier validation cove
 ### Fine blade detail
 
 - For ribbon grass, set Species > Fine blade detail to 0, .5 and 1. Compare the same saved near-view framing, then move back through the near/mid transition and to subpixel coverage. Verify longitudinal midrib contrast and subtle edges, no added emissive/specular lobe, no aliasing or stereo instability; detail disappears at distance. Verify off/on output has identical roots, geometry, depth and shadows. Test mixed explicit-root species, paired field species, triangle records, and a mix with flowers (non-ribbon geometry should remain unchanged). Detail-only surface field rebuild must retain packed texture identity; save/reopen. Profile D3D11 in VR with detail disabled/enabled before recommending a production strength.
+
+### Experimental energy balance
+
+- Compare the same grass in daylight, shadow, dusk and night using Appearance > Energy-balanced lighting. Keep Indirect lighting strength at 1 and use current scene probes when appropriate. Sweep wrap, specular and transmission independently. Verify zero incident light yields zero lighting before fog, with no sun-derived ambient scaling. Verify canopy handoff with Match blade settings. Compare legacy lighting with toggle off; it must remain unchanged. This is approximate angular-mean normalization and lobe budgeting, not a measured energy-conserving leaf BRDF. Artistic transmission shadow override and HDR indirect gain still intentionally allow nonphysical results.

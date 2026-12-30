@@ -751,6 +751,19 @@ namespace SilkyGrass.Editor.Tests
             Assert.IsTrue(patch.FindOutput().GetComponentsInChildren<MeshRenderer>(true).All(r=>r.lightProbeUsage==UnityEngine.Rendering.LightProbeUsage.BlendProbes));
         }
         [Test]
+        public void EnergyBalanceAppearancePersistsAcrossBake()
+        {
+            var patch=Bake();Save();
+            var material=patch.Materials(false)[0];
+            Assert.IsFalse(material.IsKeywordEnabled("WG_ENERGY_BALANCED"));
+            material.SetFloat("_EnergyBalance",1);material.EnableKeyword("WG_ENERGY_BALANCED");
+            GrassMaterialGUI.SaveAppearance(authoring,false,material);
+            Bake();
+            Assert.IsTrue(patch.Materials(false).All(m=>m.IsKeywordEnabled("WG_ENERGY_BALANCED") && m.GetFloat("_EnergyBalance")==1));
+            Save();Reload();patch=GrassSceneAuthoring.OwnedPatch(authoring);
+            Assert.IsTrue(patch.Materials(false).All(m=>m.IsKeywordEnabled("WG_ENERGY_BALANCED")));
+        }
+        [Test]
         public void BladeDetailIsOptInAndDoesNotInvalidatePackedField()
         {
             var s=authoring.settings;

@@ -97,7 +97,7 @@ namespace SilkyGrass.Editor
                 serializedObject.Update();
             }
             if(canopy)
-                if(GUILayout.Button(new GUIContent("Match blade settings","Copy wind direction, speed, frequency, transition fraction and transmission from blade settings."),EditorStyles.miniButton))
+                if(GUILayout.Button(new GUIContent("Match blade settings","Copy wind direction, speed, frequency, transition fraction, transmission and energy balance from blade settings."),EditorStyles.miniButton))
                 {
                     var blade=InspectorMaterials(false).FirstOrDefault();
                     bool temporary=!blade;
@@ -105,7 +105,7 @@ namespace SilkyGrass.Editor
                     {
                         if(temporary){blade=GrassMaterialGUI.Preview(false,RecipeSettings);GrassMaterialGUI.Apply(GrassMaterialGUI.Recipe(AppearanceOwner).blades,blade,RecipeSettings.inheritGroundColor);}
                         Undo.RecordObjects(mats,"Match canopy blade settings");
-                        foreach(var m in mats){m.SetVector("_WindDirection",blade.GetVector("_WindDirection"));foreach(var key in new[]{"_WindSpeed","_WindFrequency","_Transition"})m.SetFloat(key,blade.GetFloat(key));GrassMaterialGUI.CopyTransmission(blade,m);if(live)EditorUtility.SetDirty(m);}
+                        foreach(var m in mats){m.SetVector("_WindDirection",blade.GetVector("_WindDirection"));foreach(var key in new[]{"_WindSpeed","_WindFrequency","_Transition"})m.SetFloat(key,blade.GetFloat(key));GrassMaterialGUI.CopyTransmission(blade,m);if(blade.HasProperty("_EnergyBalance") && m.HasProperty("_EnergyBalance")){m.SetFloat("_EnergyBalance",blade.GetFloat("_EnergyBalance"));if(blade.IsKeywordEnabled("WG_ENERGY_BALANCED"))m.EnableKeyword("WG_ENERGY_BALANCED");else m.DisableKeyword("WG_ENERGY_BALANCED");}if(live)EditorUtility.SetDirty(m);}
                         GrassMaterialGUI.SaveAppearance(AppearanceOwner,canopy,mats[0],inheritGroundColor:inheritGroundColor);serializedObject.Update();
                     }
                     finally{if(temporary && blade)DestroyImmediate(blade);}

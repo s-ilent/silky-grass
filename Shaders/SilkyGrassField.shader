@@ -183,6 +183,7 @@ Shader "Silky Grass/Opaque Surface Field"
         _ProjectedDensityFloor("Minimum projected density multiplier",Range(.25,1))=.5
         _EdgeWidthCompensation("View-dependent width compensation",Range(0,1))=.65
         _TopologyMorph("Topology transition morph",Range(0,1))=1
+        [Toggle(WG_ENERGY_BALANCED)] _EnergyBalance("Energy-balanced lighting (experimental)",Float)=0
         _Wrap("Diffuse wrap",Range(0,1))=.35
         _Ambient("Ambient intensity",Range(0,2))=1
         _RootAO("Root occlusion",Range(0,1))=.25
@@ -202,6 +203,7 @@ Shader "Silky Grass/Opaque Surface Field"
             #pragma shader_feature_local_vertex _ WG_GROUND_LIGHTMAP WG_GROUND_LIGHTMAP_REF WG_GROUND_LIGHTMAP_REF4 WG_GROUND_LIGHTMAP_REF16 WG_GROUND_LIGHTMAP_REF32 WG_GROUND_LIGHTMAP_AFFINE
             #pragma shader_feature_local _ WG_SPECULAR
             #pragma shader_feature_local _ WG_TRANSMISSION
+            #pragma shader_feature_local_vertex _ WG_ENERGY_BALANCED
             #pragma shader_feature_local _ WG_BLADE_DETAIL
             #define SG_FIELD 1
             #pragma shader_feature_local_vertex _ WG_PLANT WG_FIELD_CUSTOM

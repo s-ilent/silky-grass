@@ -455,6 +455,7 @@ namespace SilkyGrass.Editor
                             Bounds drawBounds=ids!=null&&ids.Count>0?BoundsFor(ids.Select(id=>blocks[id])):worldBounds;
                             Vector3 carrierPivot=drawBounds.center;Bounds carrierLocal=drawBounds;carrierLocal.center=Vector3.zero;
                             int count=Mathf.Min(maxBlocks,peak-start);var m=Mat(carrierLabel+"_lod"+lod+"_c"+capacity+"_"+start);
+                            if(lod!=0)m.DisableKeyword("WG_BLADE_DETAIL");
                             m.SetFloat("_BlockCapacity",capacity);m.SetTexture("_Lookup",lookup);m.SetFloat("_LookupWidth",lookup.width);
                             m.SetVector("_Grid",new Vector4(minX*cs,minZ*cs,cs,w));m.SetVector("_GridInfo",new Vector4(h,cellCount,start,0));
                             var mesh=SharedCarrier(lod,count*slots);

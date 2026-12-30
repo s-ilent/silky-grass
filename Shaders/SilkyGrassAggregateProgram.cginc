@@ -68,12 +68,19 @@
                 float3 normal=UnityObjectToWorldNormal(v.normal);
                 float3 lightDir=normalize(UnityWorldSpaceLightDir(world));
                 float ndl=saturate(dot(normal,lightDir));
+                #if defined(WG_ENERGY_BALANCED)
+                o.direct=_LightColor0.rgb*GrassBalancedDiffuse(ndl,0);
+                #else
                 o.direct=_LightColor0.rgb*saturate((ndl+_Wrap)/(1+_Wrap));
+                #endif
                 #if defined(WG_TRANSMISSION)
                 float3 toViewer=ReferenceCamera()-anchor;
                 float3 transmissionView=GrassTransmissionView(toViewer*rsqrt(max(dot(toViewer,toViewer),1e-6)));
                 // An aggregate represents many blade orientations, not a solid leaf.
                 o.transmission=GrassTransmission(transmissionView,lightDir,normal,0);
+                #if defined(WG_ENERGY_BALANCED)
+                o.transmission*=GrassEnergyNonSpecular();
+                #endif
                 #endif
                 o.ambient=GrassAmbient(anchor,v.height.y,normal,normal,0,v.color.a);
                 float tip=saturate(v.height.x/max(v.height.y,.001));

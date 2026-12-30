@@ -25,6 +25,7 @@ namespace SilkyGrass.Editor
                 C("_Variation","Colour variation","Random brightness variation between blades."),
                 C("_RootAO","Root darkening","Darken the base of each blade to suggest occlusion by neighbouring grass.")},
             new[]{
+                C("_EnergyBalance","Energy-balanced lighting (experimental)","Normalize wrapped diffuse, reserve a dielectric reflection budget and share incident light with transmission. Legacy lighting is unchanged when off."),
                 C("_Wrap","Diffuse wrap","Softens directional diffuse lighting around the surface terminator."),
                 C("_Ambient","Indirect lighting strength","Scale Unity ambient or interpolated probes, inherited ground lightmaps and optional Light Volumes. 1 leaves incoming indirect illumination unchanged."),
                 C("_BakedAOInfluence","Baked ambient occlusion","Attenuate ambient lighting using the baked root AO channel."),
@@ -143,7 +144,7 @@ namespace SilkyGrass.Editor
             if(source.IsKeywordEnabled("WG_TRANSMISSION"))target.EnableKeyword("WG_TRANSMISSION");
             else target.DisableKeyword("WG_TRANSMISSION");
         }
-        static readonly string[] AppearanceKeywords={"WG_MIXED_PRECISION","WG_RELATIVE_GEOMETRY","WG_TRANSMISSION","WG_SPECULAR","_LVMODE_REPLACEAMBIENT","_LVMODE_ADDITIVEONLY"};
+        static readonly string[] AppearanceKeywords={"WG_MIXED_PRECISION","WG_RELATIVE_GEOMETRY","WG_TRANSMISSION","WG_SPECULAR","WG_ENERGY_BALANCED","_LVMODE_REPLACEAMBIENT","_LVMODE_ADDITIVEONLY"};
         internal static GrassAppearance Recipe(UnityEngine.Object owner)=>owner is SilkyGrassAuthoring a?a.appearance:((GrassPatch)owner).appearance;
         internal static GrassAppearance.Profile Capture(Material source,GrassAppearance.Profile previous,bool inheritGroundColor)
         {
@@ -233,7 +234,7 @@ namespace SilkyGrass.Editor
                     else if(c.name=="_TransmissionColor")m.SetColor(c.name,source.GetColor(c.name));
                     else m.SetFloat(c.name,source.GetFloat(c.name));
                 }
-                foreach(var k in new[]{"WG_MIXED_PRECISION","WG_RELATIVE_GEOMETRY","WG_TRANSMISSION","WG_SPECULAR"})
+                foreach(var k in new[]{"WG_MIXED_PRECISION","WG_RELATIVE_GEOMETRY","WG_TRANSMISSION","WG_SPECULAR","WG_ENERGY_BALANCED"})
                     if(m.shader.keywordSpace.FindKeyword(k).isValid){if(source.IsKeywordEnabled(k))m.EnableKeyword(k);else m.DisableKeyword(k);}
                 if(m.HasProperty("_LVMode"))
                 {

@@ -18,6 +18,7 @@ Shader "Silky Grass/Opaque Aggregate"
         _GroundColorInfluence("Ground color influence",Range(0,1))=.85
         _BakedAOInfluence("Baked ambient occlusion",Range(0,1))=1
         _Ambient("Ambient intensity",Range(0,2))=1
+        [Toggle(WG_ENERGY_BALANCED)] _EnergyBalance("Energy-balanced lighting (experimental)",Float)=0
         _Wrap("Diffuse wrap",Range(0,1))=.35
         _WindDirection("Wind direction XZ",Vector)=(1,.35,0,0)
         _WindSpeed("Wind speed",Range(0,8))=1.7
@@ -37,6 +38,7 @@ Shader "Silky Grass/Opaque Aggregate"
             #pragma vertex vert
             #pragma fragment frag
             #pragma shader_feature_local _ WG_TRANSMISSION
+            #pragma shader_feature_local_vertex _ WG_ENERGY_BALANCED
             #pragma multi_compile_instancing
             #pragma shader_feature_local_vertex _ WG_AGGREGATE_SPECIES
             #pragma shader_feature_local_vertex _ WG_WIND_EXPOSURE

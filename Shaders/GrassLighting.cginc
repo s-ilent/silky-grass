@@ -10,6 +10,14 @@ float _LVInfluence, _LVSampleHeight, _LVBladeDirectionality, _LVMode;
 #if defined(WG_TRANSMISSION)
 float _TransmissionStrength, _TransmissionDistortion, _TransmissionPower, _TransmissionShadowStrength;
 float4 _TransmissionColor;
+#if defined(WG_ENERGY_BALANCED)
+float GrassTransmissionShare()
+{
+    // Bound the transmitted share to half the incident energy. This is a
+    // stylised thin-leaf split, not a measured spectral leaf BTDF.
+    return .5*saturate(_TransmissionStrength);
+}
+#endif
 float3 GrassTransmissionView(float3 perspectiveView)
 {
     // Unity's view matrix row 2 points toward the camera (view-space forward is -Z).
@@ -22,7 +30,11 @@ float GrassTransmission(float3 viewDir, float3 lightDir, float3 normal, float de
     // Equivalent to dot(V, -(L - distortion*Nf)), with Nf facing the viewer.
     float phase=saturate(-dot(viewDir,lightDir)
         +saturate(_TransmissionDistortion)*saturate(detail)*abs(dot(viewDir,normal)));
+    #if defined(WG_ENERGY_BALANCED)
+    return GrassTransmissionShare()*pow(phase,clamp(_TransmissionPower,.1,10));
+    #else
     return saturate(_TransmissionStrength)*pow(phase,clamp(_TransmissionPower,.1,10));
+    #endif
 }
 #endif
 
@@ -100,6 +112,32 @@ float GrassVegetationSpecular(float3 v, float3 l, float3 n, float3 ground,
     return GrassSpecular(v,l,blended,1-roughnessVariance,fade)*occlusion;
 }
 // SG_SPECULAR_FILTERED_END
+#endif
+
+#if defined(WG_ENERGY_BALANCED)
+float GrassEnergyNonSpecular()
+{
+    #if defined(WG_SPECULAR)
+    // Cosine-weighted hemispherical mean of the existing dielectric Schlick
+    // Fresnel term: F0+(1-F0)/21. Reserve this approximate reflection budget.
+    return 1-.085714286*saturate(_SpecularStrength);
+    #else
+    return 1;
+    #endif
+}
+float GrassBalancedDiffuse(float ndl,float detail)
+{
+    // Mean unwrapped clamped cosine over the sphere is .25, and the mean
+    // absolute cosine is .5. Preserve the mean of their LOD blend under wrap,
+    // rather than injecting extra irradiance around the terminator.
+    float mean4=1+saturate(detail);
+    float wrap=saturate(_Wrap);
+    float diffuse=saturate((saturate(ndl)+wrap)*mean4/(mean4+4*wrap));
+    #if defined(WG_TRANSMISSION)
+    diffuse*=1-GrassTransmissionShare();
+    #endif
+    return diffuse*GrassEnergyNonSpecular();
+}
 #endif
 
 // Optional optical blade detail. Contrast only, never an emissive term or
@@ -373,7 +411,11 @@ float3 GrassAmbient(float3 root, float height, float3 groundNormal,
             // Symmetric two-sided approximation, not energy-conserving BTDF.
             float3 front = LightVolumeEvaluate(bladeNormal,L0,L1r,L1g,L1b);
             float3 back = LightVolumeEvaluate(-bladeNormal,L0,L1r,L1g,L1b);
+            #if defined(WG_ENERGY_BALANCED)
+            volume = lerp(volume,max(0,.5*(front+back)),directionality);
+            #else
             volume = lerp(volume,max(0,max(front,back)),directionality);
+            #endif
         }
         irradiance = additiveMode ? probe + volume*influence : lerp(probe,volume,influence);
         // SG_BAKED_LIGHT_LV_BEGIN
@@ -382,6 +424,9 @@ float3 GrassAmbient(float3 root, float height, float3 groundNormal,
         #endif
         // SG_BAKED_LIGHT_LV_END
     }
+    #endif
+    #if defined(WG_ENERGY_BALANCED)
+    irradiance*=GrassEnergyNonSpecular();
     #endif
     return irradiance*_Ambient*lerp(1,ao,saturate(_BakedAOInfluence));
 }

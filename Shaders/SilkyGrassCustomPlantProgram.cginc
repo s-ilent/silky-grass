@@ -283,7 +283,11 @@
                 half ndl=lerp(saturate(dot(groundNormal,lightDir)),abs(dot(n,lightDir)),detail);
                 half diffuse=saturate((ndl+_Wrap)/(1+_Wrap));
                 #endif
+                #if defined(WG_ENERGY_BALANCED)
+                o.direct=_LightColor0.rgb*GrassBalancedDiffuse(ndl,detail);
+                #else
                 o.direct=_LightColor0.rgb*diffuse;
+                #endif
                 #if defined(WG_TRANSMISSION)
                 // Reuse the stereo-stable root-to-reference-camera direction. Orthographic
                 // views instead use the actual rendering camera's constant view direction.
@@ -292,6 +296,9 @@
                 // approximation uses the same pure forward-scattering lobe.
                 float transmissionDetail=detail*(1-FadeBefore(d,_Distances.z));
                 o.transmission=GrassTransmission(transmissionView,lightDir,n,transmissionDetail);
+                #if defined(WG_ENERGY_BALANCED)
+                o.transmission*=GrassEnergyNonSpecular();
+                #endif
                 #endif
                 #if defined(WG_SPECULAR)
                 // SG_SPECULAR_FILTERED_BEGIN

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.31.0-preview.70
+
+- Add experimental opt-in energy-balanced lighting across all representations. Normalize wrapped diffuse to preserve the unwrapped angular mean, bound the shared diffuse/transmission budget, reserve an approximate dielectric specular budget, and average the two-sided Light Volumes response. No sun-intensity compensation or shadow/placement changes; legacy shading remains the default. Appearance settings persist on rebuild and can be copied to canopy.
+- Strip fine blade detail from non-near explicit camera carrier materials as well as procedural field/triangle materials.
+
 ## 0.31.0-preview.69
 
 - Add optional species-authored fine ribbon blade detail: longitudinal midrib contrast and edge shading, with near-LOD and projected-width fade. No extra texture fetch, root storage, shadow pass changes or work in disabled shader variants. Surface-field detail-only rebuilds reuse packed placement.
