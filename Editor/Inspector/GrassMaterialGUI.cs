@@ -12,7 +12,8 @@ namespace SilkyGrass.Editor
         sealed class Control
         {
             public readonly string name,label,tip;
-            public Control(string n,string l,string t){name=n;label=l;tip=t;}
+            public readonly GUIContent content;
+            public Control(string n,string l,string t){name=n;label=l;tip=t;content=new GUIContent(l,t);}
         }
         static Control C(string n,string l,string t)=>new Control(n,l,t);
         static readonly Control[][] Groups={
@@ -70,12 +71,24 @@ namespace SilkyGrass.Editor
                 C("_RelativeGeometry","Camera-relative projection","Experimental projection that retains local blade offsets at large world coordinates.")}
         };
         static readonly string[] Headings={"Colour","Lighting","Wind","Detail"};
+        static readonly HashSet<string> KnownProperties=new HashSet<string>(Groups.SelectMany(g=>g).Select(c=>c.name));
         public override void OnGUI(MaterialEditor materialEditor,MaterialProperty[] properties)=>Draw(materialEditor,properties,false);
         static bool Available(MaterialProperty p)=>p!=null && (p.flags&MaterialProperty.PropFlags.HideInInspector)==0;
         internal static void Draw(MaterialEditor editor,MaterialProperty[] props,bool patch,bool inheritGroundColor=true)
         {
             var materials=editor.targets.OfType<Material>().ToArray();
-            bool AnyKeyword(string k)=>materials.Any(m=>m.IsKeywordEnabled(k));
+            var propertyByName=new Dictionary<string,MaterialProperty>(props.Length,StringComparer.Ordinal);
+            foreach(var prop in props)if(prop!=null)propertyByName[prop.name]=prop;
+            var keywords=new Dictionary<string,bool>(StringComparer.Ordinal);
+            bool AnyKeyword(string k)
+            {
+                if(!keywords.TryGetValue(k,out bool enabled))
+                {
+                    enabled=materials.Any(m=>m.IsKeywordEnabled(k));
+                    keywords.Add(k,enabled);
+                }
+                return enabled;
+            }
             for(int group=0;group<Groups.Length;group++)
             {
                 bool displayed=false;
@@ -83,8 +96,7 @@ namespace SilkyGrass.Editor
                 {
                     if((patch||AnyKeyword("WG_FIELD_PAIR")) && (field.name=="_RootColor"||field.name=="_TipColor"))continue;
                     if(field.name=="_TransmissionDistortion" && materials.All(m=>m.shader.name.IndexOf("Aggregate",StringComparison.Ordinal)>=0))continue;
-                    var p=props.FirstOrDefault(x=>x.name==field.name);
-                    if(!Available(p))continue;
+                    if(!propertyByName.TryGetValue(field.name,out var p)||!Available(p))continue;
                     if(!displayed)
                     {
                         if(group>0)EditorGUILayout.Space(10);
@@ -103,15 +115,19 @@ namespace SilkyGrass.Editor
                     using(new EditorGUI.DisabledScope(inactive))
                     {
                         EditorGUI.BeginChangeCheck();
-                        editor.ShaderProperty(p,new GUIContent(field.label,field.tip));
-                        if(EditorGUI.EndChangeCheck()&&field.name=="_LVMode")foreach(var m in materials)GrassLightVolumes.SpecializeMode(m);
+                        editor.ShaderProperty(p,field.content);
+                        if(EditorGUI.EndChangeCheck())
+                        {
+                            // A toggle drawer can change keywords in the same event.
+                            keywords.Clear();
+                            if(field.name=="_LVMode")foreach(var m in materials)GrassLightVolumes.SpecializeMode(m);
+                        }
                     }
                 }
                 if(group==0 && displayed && (patch || AnyKeyword("WG_FIELD_PAIR")))EditorGUILayout.LabelField("Base colours are set in Species. Rebuild to apply species changes.",EditorStyles.wordWrappedMiniLabel);
             }
             // Future public properties must still be discoverable until deliberately grouped.
-            var known=new HashSet<string>(Groups.SelectMany(g=>g).Select(c=>c.name));
-            var remaining=props.Where(p=>Available(p)&&!known.Contains(p.name)).ToArray();
+            var remaining=props.Where(p=>Available(p)&&!KnownProperties.Contains(p.name)).ToArray();
             if(remaining.Length>0)
             {
                 EditorGUILayout.Space(10);EditorGUILayout.LabelField("Other",EditorStyles.boldLabel);

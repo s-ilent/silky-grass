@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.0-preview.60
+
+- Reuse validated ownership across passive Inspector events; refresh on input, link changes and editor invalidation. Consolidate generated asset and material diagnostics in a single cached traversal.
+- Avoid serializing placement and paint data to draw appearance previews. Cache pending-generation output validation on passive events, retaining validation on input and invalidation. Index material properties and memoize keyword queries within each draw.
+- Cache Scene view bounds target references and read live bounds when drawing. Avoid redundant Scene view repaints when stopping an already idle brush.
+
 ## 0.31.0-preview.59
 
 - Avoid GlobalObjectId lookups when displaying an unbuilt grass component, reuse scene-open state within the Inspector GUI pass, and bypass passive Scene view callbacks when no authoring tool is enabled. Add profiling markers for Inspector GUI, ownership resolution and active Scene tools.

@@ -62,7 +62,7 @@ namespace SilkyGrass.Editor
                 using(new EditorGUI.DisabledScope(true))EditorGUILayout.ObjectField("Grass data",Patch,typeof(GrassPatch),false);
                 if(Patch && GUILayout.Button("Show grass data in Project"))EditorGUIUtility.PingObject(Patch);
             }
-            if(Patch && Patch.PendingSceneSave)
+            if(Patch && PendingSave)
             {
                 EditorGUILayout.HelpBox(Patch.cleanupNote??"Previous data is retained until the scene is saved and reference checks pass.",MessageType.Info);
                 using(new EditorGUI.DisabledScope(!Patch.SceneIsOpen || SceneManager.GetActiveScene().isDirty))
@@ -71,12 +71,12 @@ namespace SilkyGrass.Editor
             if(!HasBake){EditorGUILayout.LabelField("Nothing built yet.");return;}
             EditorGUILayout.LabelField("Built placement",TriangleBake?"Triangle records":FieldBake?"Surface field":"Explicit roots");
             EditorGUILayout.LabelField(TriangleBake?"Triangle records":FieldBake?"Occupied field samples":"Blocks",Patch.blockCount.ToString("N0"));
-            EditorGUILayout.LabelField("Meshes",Patch.generated.OfType<Mesh>().Count().ToString("N0"));
-            EditorGUILayout.LabelField("Textures",Patch.generated.OfType<Texture2D>().Count().ToString("N0"));
-            EditorGUILayout.LabelField("Materials",Patch.generated.OfType<Material>().Count().ToString("N0"));
+            EditorGUILayout.LabelField("Meshes",generatedMeshCount.ToString("N0"));
+            EditorGUILayout.LabelField("Textures",generatedTextureCount.ToString("N0"));
+            EditorGUILayout.LabelField("Materials",generatedMaterialCount.ToString("N0"));
             if(GUILayout.Button("Select grass in scene"))Run(()=>{var go=Patch.FindOutput();if(!go)throw new InvalidOperationException("Generated grass not found. Rebuild to recreate it.");Selection.activeGameObject=go;EditorGUIUtility.PingObject(go);});
             if(GUILayout.Button("Select blade materials"))Selection.objects=Patch.Materials(false);
-            using(new EditorGUI.DisabledScope(Patch.Materials(true).Length==0))if(GUILayout.Button("Select canopy materials"))Selection.objects=Patch.Materials(true);
+            using(new EditorGUI.DisabledScope(InspectorMaterials(true).Length==0))if(GUILayout.Button("Select canopy materials"))Selection.objects=Patch.Materials(true);
             EditorGUILayout.LabelField("Generated data is stored inside this patch. Save the scene after rebuilding or removing grass to release previous data.",EditorStyles.wordWrappedLabel);
             if(Authoring || !Patch.SceneManaged)
             {

@@ -32,11 +32,30 @@ namespace SilkyGrass.Editor
 
         SilkyGrassAuthoring Authoring => target as SilkyGrassAuthoring;
         GrassPatch ResolvePatch() => Authoring ? GrassSceneAuthoring.OwnedPatch(Authoring) : target as GrassPatch;
-        // GlobalObjectId resolution is not a cheap property getter. Resolve once
-        // per GUI pass, not once for every label and property access.
-        bool drawingInspector,guiOpen;
-        GrassPatch guiPatch;
+        // Passive GUI events reuse ownership until an actual change. Commands
+        // and input events still resolve ownership against the current scene.
+        bool drawingInspector,guiOpen,ownershipValid;
+        GrassPatch guiPatch,ownedSnapshot;
+        Object ownedLink;
+        string ownedScenePath;
+        int ownedSceneHandle;
         GrassPatch Patch => drawingInspector ? guiPatch : ResolvePatch();
+        static bool PassiveGuiEvent(EventType type) =>
+            type==EventType.Layout || type==EventType.Repaint || type==EventType.MouseMove;
+        GrassPatch ResolveInspectorPatch()
+        {
+            if(!Authoring)return target as GrassPatch;
+            var scene=Authoring.gameObject.scene;
+            var link=Authoring.outputAsset;
+            if(!ownershipValid || ownedLink!=link || ownedSceneHandle!=scene.handle ||
+                ownedScenePath!=scene.path || !PassiveGuiEvent(Event.current.type))
+            {
+                ownedSnapshot=ResolvePatch();
+                ownedLink=link;ownedScenePath=scene.path;ownedSceneHandle=scene.handle;
+                ownershipValid=true;
+            }
+            return ownedSnapshot;
+        }
         static readonly ProfilerMarker inspectorMarker = new ProfilerMarker("Silky Grass.Inspector.GUI");
         static readonly ProfilerMarker ownershipMarker = new ProfilerMarker("Silky Grass.Inspector.Ownership");
         static readonly ProfilerMarker sceneToolsMarker = new ProfilerMarker("Silky Grass.SceneTools");
@@ -44,7 +63,7 @@ namespace SilkyGrass.Editor
         const double InspectorRefreshInterval = .5;
         static readonly ProfilerMarker statusMarker = new ProfilerMarker("Silky Grass.Inspector.Status");
         static readonly ProfilerMarker sourceSummaryMarker = new ProfilerMarker("Silky Grass.Inspector.SourceSummary");
-        bool statusDirty=true, statusValid, cachedSettingsChanged, cachedFieldBake, cachedTriangleBake;
+        bool statusDirty=true, statusValid, cachedSettingsChanged;
         GrassPatch statusPatch;
         bool statusHasBake;
         string cachedBlocker;
@@ -53,6 +72,54 @@ namespace SilkyGrass.Editor
         double nextSummaryRefresh;
         int sourceMeshCount, sourceTerrainCount;
         bool sourceUnreadable;
+        bool generatedValid,generatedHasBake,generatedPendingSave;
+        GrassPatch generatedPatch;
+        Object[] generatedAssets,retiredAssets;
+        int generatedMeshCount,generatedTextureCount,generatedMaterialCount;
+        Material[] generatedBlades=Array.Empty<Material>(),generatedCanopy=Array.Empty<Material>();
+        bool generatedField,generatedTriangles;
+        void RefreshGeneratedSnapshot()
+        {
+            var patch=Patch;
+            var assets=patch?patch.generated:null;
+            var retired=patch?patch.retired:null;
+            if(generatedValid && generatedPatch==patch &&
+                ReferenceEquals(generatedAssets,assets) && ReferenceEquals(retiredAssets,retired))return;
+            generatedPatch=patch;generatedAssets=assets;retiredAssets=retired;
+            generatedHasBake=false;generatedPendingSave=false;
+            generatedMeshCount=generatedTextureCount=generatedMaterialCount=0;
+            generatedField=generatedTriangles=false;
+            var blades=new List<Material>();
+            var canopy=new List<Material>();
+            foreach(var asset in assets??Array.Empty<Object>())
+            {
+                if(!asset)continue;
+                generatedHasBake=true;
+                if(asset is Mesh)generatedMeshCount++;
+                else if(asset is Texture2D)generatedTextureCount++;
+                else if(asset is Material material)
+                {
+                    generatedMaterialCount++;
+                    if(!material.shader)continue;
+                    if(material.shader.name.IndexOf("Aggregate",StringComparison.Ordinal)>=0)canopy.Add(material);
+                    else blades.Add(material);
+                    generatedField|=GrassSurfaceField.IsMaterial(material);
+                    generatedTriangles|=GrassTrianglePlacement.IsMaterial(material);
+                }
+            }
+            if(retired!=null)foreach(var asset in retired)if(asset){generatedPendingSave=true;break;}
+            generatedBlades=blades.ToArray();generatedCanopy=canopy.ToArray();
+            generatedValid=true;
+        }
+        Material[] InspectorMaterials(bool canopy)
+        {
+            RefreshGeneratedSnapshot();
+            return canopy?generatedCanopy:generatedBlades;
+        }
+        bool PendingSave
+        {
+            get{RefreshGeneratedSnapshot();return generatedPendingSave;}
+        }
         // Expensive recipe serialization, asset/material enumeration and source
         // hierarchy counts are display snapshots, not build validation.
         void RefreshInspectorStatus(bool hasBake)
@@ -66,8 +133,6 @@ namespace SilkyGrass.Editor
                 bool dataOnly=!Authoring && Patch && Patch.SceneManaged;
                 cachedSettingsChanged=!dataOnly && hasBake && (Authoring?GrassSceneAuthoring.SettingsChanged(Authoring,Patch):Patch.SettingsChanged);
                 cachedBlocker=dataOnly?null:BuildBlocker;
-                cachedFieldBake=hasBake && (Patch.generated??Array.Empty<Object>()).OfType<Material>().Any(GrassSurfaceField.IsMaterial);
-                cachedTriangleBake=hasBake && (Patch.generated??Array.Empty<Object>()).OfType<Material>().Any(GrassTrianglePlacement.IsMaterial);
                 statusDirty=false;statusValid=true;nextStatusRefresh=now+InspectorRefreshInterval;
             }
         }
@@ -88,6 +153,7 @@ namespace SilkyGrass.Editor
         void InvalidateInspectorSnapshots(bool immediate=false)
         {
             statusDirty=true;summaryDirty=true;
+            ownershipValid=false;generatedValid=false;appearanceOutputValid=false;boundsDirty=true;
             if(immediate){statusValid=false;summaryValid=false;}
         }
         GrassSettings RecipeSettings => Authoring ? Authoring.settings : Patch.settings;
@@ -96,7 +162,10 @@ namespace SilkyGrass.Editor
         GameObject[] ResolvedObjects(bool shelter) => Authoring ? GrassSceneAuthoring.Objects(Authoring,shelter) :
             (shelter?Patch.shelterIds:Patch.surfaceIds).Select(GrassPatch.Resolve).ToArray();
         GameObject[] ResolvedExclusions => Authoring ? Authoring.exclusions??Array.Empty<GameObject>() : (Patch.exclusionIds??Array.Empty<string>()).Select(GrassPatch.Resolve).ToArray();
-        bool HasBake => Patch && Patch.HasBake;
+        bool HasBake
+        {
+            get{RefreshGeneratedSnapshot();return generatedHasBake;}
+        }
         bool IncludeChildren => Authoring ? Authoring.includeChildren : Patch.includeChildren;
         string BuildBlocker => Authoring ? GrassSceneAuthoring.BuildBlocker(Authoring) :
             !Patch.SceneIsOpen ? "Open the patch's saved scene to build." : Patch.surfaceIds.Length==0 ? "Add a planting surface to build." :
@@ -200,36 +269,73 @@ namespace SilkyGrass.Editor
             if(!target||!IsOpen||EditorApplication.isPlayingOrWillChangePlaymode)return;
             using(sceneToolsMarker.Auto())DrawActiveSceneTools(view);
         }
+        bool boundsDirty=true;
+        int boundsTab=-1;
+        readonly List<Renderer> plantingBounds=new List<Renderer>();
+        readonly List<Terrain> terrainBounds=new List<Terrain>();
+        readonly List<Renderer> blockerBounds=new List<Renderer>();
+        readonly List<BoxCollider> boxBounds=new List<BoxCollider>();
+        readonly List<Renderer> shelterBounds=new List<Renderer>();
+        void RefreshBoundsTargets()
+        {
+            if(!boundsDirty && boundsTab==tab)return;
+            plantingBounds.Clear();terrainBounds.Clear();blockerBounds.Clear();boxBounds.Clear();shelterBounds.Clear();
+            var surfaces=ResolvedObjects(false);
+            foreach(var filter in GrassPatch.Filters(surfaces,IncludeChildren))
+                if(filter.TryGetComponent<Renderer>(out var renderer))plantingBounds.Add(renderer);
+            terrainBounds.AddRange(GrassPatch.Terrains(surfaces,IncludeChildren));
+            if(tab==0)
+                foreach(var go in ResolvedExclusions.Where(g=>g))
+                {
+                    var models=GrassModelBlockers.Filters(go);
+                    if(models.Length>0)
+                    {
+                        foreach(var filter in models)
+                            if(filter.TryGetComponent<MeshRenderer>(out var blocker))blockerBounds.Add(blocker);
+                    }
+                    else boxBounds.AddRange(go.GetComponents<BoxCollider>());
+                }
+            if(tab==2 && RecipeSettings.bakeWindExposure)
+                foreach(var go in ResolvedObjects(true).Where(g=>g))
+                    shelterBounds.AddRange(go.GetComponentsInChildren<MeshRenderer>(false));
+            boundsDirty=false;boundsTab=tab;
+        }
+        static void DrawRendererBounds(List<Renderer> renderers)
+        {
+            foreach(var renderer in renderers)if(renderer)
+            {
+                var bounds=renderer.bounds;
+                Handles.DrawWireCube(bounds.center,bounds.size);
+            }
+        }
         void DrawActiveSceneTools(SceneView view)
         {
             if(brushMode!=0)DrawBrush(view);
             if(Event.current.type!=EventType.Repaint)return;
             if(showPreview && !analysisPending)plantingPreview?.Draw();
             if(!showBounds)return;
+            RefreshBoundsTargets();
             var old=Handles.color;
             try
             {
                 Handles.color=new Color(.35f,.85f,.4f,.85f);
-                foreach(var f in GrassPatch.Filters(ResolvedObjects(false),IncludeChildren))
-                {var r=f.GetComponent<Renderer>();if(r)Handles.DrawWireCube(r.bounds.center,r.bounds.size);}
-                foreach(var t in GrassPatch.Terrains(ResolvedObjects(false),IncludeChildren))
-                {var size=t.terrainData.size;Handles.DrawWireCube(t.GetPosition()+size*.5f,size);}
+                DrawRendererBounds(plantingBounds);
+                foreach(var terrain in terrainBounds)if(terrain && terrain.terrainData)
+                {
+                    var size=terrain.terrainData.size;
+                    Handles.DrawWireCube(terrain.GetPosition()+size*.5f,size);
+                }
                 if(tab==0)
                 {
                     Handles.color=new Color(.95f,.35f,.25f,.9f);
-                    foreach(var go in ResolvedExclusions.Where(g=>g))
-                    {
-                        var models=GrassModelBlockers.Filters(go);
-                        if(models.Length>0)foreach(var f in models){var r=f.GetComponent<MeshRenderer>();Handles.DrawWireCube(r.bounds.center,r.bounds.size);}
-                        else foreach(var box in go.GetComponents<BoxCollider>())
-                            using(new Handles.DrawingScope(box.transform.localToWorldMatrix))Handles.DrawWireCube(box.center,box.size);
-                    }
+                    DrawRendererBounds(blockerBounds);
+                    foreach(var box in boxBounds)if(box)
+                        using(new Handles.DrawingScope(box.transform.localToWorldMatrix))Handles.DrawWireCube(box.center,box.size);
                 }
-                if(tab==2&&RecipeSettings.bakeWindExposure)
+                if(tab==2)
                 {
                     Handles.color=new Color(1,.65f,.22f,.85f);
-                    foreach(var g in ResolvedObjects(true).Where(g=>g))
-                        foreach(var r in g.GetComponentsInChildren<MeshRenderer>(false))Handles.DrawWireCube(r.bounds.center,r.bounds.size);
+                    DrawRendererBounds(shelterBounds);
                 }
             }
             finally{Handles.color=old;}
@@ -267,7 +373,7 @@ namespace SilkyGrass.Editor
         {
             using(inspectorMarker.Auto())
             {
-                using(ownershipMarker.Auto())guiPatch=ResolvePatch();
+                using(ownershipMarker.Auto())guiPatch=ResolveInspectorPatch();
                 drawingInspector=true;
                 try
                 {
@@ -301,8 +407,8 @@ namespace SilkyGrass.Editor
             string blocker=cachedBlocker;
             bool legacy=hasBake && string.IsNullOrEmpty(Patch.bakedSourceFingerprint);
             bool sourcesChanged=hasBake && !analysisPending && !analysisStale && analysis!=null && !legacy && analysis.fingerprint!=Patch.bakedSourceFingerprint;
-            string status=blocker!=null?"Cannot build":!hasBake?"Not built":settingsChanged||sourcesChanged||legacy?"Rebuild needed":analysisPending?"Checking sources":Patch.PendingSceneSave?"Save scene":"Built";
-            string statusTip=blocker??(!hasBake?"Build to generate grass from the current planting recipe.":settingsChanged?"Placement settings changed. Rebuild to update the grass.":legacy?"This bake predates source tracking. Rebuild once to establish a baseline.":sourcesChanged?"Planting geometry, ground appearance, placement masks, exclusions or wind shelter changed. Rebuild to update the grass.":analysisPending?"Checking source changes.":Patch.PendingSceneSave?"Save the scene to release previous grass data.":analysis==null||analysisStale?analysisError??"Grass is built. Sources have not been rechecked since the last change notification; use Recheck sources in Placement to verify them.":"The current planting recipe and generated data.");
+            string status=blocker!=null?"Cannot build":!hasBake?"Not built":settingsChanged||sourcesChanged||legacy?"Rebuild needed":analysisPending?"Checking sources":PendingSave?"Save scene":"Built";
+            string statusTip=blocker??(!hasBake?"Build to generate grass from the current planting recipe.":settingsChanged?"Placement settings changed. Rebuild to update the grass.":legacy?"This bake predates source tracking. Rebuild once to establish a baseline.":sourcesChanged?"Planting geometry, ground appearance, placement masks, exclusions or wind shelter changed. Rebuild to update the grass.":analysisPending?"Checking source changes.":PendingSave?"Save the scene to release previous grass data.":analysis==null||analysisStale?analysisError??"Grass is built. Sources have not been rechecked since the last change notification; use Recheck sources in Placement to verify them.":"The current planting recipe and generated data.");
             EditorGUILayout.LabelField("Last bake",hasBake?$"{((FieldBake||TriangleBake)?"~":"")}{Patch.rootCount:N0} blades · {Patch.rendererCount:N0} renderers":"Not built");
             EditorGUILayout.LabelField(new GUIContent("Status",statusTip),new GUIContent(status,statusTip));
             EditorGUILayout.Space(10);
@@ -335,7 +441,7 @@ namespace SilkyGrass.Editor
             if(tab==0)DrawPreviewStatus();
             // Variable-height notices are below the editable controls, never above them.
             if(blocker!=null)EditorGUILayout.HelpBox(blocker,MessageType.Info);
-            if(Patch && Patch.PendingSceneSave && tab!=5)EditorGUILayout.HelpBox(Patch.cleanupNote??"Previous grass data is retained until the scene is saved and reference checks pass.",MessageType.Info);
+            if(Patch && PendingSave && tab!=5)EditorGUILayout.HelpBox(Patch.cleanupNote??"Previous grass data is retained until the scene is saved and reference checks pass.",MessageType.Info);
             if(Authoring && Authoring.outputAsset && !Patch)
                 EditorGUILayout.HelpBox("The saved grass data link needs verification. Build will try to recover this system’s existing data before asking for a new asset. Data owned by another system is protected.",MessageType.Info);
             if(!string.IsNullOrEmpty(error))EditorGUILayout.HelpBox(error,MessageType.Error);
@@ -367,8 +473,8 @@ namespace SilkyGrass.Editor
             if(!analysisPending && !string.IsNullOrEmpty(plantingPreviewError))EditorGUILayout.HelpBox(plantingPreviewError,MessageType.Warning);
             if(HasBake)EditorGUILayout.LabelField("Hide the existing grass using Scene visibility to compare the preview.",EditorStyles.wordWrappedMiniLabel);
         }
-        bool TriangleBake=>cachedTriangleBake;
-        bool FieldBake=>cachedFieldBake;
+        bool TriangleBake{get{RefreshGeneratedSnapshot();return generatedTriangles;}}
+        bool FieldBake{get{RefreshGeneratedSnapshot();return generatedField;}}
         void DrawEstimate()
         {
             Heading("Estimated build");

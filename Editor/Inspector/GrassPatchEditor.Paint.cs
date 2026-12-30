@@ -30,7 +30,9 @@ namespace SilkyGrass.Editor
         }
         void StopBrush()
         {
-            CancelBrushStroke();brushMode=0;InvalidateBrushPicker();SceneView.RepaintAll();
+            bool wasActive=brushMode!=0 || brushControl!=0;
+            CancelBrushStroke();brushMode=0;InvalidateBrushPicker();
+            if(wasActive)SceneView.RepaintAll();
         }
         // Placement tab paints the whole mixture; Species tab paints the selected entry.
         bool SpeciesBrush=>tab==1;

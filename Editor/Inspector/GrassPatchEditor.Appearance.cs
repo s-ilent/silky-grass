@@ -25,10 +25,35 @@ namespace SilkyGrass.Editor
             EditorGUILayout.LabelField("Wind speed, strength and direction can be adjusted in Appearance.",EditorStyles.wordWrappedMiniLabel);
         }
         Object AppearanceOwner => Authoring ? (Object)Authoring : Patch;
+        bool appearanceOutputValid;
+        GrassPatch appearanceOutputPatch;
+        Object[] appearanceOutputAssets;
+        string appearanceOutputError;
+        static readonly Unity.Profiling.ProfilerMarker appearanceCheckMarker =
+            new Unity.Profiling.ProfilerMarker("Silky Grass.Inspector.AppearanceOutput");
+        string CheckAppearanceOutput()
+        {
+            var patch=Patch;
+            if(!appearanceOutputValid || appearanceOutputPatch!=patch ||
+                !ReferenceEquals(appearanceOutputAssets,patch.generated) || !PassiveGuiEvent(Event.current.type))
+            {
+                using(appearanceCheckMarker.Auto())
+                {
+                    try{appearanceOutputError=patch.OutputIsCurrent(patch.FindOutput())?null:"The scene contains an earlier bake. Rebuild before editing the current materials.";}
+                    catch(Exception ex){appearanceOutputError=ex.Message;}
+                    appearanceOutputPatch=patch;appearanceOutputAssets=patch.generated;appearanceOutputValid=true;
+                }
+            }
+            return appearanceOutputError;
+        }
         Material AppearancePreview(bool canopy)
         {
             var recipe=GrassMaterialGUI.Recipe(AppearanceOwner).Get(canopy);
-            string key=canopy+"/"+JsonUtility.ToJson(recipe)+"/"+JsonUtility.ToJson(RecipeSettings);
+            var settings=RecipeSettings;
+            // Preview() only consumes these switches. Painted stamps, planting
+            // geometry and species data have no effect on the preview material.
+            string key=canopy+"/"+JsonUtility.ToJson(recipe)+"/"+settings.useLightVolumes+"/"+settings.inheritGroundColor+
+                "/"+settings.bakeWindExposure+"/"+settings.interactiveDeformation+"/"+settings.inheritSurfaceNormal;
             if(previewMaterial && previewKey==key)return previewMaterial;
             var fresh=GrassMaterialGUI.Preview(canopy,RecipeSettings);
             GrassMaterialGUI.Apply(recipe,fresh,RecipeSettings.inheritGroundColor);
@@ -46,14 +71,14 @@ namespace SilkyGrass.Editor
         }
         void Appearance()
         {
-            if(HasBake && Patch.PendingSceneSave && IsOpen)
+            if(HasBake && PendingSave && IsOpen)
             {
-                try{if(!Patch.OutputIsCurrent(Patch.FindOutput())){EditorGUILayout.HelpBox("The scene contains an earlier bake. Rebuild before editing the current materials.",MessageType.Warning);return;}}
-                catch(Exception ex){EditorGUILayout.HelpBox(ex.Message,MessageType.Warning);return;}
+                string issue=CheckAppearanceOutput();
+                if(issue!=null){EditorGUILayout.HelpBox(issue,MessageType.Warning);return;}
             }
             appearanceTarget=GUILayout.Toolbar(appearanceTarget,new[]{"Blades","Distant canopy"});
             bool canopy=appearanceTarget==1;
-            var mats=HasBake?Patch.Materials(canopy):Array.Empty<Material>();
+            var mats=InspectorMaterials(canopy);
             bool live=mats.Length>0;
             if(!live)
             {
@@ -74,7 +99,7 @@ namespace SilkyGrass.Editor
             if(canopy)
                 if(GUILayout.Button(new GUIContent("Match blade settings","Copy wind direction, speed, frequency, transition fraction and transmission from blade settings."),EditorStyles.miniButton))
                 {
-                    var blade=HasBake?Patch.Materials(false).FirstOrDefault():null;
+                    var blade=InspectorMaterials(false).FirstOrDefault();
                     bool temporary=!blade;
                     try
                     {

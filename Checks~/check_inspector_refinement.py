@@ -45,6 +45,24 @@ class InspectorRefinement(unittest.TestCase):
         self.assertLess(scene.index('if(brushMode==0 && !showPreview && !showBounds)return;'),scene.index('!IsOpen'))
         self.assertIn('Silky Grass.Inspector.GUI',source)
         self.assertIn('Silky Grass.Inspector.Ownership',source)
+    def test_passive_editor_work_is_cached(self):
+        source = (P/'Editor/Inspector/GrassPatchEditor.cs').read_text()
+        appearance = (P/'Editor/Inspector/GrassPatchEditor.Appearance.cs').read_text()
+        output = (P/'Editor/Inspector/GrassPatchEditor.Rendering.cs').read_text()
+        ownership = source.split('GrassPatch ResolveInspectorPatch()',1)[1].split('static readonly ProfilerMarker',1)[0]
+        self.assertIn('!PassiveGuiEvent(Event.current.type)',ownership)
+        self.assertIn('ownedLink!=link',ownership)
+        self.assertIn('ownershipValid=false;generatedValid=false;appearanceOutputValid=false;boundsDirty=true;',source)
+        self.assertIn('ReferenceEquals(generatedAssets,assets)',source)
+        self.assertNotIn('Patch.generated.OfType',output)
+        self.assertNotIn('JsonUtility.ToJson(RecipeSettings)',appearance)
+        self.assertIn('!PassiveGuiEvent(Event.current.type)',appearance)
+        bounds = source.split('void DrawActiveSceneTools',1)[1].split('static GUIContent Label',1)[0]
+        self.assertIn('RefreshBoundsTargets()',bounds)
+        self.assertNotIn('GrassPatch.Filters(',bounds)
+        self.assertNotIn('GetComponentsInChildren',bounds)
+        self.assertIn('propertyByName.TryGetValue(field.name',M)
+        self.assertIn('keywords.Clear()',M)
     def test_header_stable_when_settings_changed(self):
         header=I.split('            // Fixed header layout.',1)[1].split('nextTab=GUILayout.SelectionGrid',1)[0]
         self.assertNotIn('EditorGUILayout.HelpBox(', '\n'.join(l for l in header.splitlines() if not l.strip().startswith('//')))
