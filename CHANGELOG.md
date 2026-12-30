@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.0-preview.64
+
+- Directly address native terrain cells from coarse surface-field sample centres and evaluate their candidate faces in bounded worker batches. Preserve inclusive edge ordering and fall back to triangle traversal on fine or ambiguous grids.
+
 ## 0.31.0-preview.63
 
 - Bulk-query interpolated heights for eligible terrain fields (one height query for a flat terrain), evaluate candidate coverage in bounded workers and avoid native normal queries for constant height neighbourhoods. Retain ordered placement writes and scalar fallback.

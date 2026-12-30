@@ -190,6 +190,59 @@ namespace SilkyGrass.Editor
                 Cell(x,z,out var a,out var b);yield return a;yield return b;
             }
         }
+        // Invert the same inclusive raster bounds used by FieldTriangles. A
+        // sample on a shared edge can belong to two cells on either axis. Keep
+        // both in source order so holes, slope rejection and diagonal ties agree.
+        internal static Vector2Int[] FieldAxisSpans(float origin,float step,int cells,float gridOrigin,
+            float resolution,int start,int count)
+        {
+            if(resolution<step)return null; // dense sampling benefits from the triangle traversal
+            var spans=new Vector2Int[count]; // one-based start and inclusive end; zero means absent
+            for(int i=0;i<cells;i++)
+            {
+                float lo=origin+i*step,hi=origin+(i+1)*step;
+                int first=Mathf.Max(start,Mathf.CeilToInt((lo-gridOrigin)/resolution-.5f));
+                int last=Mathf.Min(start+count-1,Mathf.FloorToInt((hi-gridOrigin)/resolution-.5f));
+                for(int j=first;j<=last;j++)
+                {
+                    ref var span=ref spans[j-start];
+                    if(span.x==0)span=new Vector2Int(i+1,i+1);
+                    else if(span.y==i && span.x==i)span.y=i+1;
+                    else return null; // collapsed or ambiguous grid at extreme coordinates
+                }
+            }
+            return spans;
+        }
+        internal bool TryFieldAxes(GrassSurfaceField.Plan plan,FieldHeightGrid grid,out Vector2Int[] xs,out Vector2Int[] zs)
+        {
+            xs=FieldAxisSpans(origin.x,dx,cells,plan.origin.x,plan.resolution,grid.x,grid.width);
+            zs=FieldAxisSpans(origin.z,dz,cells,plan.origin.y,plan.resolution,grid.z,grid.height);
+            return xs!=null && zs!=null;
+        }
+        // One sample, at most four cells and two faces per cell. Match the
+        // original barycentric test before calculating the normal of a face.
+        // No native TerrainData calls; safe on snapshot workers.
+        internal int FieldFaces(Vector2Int xs,Vector2Int zs,float px,float pz,float slope,Vector3[] faces,int offset)
+        {
+            if(xs.x==0 || zs.x==0)return 0;
+            int count=0;
+            void Add(Triangle tri)
+            {
+                var a=tri.a;var b=tri.b;var c=tri.c;
+                float inv=1/((b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x));
+                float sx=px-a.x,sz=pz-a.z;
+                float u=(sx*(c.z-a.z)-sz*(c.x-a.x))*inv,v=((b.x-a.x)*sz-(b.z-a.z)*sx)*inv;
+                if(u< -1e-5f || v< -1e-5f || u+v>1.00001f)return;
+                var cross=tri.Cross;float mag=cross.magnitude;
+                if(SilkyGrassBaker.AcceptTriangle(cross,mag,false,slope))faces[offset+count++]=cross/mag;
+            }
+            for(int z=zs.x-1;z<zs.y;z++)for(int x=xs.x-1;x<xs.y;x++)
+            {
+                if(!Solid(x,z))continue;
+                Cell(x,z,out var a,out var b);Add(a);Add(b);
+            }
+            return count;
+        }
         internal Vector2 UV(Vector3 p) => new Vector2(Mathf.Clamp01((p.x-origin.x)/size.x),Mathf.Clamp01((p.z-origin.z)/size.z));
         internal float Height(Vector2 uv) => origin.y+data.GetInterpolatedHeight(uv.x,uv.y);
         internal Vector3 Normal(Vector2 uv) => data.GetInterpolatedNormal(uv.x,uv.y);

@@ -136,6 +136,47 @@ class BakeLatency(unittest.TestCase):
         self.assertIn('allowBulk && !hasPlacementMask && paintSamples.Count==0',raster)
         self.assertIn('coverage?.Flush();',raster)
         self.assertIn('q.flatNormal?Vector3.up:terrain.Normal(q.uv)',raster)
+    def test_direct_axis_span_reference(self):
+        # Invert the old inclusive triangle AABB intervals. Preserve every
+        # candidate in original source order, including both shared-edge cells.
+        rng=random.Random(64)
+        cases=[(0,.25,8,0,.5,4),(10,.0625,512,10,.125,256),
+               (100000,.001,1000,100000,.125,8)]
+        for _ in range(300):
+            o=rng.uniform(-500,500);step=rng.uniform(.01,.5);n=rng.randrange(1,256)
+            r=max(step,rng.choice([.125,.25,.5,1,2]));g=math.floor(o/r)*r
+            cases.append((o,step,n,g,r,math.ceil((o+step*n-g)/r)))
+        for o,step,n,g,r,w in cases:
+            o,step,g,r=map(np.float32,(o,step,g,r))
+            expected=[[] for _ in range(w)];spans=[None]*w;fallback=False
+            for i in range(n):
+                lo=o+np.float32(i)*step;hi=o+np.float32(i+1)*step
+                first=max(0,math.ceil(float((lo-g)/r-np.float32(.5))))
+                last=min(w-1,math.floor(float((hi-g)/r-np.float32(.5))))
+                for j in range(first,last+1):
+                    expected[j].append(i)
+                    if spans[j] is None:spans[j]=(i,i)
+                    elif spans[j]==(i-1,i-1):spans[j]=(i-1,i)
+                    else:fallback=True
+            if fallback:
+                self.assertTrue(any(len(v)>2 or v!=list(range(v[0],v[-1]+1)) for v in expected if v))
+            else:
+                self.assertEqual(expected,[list(range(v[0],v[1]+1)) if v else [] for v in spans])
+    def test_direct_terrain_worker_contract(self):
+        raster=(P/'Placement/GrassSurfaceField.Raster.cs').read_text()
+        terrain=(P/'Placement/GrassTerrainSource.cs').read_text()
+        spans=terrain.split('internal static Vector2Int[] FieldAxisSpans',1)[1].split('internal bool TryFieldAxes',1)[0]
+        self.assertIn('if(resolution<step)return null',spans)
+        self.assertIn('else return null',spans)
+        faces=terrain.split('internal int FieldFaces',1)[1].split('internal Vector2 UV',1)[0]
+        self.assertIn('if(!Solid(x,z))continue',faces)
+        self.assertIn('Add(a);Add(b);',faces)
+        self.assertLess(faces.index('u< -1e-5f'),faces.index('tri.Cross'))
+        for forbidden in ('data.Get','terrain.Get','AssetDatabase','Normal(','Height('):self.assertNotIn(forbidden,faces)
+        direct=raster.split('bool TryRasterTerrainSamples',1)[1].split('internal long directTerrainSamples',1)[0]
+        self.assertIn('Capacity=8192,FacesPerSample=8',direct)
+        self.assertLess(direct.index('FieldRanges(size,1024'),direct.index('coverage.Add('))
+        self.assertIn('if(!(allowDirect && coverage!=null && TryRasterTerrainSamples',raster)
     def test_bulk_grid_and_flat_stencil_reference(self):
         # Reference indexing only, not an emulation of Unity's native interpolation.
         for o,size,r in ((10,32,.125),(-21.5,600,.5),(100,72,.125)):

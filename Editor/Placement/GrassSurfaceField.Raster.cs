@@ -330,8 +330,46 @@ namespace SilkyGrass.Editor
                 field.parallelCoverageSamples+=count;count=0;
             }
         }
+        // Select geometry for field centres in bounded, independent worker
+        // batches. Commit candidates in sample order on the editor thread;
+        // all faces for a given sample retain their original source order.
+        bool TryRasterTerrainSamples(GrassTerrainSource terrain,GrassTerrainSource.FieldHeightGrid heights,TerrainCoverageBatch coverage)
+        {
+            if(!terrain.TryFieldAxes(plan,heights,out var xs,out var zs))return false;
+            const int Capacity=8192,FacesPerSample=8;
+            var faces=new Vector3[Capacity*FacesPerSample];var counts=new byte[Capacity];
+            float r=plan.resolution;var o=plan.origin;int width=heights.width;
+            for(int start=0;start<heights.Count;start+=Capacity)
+            {
+                int size=Math.Min(Capacity,heights.Count-start),baseIndex=start;
+                FieldRanges(size,1024,(first,end)=>
+                {
+                    for(int i=first;i<end;i++)
+                    {
+                        int ix=(baseIndex+i)%width,iz=(baseIndex+i)/width;
+                        float px=o.x+(heights.x+ix+.5f)*r,pz=o.y+(heights.z+iz+.5f)*r;
+                        counts[i]=(byte)terrain.FieldFaces(xs[ix],zs[iz],px,pz,slope,faces,i*FacesPerSample);
+                    }
+                });
+                for(int i=0;i<size;i++)
+                {
+                    if(counts[i]==0)continue;
+                    int x=heights.x+(start+i)%width,z=heights.z+(start+i)/width;
+                    float px=o.x+(x+.5f)*r,pz=o.y+(z+.5f)*r;
+                    for(int f=0;f<counts[i];f++)
+                    {
+                        var face=faces[i*FacesPerSample+f];coveredSamples++;
+                        coverage.Add(x,z,px,pz,face,-face.x/face.y,-face.z/face.y);
+                    }
+                }
+                if((start&65535)==0)progress?.Invoke("Sampling terrain surface field",.4f);
+            }
+            directTerrainSamples+=heights.Count;
+            return true;
+        }
+        internal long directTerrainSamples;
         internal long bulkHeightSamples,constantHeightSamples,parallelCoverageSamples,flatNormalSamples;
-        internal void Fill(MeshFilter[] filters,Terrain[] terrains,Dictionary<Terrain,GrassTerrainSource> terrainSnapshots=null,bool allowBulk=true)
+        internal void Fill(MeshFilter[] filters,Terrain[] terrains,Dictionary<Terrain,GrassTerrainSource> terrainSnapshots=null,bool allowBulk=true,bool allowDirect=true)
         {
             var tokens=SilkyGrassBaker.MaterialTokens(settings.materialFilter);
             foreach(var f in filters)
@@ -382,6 +420,7 @@ namespace SilkyGrass.Editor
                 var terrainSource=new TerrainRasterSource{terrain=terrain,lightmap=lm,inheritNormal=settings.inheritSurfaceNormal,hasColors=hasColors&&batch==null};
                 var coverage=bulk!=null?new TerrainCoverageBatch(this,terrain,bulk,mixture,terrainSource,batch):null;
                 int i=0;
+                if(!(allowDirect && coverage!=null && TryRasterTerrainSamples(terrain,bulk,coverage)))
                 foreach(var tri in terrain.FieldTriangles(plan.origin,plan.resolution,plan.width,plan.height))
                 {
                     if((++i&65535)==0)progress?.Invoke("Rasterizing "+t.name,.4f);
