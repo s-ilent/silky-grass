@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
@@ -49,6 +50,84 @@ namespace SilkyGrass.Editor
             public Color bakedLight;
             public float layerDensity;
         }
+        // Bounded workers for pure managed field preparation. Each range owns
+        // disjoint output indices. Unity object access and texture creation stay
+        // on the editor thread; small workloads avoid task scheduling entirely.
+        static void FieldRanges(int count,int grain,Action<int,int> run,bool allowParallel=true)
+        {
+            int ranges=(count+grain-1)/grain;
+            int workers=allowParallel?Math.Min(8,Math.Max(1,Environment.ProcessorCount-1)):1;
+            if(workers<=1 || ranges<2){run(0,count);return;}
+            Parallel.For(0,ranges,new ParallelOptions{MaxDegreeOfParallelism=workers},range=>
+            {
+                int start=range*grain;run(start,Math.Min(start+grain,count));
+            });
+        }
+        static Color32 EncodeAttributes(Vector3 normal,Vector3 p,byte height,bool orient,float clumpSize,int seed)
+        {
+            var n=GrassSurfaceSampler.EncodeNormal(normal);
+            return new Color32(n.r,n.g,height,orient?SilkyGrassBaker.Orientation(p,clumpSize,seed,1,0):(byte)0);
+        }
+        internal struct TerrainAttributeSample
+        {
+            internal int x,z;
+            internal Vector2 uv;
+            internal Vector3 position,normal;
+            internal byte height;
+            internal Color32 attributes,color;
+        }
+        internal static void PackTerrainAttributes(TerrainAttributeSample[] samples,int count,GrassTerrainSource terrain,
+            bool colors,bool orient,float clumpSize,int seed,bool allowParallel=true)
+        {
+            // ColorAt reads only captured alpha maps, texture pixels and layer
+            // parameters. Height/Normal are native TerrainData calls and must
+            // have been evaluated on the main thread before entering this loop.
+            FieldRanges(count,4096,(first,end)=>
+            {
+                for(int i=first;i<end;i++)
+                {
+                    ref var q=ref samples[i];
+                    q.attributes=EncodeAttributes(q.normal,q.position,q.height,orient,clumpSize,seed);
+                    if(colors)q.color=terrain.ColorAt(q.uv);
+                }
+            },allowParallel);
+        }
+        sealed class TerrainAttributeBatch
+        {
+            // Bound temporary memory independent of the field's dimensions.
+            const int Capacity=32768;
+            readonly TerrainAttributeSample[] samples=new TerrainAttributeSample[Capacity];
+            readonly GrassSurfaceField field;
+            readonly GrassTerrainSource terrain;
+            int count;
+            internal TerrainAttributeBatch(GrassSurfaceField field,GrassTerrainSource terrain)
+            {this.field=field;this.terrain=terrain;}
+            internal void Add(int x,int z,Sample q,byte height)
+            {
+                samples[count++]=new TerrainAttributeSample{x=x,z=z,uv=q.uv,position=q.p,normal=q.normal,height=height};
+                if(count==Capacity)Flush();
+            }
+            internal void Flush()
+            {
+                if(count==0)return;
+                var s=field.settings;
+                PackTerrainAttributes(samples,count,terrain,field.hasColors,s.clumpOrientation>0,s.clumpSize,s.seed);
+                // Resolve the logical address again on the editor thread. Sparse
+                // storage may have promoted to dense since the cell was queued.
+                // Coverage, overlap checks, lightmaps, paint and accumulation
+                // remain serial and preserve first-writer order.
+                for(int i=0;i<count;i++)
+                {
+                    ref var q=ref samples[i];
+                    var tile=field.raster.Cell(q.x,q.z,out int cell);
+                    tile.attributes[cell]=q.attributes;
+                    if(field.hasColors)tile.colors[cell]=q.color;
+                }
+                field.parallelAttributeSamples+=count;
+                count=0;
+            }
+        }
+        internal long parallelAttributeSamples;
         // Coverage needs only position, mask coordinates, vertex colour and layer
         // weight. Defer shading attributes until a sample actually occupies a cell.
         // Value-type sources also avoid creating a capturing delegate per triangle.
@@ -105,7 +184,7 @@ namespace SilkyGrass.Editor
         }
         // The rasterizer evaluates source triangles at texel centres, keeping a local
         // height plane for sub-texel blade placement. It does not allocate candidate roots.
-        void Raster<T>(Vector3 a,Vector3 b,Vector3 c,Vector3 face,int mixture,T source) where T:struct,IRasterSource
+        void Raster<T>(Vector3 a,Vector3 b,Vector3 c,Vector3 face,int mixture,T source,TerrainAttributeBatch batch=null) where T:struct,IRasterSource
         {
             float gx=-face.x/face.y,gz=-face.z/face.y;
             float inv=1/((b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x));
@@ -144,9 +223,12 @@ namespace SilkyGrass.Editor
                 geometry[j]=Q16((q.p.y-plan.baseY)/plan.rangeY);
                 geometry[j+1]=Q16(gx/plan.gradient*.5f+.5f);geometry[j+2]=Q16(gz/plan.gradient*.5f+.5f);
                 geometry[j+3]=(ushort)(weight|(Q8(clump)<<8));
-                var normal=GrassSurfaceSampler.EncodeNormal(q.normal);
-                tile.attributes[cell]=new Color32(normal.r,normal.g,Q8(placement.HeightScale(mask)),settings.clumpOrientation>0?SilkyGrassBaker.Orientation(q.p,settings.clumpSize,settings.seed,1,0):(byte)0);
-                if(hasColors)tile.colors[cell]=q.color;
+                byte height=Q8(placement.HeightScale(mask));
+                if(batch==null)
+                {
+                    tile.attributes[cell]=EncodeAttributes(q.normal,q.p,height,settings.clumpOrientation>0,settings.clumpSize,settings.seed);
+                    if(hasColors)tile.colors[cell]=q.color;
+                }
                 raster.SetLight(tile,cell,q.bakedLight);
                 if(hasMixtures)tile.mixtures[cell]=new Color32((byte)mixture,(byte)(mixture>>8),0,255);
                 UseMixture(mixture);
@@ -164,6 +246,7 @@ namespace SilkyGrass.Editor
                     shareSum+=share;
                 }
                 occupied++;expectedRoots+=(weight/255.0)*r*r/(plan.spacing*plan.spacing)*shareSum;
+                batch?.Add(x,z,q,height);
             }
         }
         internal void Fill(MeshFilter[] filters,Terrain[] terrains,Dictionary<Terrain,GrassTerrainSource> terrainSnapshots=null)
@@ -205,6 +288,11 @@ namespace SilkyGrass.Editor
                 int mixture=Mixture(terrain.Material);if(mixture<0)continue;
                 terrain.PrepareColors(sampler);
                 var lm=sampler.lightmaps.Get(t.lightmapIndex,t.lightmapScaleOffset,true);
+                // Only substantial terrain footprints with nontrivial attributes
+                // benefit from staging. Avoid overhead for tiny or constant fields.
+                double terrainSamples=(double)terrain.size.x*terrain.size.z/(plan.resolution*plan.resolution);
+                var batch=terrainSamples>=65536 && plan.Samples>=65536 && Environment.ProcessorCount>2 &&
+                    (hasColors || settings.clumpOrientation>0)?new TerrainAttributeBatch(this,terrain):null;
                 int i=0;
                 foreach(var tri in terrain.FieldTriangles(plan.origin,plan.resolution,plan.width,plan.height))
                 {
@@ -212,8 +300,9 @@ namespace SilkyGrass.Editor
                     var cross=tri.Cross;float mag=cross.magnitude;if(!SilkyGrassBaker.AcceptTriangle(cross,mag,false,slope))continue;
                     var face=cross/mag;
                     Raster(tri.a,tri.b,tri.c,face,mixture,new TerrainRasterSource{
-                        terrain=terrain,lightmap=lm,face=face,inheritNormal=settings.inheritSurfaceNormal,hasColors=hasColors});
+                        terrain=terrain,lightmap=lm,face=face,inheritNormal=settings.inheritSurfaceNormal,hasColors=hasColors&&batch==null},batch);
                 }
+                batch?.Flush();
             }
             foreach(var kv in paintSamples)if(!kv.Value.any)maxShare[kv.Key]=0;
             if(occupied==0 || !maxShare.Any(v=>v>0))throw new EmptyFieldException();

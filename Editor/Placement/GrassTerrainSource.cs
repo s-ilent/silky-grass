@@ -193,30 +193,45 @@ namespace SilkyGrass.Editor
         internal Vector2 UV(Vector3 p) => new Vector2(Mathf.Clamp01((p.x-origin.x)/size.x),Mathf.Clamp01((p.z-origin.z)/size.z));
         internal float Height(Vector2 uv) => origin.y+data.GetInterpolatedHeight(uv.x,uv.y);
         internal Vector3 Normal(Vector2 uv) => data.GetInterpolatedNormal(uv.x,uv.y);
-        float Weight(Vector2 uv,int i)
+        // Every layer uses the same control-map footprint. Compute bilinear
+        // coordinates once per sample instead of repeating them for every layer.
+        struct ControlSample
         {
-            if(alpha==null || i>=alpha.GetLength(2))return 0;
+            internal int x0,z0,x1,z1;
+            internal float tx,tz;
+        }
+        ControlSample ControlAt(Vector2 uv)
+        {
+            if(alpha==null)return default;
             int w=alpha.GetLength(1),h=alpha.GetLength(0);
             // Built-in TerrainSplatmapCommon samples the first and last control
             // texel centres at the terrain edges (uv*(size-1)+.5 in texture space).
             float x=Mathf.Clamp01(uv.x)*(w-1),z=Mathf.Clamp01(uv.y)*(h-1);
-            int x0=Mathf.FloorToInt(x),z0=Mathf.FloorToInt(z),x1=Mathf.Min(x0+1,w-1),z1=Mathf.Min(z0+1,h-1);
-            return Mathf.Lerp(Mathf.Lerp(alpha[z0,x0,i],alpha[z0,x1,i],x-x0),Mathf.Lerp(alpha[z1,x0,i],alpha[z1,x1,i],x-x0),z-z0);
+            int x0=Mathf.FloorToInt(x),z0=Mathf.FloorToInt(z);
+            return new ControlSample{x0=x0,z0=z0,x1=Mathf.Min(x0+1,w-1),z1=Mathf.Min(z0+1,h-1),tx=x-x0,tz=z-z0};
+        }
+        float Weight(ControlSample q,int i)
+        {
+            if(alpha==null || i>=alpha.GetLength(2))return 0;
+            return Mathf.Lerp(Mathf.Lerp(alpha[q.z0,q.x0,i],alpha[q.z0,q.x1,i],q.tx),Mathf.Lerp(alpha[q.z1,q.x0,i],alpha[q.z1,q.x1,i],q.tx),q.tz);
         }
         internal float Density(Vector2 uv)
         {
             if(!filterLayers)return 1;
-            float weight=0;for(int i=0;i<allowed.Length;i++)if(allowed[i])weight+=Weight(uv,i);
+            var q=ControlAt(uv);
+            float weight=0;for(int i=0;i<allowed.Length;i++)if(allowed[i])weight+=Weight(q,i);
             return Mathf.Clamp01(weight);
         }
         internal Color32 ColorAt(Vector2 uv)
         {
             Color fallback=fallbackColor;
             if(images==null)return (Color32)new Color(fallback.r,fallback.g,fallback.b,1);
-            Color color=Color.clear;float total=0;
-            for(int i=0;i<layers.Length;i++)
+            Color color=Color.clear;float total=0;var q=ControlAt(uv);
+            // All arrays were captured on the editor thread by PrepareColors.
+            // Sampling this immutable snapshot is safe in field workers.
+            for(int i=0;i<images.Length;i++)
             {
-                float w=Weight(uv,i);if(w<=0)continue;
+                float w=Weight(q,i);if(w<=0)continue;
                 Color c=fallback;
                 if(images[i]!=null)
                 {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.0-preview.62
+
+- Prepare terrain surface attributes and BC block staging on bounded workers using captured source arrays. Preserve editor-thread terrain API calls, placement order and texture creation. Reuse terrain control-map sampling coordinates across layers.
+
 ## 0.31.0-preview.61
 
 - Reuse verified packed surface fields across dispatch-only rebuilds. Preserve placement texture references and scene-save recovery; fully rebuild when placement or source data changes.

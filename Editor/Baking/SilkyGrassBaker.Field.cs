@@ -210,6 +210,7 @@ namespace SilkyGrass.Editor
                 else
                 {
                     Debug.Log($"Silky Grass field: {field.occupied:N0}/{plan.Samples:N0} occupied samples, {field.StorageSamples:N0} stored cells; ~{field.expectedRoots:N0} world roots (procedural); {(field.BaseTextureBytes+field.PaintBytes+field.LightmapBytes+sparseBytes)/1048576.0:F2} MiB field data; {totalSlots:N0} camera candidate slots; {b.rendererCount:N0} renderers.",b.root);
+                    Debug.Log($"Silky Grass terrain attribute batches: {field.parallelAttributeSamples:N0} samples prepared from snapshots.",b.root);
                     Debug.Log($"Silky Grass raster sampling: {field.coveredSamples:N0} triangle-covered samples, {field.occupied:N0} evaluated surface attributes; {field.coveredSamples-field.occupied:N0} skipped shading attribute evaluations (masked, zero weight or duplicate).",b.root);
                     Debug.Log($"Silky Grass raster staging: {field.RasterCells:N0}/{plan.Samples:N0} allocated payload cells; {field.RasterPayloadBytes/1048576.0:F2} MiB before packing (managed sample arrays only, not peak process memory).",b.root);
                 }

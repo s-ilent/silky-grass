@@ -736,6 +736,56 @@ namespace SilkyGrass.Editor.Tests
             Verify(patch);Save();Reload();Verify(GrassSceneAuthoring.OwnedPatch(authoring));
         }
         [Test]
+        public void ParallelBlockPreparationMatchesSerialForMixedCoverageAndPadding()
+        {
+            const int w=259,h=263;
+            var geom=new ushort[w*h*4];var colors=new Color32[w*h];var rng=new System.Random(62);
+            for(int i=0;i<colors.Length;i++)
+            {
+                geom[i*4+3]=(ushort)(rng.Next(4)==0?0:rng.Next(1,256));
+                colors[i]=new Color32((byte)rng.Next(256),(byte)rng.Next(256),(byte)rng.Next(256),(byte)rng.Next(256));
+            }
+            CollectionAssert.AreEqual(GrassSurfaceField.SurfaceBlockPixels(w,h,geom,colors,false),
+                GrassSurfaceField.SurfaceBlockPixels(w,h,geom,colors));
+        }
+        [Test]
+        public void TerrainAttributeWorkerPreparationMatchesSerial()
+        {
+            var terrain=CreateTerrain();var data=terrain.terrainData;
+            var layers=new TerrainLayer[2];
+            for(int i=0;i<layers.Length;i++)
+            {
+                var tex=new Texture2D(4,4,TextureFormat.RGBA32,false,true);
+                tex.SetPixels32(Enumerable.Range(0,16).Select(x=>new Color32((byte)(x*11),(byte)(i*120),(byte)(255-x*9),255)).ToArray());
+                tex.Apply();AssetDatabase.CreateAsset(tex,folder+"/Layer"+i+".asset");
+                layers[i]=new TerrainLayer{diffuseTexture=tex,tileSize=new Vector2(2+i,3+i)};
+                AssetDatabase.CreateAsset(layers[i],folder+"/TerrainLayer"+i+".terrainlayer");
+            }
+            data.terrainLayers=layers;
+            var alpha=new float[32,32,2];
+            for(int z=0;z<32;z++)for(int x=0;x<32;x++){alpha[z,x,0]=(x+z)/62f;alpha[z,x,1]=1-alpha[z,x,0];}
+            data.SetAlphamaps(0,0,alpha);
+            var settings=new GrassSettings{inheritGroundColor=true,sampleAlbedoTexture=true};
+            var snapshot=new GrassTerrainSource(terrain,settings,new GrassSurfaceSampler(settings));
+            var a=new GrassSurfaceField.TerrainAttributeSample[32768];var rng=new System.Random(62);
+            for(int i=0;i<a.Length;i++)
+            {
+                var uv=new Vector2((float)rng.NextDouble(),(float)rng.NextDouble());
+                a[i]=new GrassSurfaceField.TerrainAttributeSample{uv=uv,position=snapshot.origin+new Vector3(uv.x*8,1,uv.y*8),normal=snapshot.Normal(uv),height=(byte)rng.Next(256)};
+            }
+            var b=(GrassSurfaceField.TerrainAttributeSample[])a.Clone();
+            GrassSurfaceField.PackTerrainAttributes(a,a.Length,snapshot,true,true,settings.clumpSize,settings.seed,false);
+            GrassSurfaceField.PackTerrainAttributes(b,b.Length,snapshot,true,true,settings.clumpSize,settings.seed);
+            for(int i=0;i<a.Length;i++)
+            {
+                Assert.AreEqual(a[i].attributes,b[i].attributes);
+                Assert.AreEqual(a[i].color,b[i].color);
+                Assert.AreEqual(snapshot.ColorAt(a[i].uv),b[i].color);
+                var n=GrassSurfaceSampler.EncodeNormal(a[i].normal);
+                Assert.AreEqual(new Color32(n.r,n.g,a[i].height,SilkyGrassBaker.Orientation(a[i].position,settings.clumpSize,settings.seed,1,0)),b[i].attributes);
+            }
+        }
+        [Test]
         public void SurfaceCompressionPaddingPreservesOccupiedTexelsAndAOClassification()
         {
             const int w=5,h=6;

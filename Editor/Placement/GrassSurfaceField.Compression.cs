@@ -44,34 +44,39 @@ namespace SilkyGrass.Editor
         // Align only the colour image, never the placement grid. Empty cells and
         // padding cannot shade grass, but they influence BC endpoints: extend
         // the nearest occupied colour within each 4x4 block instead of black.
-        internal static Color32[] SurfaceBlockPixels(int width,int height,ushort[] geom,Color32[] color)
+        internal static Color32[] SurfaceBlockPixels(int width,int height,ushort[] geom,Color32[] color,bool allowParallel=true)
         {
             int w=BlockExtent(width),h=BlockExtent(height);
             var pixels=new Color32[checked(w*h)];
-            for(int z=0;z<h;z+=4)for(int x=0;x<w;x+=4)
+            // One worker owns a whole set of BC block rows, including padding.
+            // No block reads or writes another block's output.
+            FieldRanges(h/4,Math.Max(1,32768/(w*4)),(first,end)=>
             {
-                int mask=0;
-                for(int dz=0;dz<4 && z+dz<height;dz++)for(int dx=0;dx<4 && x+dx<width;dx++)
+                for(int z=first*4;z<end*4;z+=4)for(int x=0;x<w;x+=4)
                 {
-                    int i=(z+dz)*width+x+dx;
-                    if((geom[i*4+3]&255)==0)continue;
-                    mask|=1<<(dz*4+dx);pixels[(z+dz)*w+x+dx]=color[i];
-                }
-                if(mask==65535)continue;
-                for(int k=0;k<16;k++)
-                {
-                    if((mask&(1<<k))!=0)continue;
-                    int at=(z+k/4)*w+x+k%4;
-                    if(mask==0){pixels[at]=new Color32(0,0,0,255);continue;}
-                    int nearest=0,best=7;
-                    for(int j=0;j<16;j++)if((mask&(1<<j))!=0)
+                    int mask=0;
+                    for(int dz=0;dz<4 && z+dz<height;dz++)for(int dx=0;dx<4 && x+dx<width;dx++)
                     {
-                        int d=Math.Abs(k%4-j%4)+Math.Abs(k/4-j/4);
-                        if(d<best){best=d;nearest=j;}
+                        int i=(z+dz)*width+x+dx;
+                        if((geom[i*4+3]&255)==0)continue;
+                        mask|=1<<(dz*4+dx);pixels[(z+dz)*w+x+dx]=color[i];
                     }
-                    pixels[at]=pixels[(z+nearest/4)*w+x+nearest%4];
+                    if(mask==65535)continue;
+                    for(int k=0;k<16;k++)
+                    {
+                        if((mask&(1<<k))!=0)continue;
+                        int at=(z+k/4)*w+x+k%4;
+                        if(mask==0){pixels[at]=new Color32(0,0,0,255);continue;}
+                        int nearest=0,best=7;
+                        for(int j=0;j<16;j++)if((mask&(1<<j))!=0)
+                        {
+                            int d=Math.Abs(k%4-j%4)+Math.Abs(k/4-j/4);
+                            if(d<best){best=d;nearest=j;}
+                        }
+                        pixels[at]=pixels[(z+nearest/4)*w+x+nearest%4];
+                    }
                 }
-            }
+            },allowParallel && (long)w*h>=65536);
             return pixels;
         }
         // Compress only the shading payload; integer placement/normal/paint and
@@ -170,8 +175,11 @@ namespace SilkyGrass.Editor
             // If even the rounding allowance exceeds the budget, avoid compression work.
             if(GradientError(0,0,0,0,range,spacing)>GradientBudget(spacing))return null;
             var pixels=new Color32[checked(width*height)];
-            for(int i=0;i<pixels.Length;i++)if((geom[i*4+3]&255)!=0)
-                pixels[i]=new Color32(maxX==minX?(byte)0:Q8((geom[i*4+1]-minX)/(float)(maxX-minX)),maxZ==minZ?(byte)0:Q8((geom[i*4+2]-minZ)/(float)(maxZ-minZ)),0,255);
+            FieldRanges(pixels.Length,32768,(first,end)=>
+            {
+                for(int i=first;i<end;i++)if((geom[i*4+3]&255)!=0)
+                    pixels[i]=new Color32(maxX==minX?(byte)0:Q8((geom[i*4+1]-minX)/(float)(maxX-minX)),maxZ==minZ?(byte)0:Q8((geom[i*4+2]-minZ)/(float)(maxZ-minZ)),0,255);
+            });
             var result=CompressBlocks(width,height,geom,pixels,TextureFormat.BC5,4,tex=>ValidateBC5(tex,width,height,geom,(i,x,z)=>
                 GradientError(Slope(geom[i*4+1]),Slope(geom[i*4+2]),offset.x+x*range.x,offset.y+z*range.y,range,spacing)<=GradientBudget(spacing)));
             if(result)mapping=new Vector4(offset.x,offset.y,range.x,range.y);

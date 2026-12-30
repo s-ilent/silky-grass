@@ -84,6 +84,36 @@ class BakeLatency(unittest.TestCase):
         self.assertIn('generated=pending.Concat(reused).Concat(sharedMeshes.Cast<Object>())',patch)
         self.assertIn('fieldCache=g.fieldCache',patch)
         self.assertIn('m!=fieldCache?.prototype',patch)
+    def test_snapshot_workers_and_serial_commit(self):
+        raster=(P/'Placement/GrassSurfaceField.Raster.cs').read_text()
+        terrain=(P/'Placement/GrassTerrainSource.cs').read_text()
+        comp=(P/'Placement/GrassSurfaceField.Compression.cs').read_text()
+        worker=raster.split('internal static void PackTerrainAttributes',1)[1].split('sealed class TerrainAttributeBatch',1)[0]
+        for token in ('FieldRanges(count,4096','EncodeAttributes(q.normal','terrain.ColorAt(q.uv)'):
+            self.assertIn(token,worker)
+        for token in ('terrain.Height(', 'terrain.Normal(', 'AssetDatabase.', 'raster.Cell(', 'progress?.Invoke'):
+            self.assertNotIn(token,worker)
+        batch=raster.split('sealed class TerrainAttributeBatch',1)[1].split('internal long parallelAttributeSamples',1)[0]
+        self.assertIn('Capacity=32768',batch)
+        self.assertLess(batch.index('PackTerrainAttributes(samples'),batch.index('field.raster.Cell(q.x,q.z'))
+        self.assertIn('batch?.Flush();',raster)
+        self.assertIn('hasColors=hasColors&&batch==null',raster)
+        self.assertIn('Math.Min(8,Math.Max(1,Environment.ProcessorCount-1))',raster)
+        self.assertIn('Parallel.For(0,ranges',raster)
+        self.assertIn('FieldRanges(h/4',comp)
+        color=terrain.split('internal Color32 ColorAt',1)[1].split('static void WriteFloats',1)[0]
+        self.assertNotIn('layers[',color)
+        self.assertIn('var q=ControlAt(uv)',color)
+    def test_block_row_partition(self):
+        # Model worker ownership: every padded texel belongs to exactly one
+        # complete block row range, including the right and bottom padding.
+        rng=random.Random(62)
+        for _ in range(300):
+            w,h=[(rng.randrange(1,1500)+3)&~3 for _ in range(2)]
+            grain=max(1,32768//(w*4));ranges=(h//4+grain-1)//grain
+            rows=[]
+            for i in range(ranges):rows.extend(range(i*grain*4,min((i+1)*grain,h//4)*4))
+            self.assertEqual(rows,list(range(h)))
     def test_shipping_policy_source(self):
         field=read_source((P/'GrassSurfaceField.cs'));bake=read_source((P/'SilkyGrassBaker.cs'));terrain=read_source((P/'GrassTerrainSource.cs'));lv=read_source((P/'GrassLightVolumes.cs'));patch=read_source((P/'GrassPatch.cs'))
         for token in ('AutoTargetSamples=2L*1024*1024','GradientErrorLimit=.05f','NormalErrorLimit=15f','Mathf.Max(GradientErrorLimit,.2f*spacing)','TextureCompressionQuality.Fast','!pairs.shape && !sampler.lightmaps.HasDirectional','totalDensity=s.TotalDensity','if(density<=0)continue','terrain.FieldTriangles','terrain.PrepareColors(sampler)'):
