@@ -160,7 +160,7 @@ Shader "Silky Grass/Opaque Custom Plant"
             #pragma shader_feature_local_vertex _ WG_GROUND_LIGHTMAP WG_GROUND_LIGHTMAP_REF WG_GROUND_LIGHTMAP_REF4 WG_GROUND_LIGHTMAP_REF16 WG_GROUND_LIGHTMAP_REF32
             #pragma shader_feature_local _ WG_SPECULAR
             #pragma shader_feature_local _ WG_TRANSMISSION
-            #pragma shader_feature_local_vertex _ WG_ENERGY_BALANCED
+            #pragma shader_feature_local _ WG_ENERGY_BALANCED
             #pragma shader_feature_local_vertex _ WG_NATIVE WG_BAKED
             #pragma shader_feature_local_vertex _ WG_SURFACE
             #pragma shader_feature_local_vertex _ WG_NORMALS

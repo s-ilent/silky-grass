@@ -69,7 +69,8 @@
                 float3 lightDir=normalize(UnityWorldSpaceLightDir(world));
                 float ndl=saturate(dot(normal,lightDir));
                 #if defined(WG_ENERGY_BALANCED)
-                o.direct=_LightColor0.rgb*GrassBalancedDiffuse(ndl,0);
+                float2 leafDirect=GrassBalancedDirect(ndl,0,0,0);
+                o.direct=_LightColor0.rgb*leafDirect.x;
                 #else
                 o.direct=_LightColor0.rgb*saturate((ndl+_Wrap)/(1+_Wrap));
                 #endif
@@ -79,10 +80,10 @@
                 // An aggregate represents many blade orientations, not a solid leaf.
                 o.transmission=GrassTransmission(transmissionView,lightDir,normal,0);
                 #if defined(WG_ENERGY_BALANCED)
-                o.transmission*=GrassEnergyNonSpecular();
+                o.transmission*=leafDirect.y;
                 #endif
                 #endif
-                o.ambient=GrassAmbient(anchor,v.height.y,normal,normal,0,v.color.a);
+                o.ambient=GrassAmbient(anchor,v.height.y,normal,normal,0,v.color.a,0);
                 float tip=saturate(v.height.x/max(v.height.y,.001));
                 float3 baseTint=lerp(_RootColor.rgb,_TipColor.rgb,lerp(.25,.7,tip));
                 #if defined(WG_AGGREGATE_SPECIES)
@@ -115,7 +116,7 @@
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 #if defined(WG_TRANSMISSION)
                 half shadow=SG_SHADOW_ATTENUATION(i);
-                half3 transmitted=_LightColor0.rgb*_TransmissionColor.rgb*i.transmission
+                half3 transmitted=_LightColor0.rgb*GrassTransmissionTint()*i.transmission
                     *lerp(1,shadow,saturate(_TransmissionShadowStrength));
                 half4 col=half4(i.tint*(i.ambient+i.direct*shadow+transmitted),1);
                 #else

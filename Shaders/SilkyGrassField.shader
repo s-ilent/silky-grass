@@ -203,7 +203,7 @@ Shader "Silky Grass/Opaque Surface Field"
             #pragma shader_feature_local_vertex _ WG_GROUND_LIGHTMAP WG_GROUND_LIGHTMAP_REF WG_GROUND_LIGHTMAP_REF4 WG_GROUND_LIGHTMAP_REF16 WG_GROUND_LIGHTMAP_REF32 WG_GROUND_LIGHTMAP_AFFINE
             #pragma shader_feature_local _ WG_SPECULAR
             #pragma shader_feature_local _ WG_TRANSMISSION
-            #pragma shader_feature_local_vertex _ WG_ENERGY_BALANCED
+            #pragma shader_feature_local _ WG_ENERGY_BALANCED
             #pragma shader_feature_local _ WG_BLADE_DETAIL
             #define SG_FIELD 1
             #pragma shader_feature_local_vertex _ WG_PLANT WG_FIELD_CUSTOM

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.0-preview.72
+
+- Revise experimental energy-balanced lighting to a thin-leaf reflection/transmission model. Transmission Strength spans the full non-specular split, with a broad transmitted component and a bounded forward-scattering peak, angular Fresnel reservation and normalized front/back diffuse response.
+- Apply coloured, viewer-facing reflection/transmission weights to Unity SH and optional Light Volumes, retaining one SH expansion and smoothly recovering the ground-normal proxy at distance. Preserve inherited ground-lightmap replacement and legacy lighting.
+- Fine ribbon detail can reduce direct transmission through the thicker midrib; reuse the existing detail interpolant. No extra texture samples, placement changes or shadow passes.
+
 ## 0.31.0-preview.71
 
 - Extend experimental energy-balanced lighting to directional Unity ambient and scene-probe SH: average the two blade hemispheres, then blend toward the existing ground-facing response using the normal-detail fade. Combine SH basis weights before evaluation to avoid extra coefficient evaluations or texture reads. Legacy lighting, inherited lightmaps and Light Volumes mode selection are unchanged.

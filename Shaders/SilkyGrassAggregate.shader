@@ -38,7 +38,7 @@ Shader "Silky Grass/Opaque Aggregate"
             #pragma vertex vert
             #pragma fragment frag
             #pragma shader_feature_local _ WG_TRANSMISSION
-            #pragma shader_feature_local_vertex _ WG_ENERGY_BALANCED
+            #pragma shader_feature_local _ WG_ENERGY_BALANCED
             #pragma multi_compile_instancing
             #pragma shader_feature_local_vertex _ WG_AGGREGATE_SPECIES
             #pragma shader_feature_local_vertex _ WG_WIND_EXPOSURE

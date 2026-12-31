@@ -283,8 +283,11 @@
                 half ndl=lerp(saturate(dot(groundNormal,lightDir)),abs(dot(n,lightDir)),detail);
                 half diffuse=saturate((ndl+_Wrap)/(1+_Wrap));
                 #endif
+                float leafFacing=0;
                 #if defined(WG_ENERGY_BALANCED)
-                o.direct=_LightColor0.rgb*GrassBalancedDiffuse(ndl,detail);
+                leafFacing=GrassLeafFacing(n,GrassTransmissionView(toCamera*invDistance));
+                float2 leafDirect=GrassBalancedDirect(dot(groundNormal,lightDir),dot(n,lightDir),detail,leafFacing);
+                o.direct=_LightColor0.rgb*leafDirect.x;
                 #else
                 o.direct=_LightColor0.rgb*diffuse;
                 #endif
@@ -297,7 +300,7 @@
                 float transmissionDetail=detail*(1-FadeBefore(d,_Distances.z));
                 o.transmission=GrassTransmission(transmissionView,lightDir,n,transmissionDetail);
                 #if defined(WG_ENERGY_BALANCED)
-                o.transmission*=GrassEnergyNonSpecular();
+                o.transmission*=leafDirect.y;
                 #endif
                 #endif
                 #if defined(WG_SPECULAR)
@@ -313,13 +316,13 @@
                 #if defined(WG_GROUND_LIGHTMAP)
                 float directScale;
                 float4 bakedLight=GrassLoadGroundLightmap(id);
-                o.ambient=GrassAmbient(root,h,groundNormal,n,detail,surface.a,bakedLight,directScale);
+                o.ambient=GrassAmbient(root,h,groundNormal,n,detail,surface.a,leafFacing,bakedLight,directScale);
                 o.direct*=directScale;
                 #if defined(WG_TRANSMISSION)
                 o.transmission*=directScale;
                 #endif
                 #else
-                o.ambient=GrassAmbient(root,h,groundNormal,n,detail,surface.a);
+                o.ambient=GrassAmbient(root,h,groundNormal,n,detail,surface.a,leafFacing);
                 #endif
                 // SG_BAKED_LIGHT_VERTEX_END
                 float3 baseTint=lerp(_RootColor.rgb,_TipColor.rgb,t);
@@ -393,7 +396,7 @@
                 half shadow=SG_SHADOW_ATTENUATION(i);
                 half3 lighting=i.ambient+i.direct*shadow;
                 #if defined(WG_TRANSMISSION)
-                lighting+=_LightColor0.rgb*_TransmissionColor.rgb*i.transmission
+                lighting+=_LightColor0.rgb*GrassTransmissionTint()*i.transmission
                     *lerp(1,shadow,saturate(_TransmissionShadowStrength));
                 #endif
                 // Untinted dielectric reflection, attenuated by the main-light shadow.
@@ -401,7 +404,7 @@
                 #else
                 #if defined(WG_TRANSMISSION)
                 half shadow=SG_SHADOW_ATTENUATION(i);
-                half3 transmitted=_LightColor0.rgb*_TransmissionColor.rgb*i.transmission
+                half3 transmitted=_LightColor0.rgb*GrassTransmissionTint()*i.transmission
                     *lerp(1,shadow,saturate(_TransmissionShadowStrength));
                 half4 col=half4(i.tint*(i.ambient+i.direct*shadow+transmitted),1);
                 #else

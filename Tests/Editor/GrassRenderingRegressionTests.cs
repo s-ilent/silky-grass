@@ -323,6 +323,56 @@ namespace SilkyGrass.Editor.Tests
             Assert.IsTrue(materials.All(m=>!ShaderUtil.ShaderHasError(m.shader)));
         }
 
+        [TestCase(GrassPlacementStorage.ExplicitRoots)]
+        [TestCase(GrassPlacementStorage.SurfaceField)]
+        [TestCase(GrassPlacementStorage.TriangleRecords)]
+        public void BalancedThinLeafRendersBacklightAndNoIncidentLight(GrassPlacementStorage storage)
+        {
+            authoring.settings.placementStorage=storage;
+            if(storage==GrassPlacementStorage.SurfaceField && GrassSurfaceField.Unsupported(authoring.settings)!=null)
+                Assert.Ignore(GrassSurfaceField.Unsupported(authoring.settings));
+            authoring.settings.defaultBladeDetail=.7f;
+            Assert.IsTrue(EditorSceneManager.SaveScene(SceneManager.GetActiveScene()));
+            GrassSceneAuthoring.Build(authoring,null,assetPath);
+            patch=GrassSceneAuthoring.OwnedPatch(authoring);
+            var materials=patch.Materials(false);
+            Assert.IsNotEmpty(materials);
+            // Isolate actual grass pixels and the live direct lobe, not the
+            // ground, fog, ambient probe, specular or changing wind.
+            authoring.surfaces[0].GetComponent<MeshRenderer>().enabled=false;
+            capture.backgroundColor=Color.black;
+            capture.transform.position=new Vector3(0,.5f,-2.3f);
+            capture.transform.rotation=Quaternion.Euler(10,0,0);
+            var light=Object.FindFirstObjectByType<Light>();
+            light.shadows=LightShadows.None;
+            light.transform.rotation=Quaternion.LookRotation(new Vector3(0,-.25f,-1));
+            foreach(var m in materials)
+            {
+                m.SetFloat("_EnergyBalance",1);m.EnableKeyword("WG_ENERGY_BALANCED");
+                m.SetFloat("_Transmission",1);m.EnableKeyword("WG_TRANSMISSION");
+                m.SetFloat("_Specular",0);m.DisableKeyword("WG_SPECULAR");
+                m.SetFloat("_Ambient",0);m.SetFloat("_NormalFade",0);
+                m.SetFloat("_WindStrength",0);m.SetFloat("_Flutter",0);
+                m.SetColor("_TransmissionColor",Color.white);
+                m.SetFloat("_TransmissionPower",2);m.SetFloat("_TransmissionShadowStrength",1);
+            }
+            double Measure(float share)
+            {
+                foreach(var m in materials)m.SetFloat("_TransmissionStrength",share);
+                return RenderCropLuma(out _,out _,out _);
+            }
+            double backLow=Measure(.2f),backHigh=Measure(.8f);
+            Assert.Greater(backHigh,.005,"Backlit grass should not disappear");
+            Assert.Greater(backHigh,backLow,"Higher transmission should brighten backlit grass");
+            light.transform.rotation=Quaternion.LookRotation(new Vector3(0,-.25f,1));
+            double frontLow=Measure(.2f),frontHigh=Measure(.8f);
+            Assert.Greater(frontLow,frontHigh,"Transmission should share, not add to, reflected direct light");
+            light.intensity=0;
+            Assert.LessOrEqual(Measure(.8f),.003,"Zero incident illumination should leave black grass");
+            Assert.AreEqual(0,CountMagentaPixels(),"Possible shader compilation failure");
+            Assert.IsTrue(materials.All(m=>!ShaderUtil.ShaderHasError(m.shader)));
+        }
+
         [Test]
         public void MixedPrecisionTintMatchesFp32Brightness()
         {

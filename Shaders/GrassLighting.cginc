@@ -10,19 +10,23 @@ float _LVInfluence, _LVSampleHeight, _LVBladeDirectionality, _LVMode;
 #if defined(WG_TRANSMISSION)
 float _TransmissionStrength, _TransmissionDistortion, _TransmissionPower, _TransmissionShadowStrength;
 float4 _TransmissionColor;
-#if defined(WG_ENERGY_BALANCED)
-float GrassTransmissionShare()
+float3 GrassTransmissionTint()
 {
-    // Bound the transmitted share to half the incident energy. This is a
-    // stylised thin-leaf split, not a measured spectral leaf BTDF.
-    return .5*saturate(_TransmissionStrength);
+    #if defined(WG_ENERGY_BALANCED)
+    return saturate(_TransmissionColor.rgb);
+    #else
+    return _TransmissionColor.rgb;
+    #endif
 }
 #endif
+#if defined(WG_TRANSMISSION) || defined(WG_ENERGY_BALANCED)
 float3 GrassTransmissionView(float3 perspectiveView)
 {
     // Unity's view matrix row 2 points toward the camera (view-space forward is -Z).
     return unity_OrthoParams.w > .5 ? UNITY_MATRIX_V[2].xyz : perspectiveView;
 }
+#endif
+#if defined(WG_TRANSMISSION)
 float GrassTransmission(float3 viewDir, float3 lightDir, float3 normal, float detail)
 {
     // Distort towards the viewing hemisphere; the sign of an opaque two-sided
@@ -31,7 +35,10 @@ float GrassTransmission(float3 viewDir, float3 lightDir, float3 normal, float de
     float phase=saturate(-dot(viewDir,lightDir)
         +saturate(_TransmissionDistortion)*saturate(detail)*abs(dot(viewDir,normal)));
     #if defined(WG_ENERGY_BALANCED)
-    return GrassTransmissionShare()*pow(phase,clamp(_TransmissionPower,.1,10));
+    // Broad transmitted diffuse plus a forward-scattering peak. The caller
+    // supplies the incident irradiance and material transmission allocation.
+    // Modulate, never add a second independent source of light.
+    return lerp(.35,1,pow(phase,clamp(_TransmissionPower,.1,10)));
     #else
     return saturate(_TransmissionStrength)*pow(phase,clamp(_TransmissionPower,.1,10));
     #endif
@@ -125,39 +132,92 @@ float GrassEnergyNonSpecular()
     return 1;
     #endif
 }
-// Evaluate a convex blend of the ground-facing SH and the average of both
-// blade hemispheres. Odd (L1) terms cancel on the blade; even (L0/L2)
-// terms survive. Blend the polynomial basis before the coefficient dots
-// so we evaluate only one RGB SH expansion, not three ShadeSH9 calls.
-half3 GrassBalancedSceneProbe(half3 ground,half3 blade,half detail)
+// The strength is now a genuine split of non-specular scattering, not
+// an additive intensity or an arbitrary 50% ceiling.
+float GrassTransmissionShare()
 {
+    #if defined(WG_TRANSMISSION)
+    return saturate(_TransmissionStrength);
+    #else
+    return 0;
+    #endif
+}
+half3 GrassLeafTransmissionTint()
+{
+    #if defined(WG_TRANSMISSION)
+    return GrassTransmissionTint();
+    #else
+    return 1;
+    #endif
+}
+// Signed, continuous face orientation. Reversing the arbitrary authored
+// normal reverses both this sign and the odd basis. At a silhouette, average
+// the two faces rather than flip brightness discontinuously between VR eyes.
+float GrassLeafFacing(float3 blade,float3 viewDir)
+{
+    return clamp(dot(blade,viewDir)*10,-1,1);
+}
+void GrassLeafWeights(half3 tint,out half3 evenWeight,out half3 oddWeight)
+{
+    half share=(half)GrassTransmissionShare();
+    half3 transmitted=share*tint;
+    half reflected=1-share;
+    evenWeight=reflected+transmitted;
+    oddWeight=reflected-transmitted;
+}
+// One RGB SH expansion, with per-channel reflection/transmission weights.
+// L0/L2 receive R+T, L1 receives R-T on the viewer-facing blade; the
+// unresolved/ground endpoint uses the total scattering weight R+T.
+half3 GrassBalancedSceneProbe(half3 ground,half3 blade,half detail,half facing)
+{
+    half3 tint=GrassLeafTransmissionTint();
+    #if defined(UNITY_COLORSPACE_GAMMA)
+    tint=GammaToLinearSpace(tint);
+    #endif
+    half3 evenWeight,oddWeight;
+    GrassLeafWeights(tint,evenWeight,oddWeight);
     half w=saturate(detail);
-    half4 linearBasis=half4(ground*(1-w),1);
+    half3 groundBasis=ground*(1-w);
+    half3 bladeBasis=blade*(w*facing);
+    half4 linearR=half4(groundBasis*evenWeight.r+bladeBasis*oddWeight.r,evenWeight.r);
+    half4 linearG=half4(groundBasis*evenWeight.g+bladeBasis*oddWeight.g,evenWeight.g);
+    half4 linearB=half4(groundBasis*evenWeight.b+bladeBasis*oddWeight.b,evenWeight.b);
     half4 quadraticBasis=lerp(ground.xyzz*ground.yzzx,blade.xyzz*blade.yzzx,w);
     half anisotropy=lerp(ground.x*ground.x-ground.y*ground.y,
                          blade.x*blade.x-blade.y*blade.y,w);
-    half3 sh=half3(dot(unity_SHAr,linearBasis),dot(unity_SHAg,linearBasis),dot(unity_SHAb,linearBasis))
-            +half3(dot(unity_SHBr,quadraticBasis),dot(unity_SHBg,quadraticBasis),dot(unity_SHBb,quadraticBasis))
-            +unity_SHC.rgb*anisotropy;
-    // Blend in linear light and clamp only the resulting reconstruction.
+    half3 sh=half3(dot(unity_SHAr,linearR),dot(unity_SHAg,linearG),dot(unity_SHAb,linearB))
+            +evenWeight*(half3(dot(unity_SHBr,quadraticBasis),dot(unity_SHBg,quadraticBasis),dot(unity_SHBb,quadraticBasis))
+            +unity_SHC.rgb*anisotropy);
     sh=max(0,sh);
     #if defined(UNITY_COLORSPACE_GAMMA)
     sh=LinearToGammaSpace(sh);
     #endif
     return sh;
 }
-float GrassBalancedDiffuse(float ndl,float detail)
+// Separate normalized ground and blade responses; split the visible blade
+// into front reflection and back transmission. Their angular means remain
+// bounded under wrap. Blend toward the shared ground proxy as detail fades.
+float2 GrassBalancedDirect(float groundCos,float bladeCos,float detail,float facing)
 {
-    // Mean unwrapped clamped cosine over the sphere is .25, and the mean
-    // absolute cosine is .5. Preserve the mean of their LOD blend under wrap,
-    // rather than injecting extra irradiance around the terminator.
-    float mean4=1+saturate(detail);
-    float wrap=saturate(_Wrap);
-    float diffuse=saturate((saturate(ndl)+wrap)*mean4/(mean4+4*wrap));
-    #if defined(WG_TRANSMISSION)
-    diffuse*=1-GrassTransmissionShare();
+    float w=saturate(detail),wrap=saturate(_Wrap);
+    float ground=(saturate(groundCos)+wrap)/(1+4*wrap);
+    float blade=(saturate(abs(bladeCos))+wrap)/(1+2*wrap);
+    float front=.5+.5*facing*clamp(bladeCos*10,-1,1);
+    float share=GrassTransmissionShare();
+    float nonSpecular=GrassEnergyNonSpecular();
+    #if defined(WG_SPECULAR)
+    // Incident-angle Schlick reserve for resolved blades; converge to the
+    // existing mean Fresnel reserve as the normal proxy takes over. This
+    // approximates the dielectric budget, not a GGX directional integral.
+    float grazing=1-saturate(abs(bladeCos)),g2=grazing*grazing;
+    float bladeReserve=1-saturate(_SpecularStrength)*(.04+.96*g2*g2*grazing);
+    #else
+    const float bladeReserve=1;
     #endif
-    return diffuse*GrassEnergyNonSpecular();
+    float common=ground*nonSpecular;
+    float resolved=blade*bladeReserve;
+    return float2((1-share)*lerp(common,resolved*front,w),
+                        share*lerp(common,resolved*(1-front),w));
 }
 #endif
 
@@ -184,6 +244,14 @@ half GrassBladeDetailTint(half2 detail)
     half edge=smoothstep(.68,1,x);
     return 1-detail.y*(.10*(1-ridge)+.075*edge);
 }
+#if defined(WG_ENERGY_BALANCED) && defined(WG_TRANSMISSION)
+half GrassBladeDetailTransmission(half2 detail)
+{
+    // A thicker midrib transmits slightly less light. Use the existing
+    // resolved-detail fade; no additional varying, sample or reflection lobe.
+    return 1-.2*detail.y*saturate(1-abs(detail.x)*8);
+}
+#endif
 #endif
 
 // SG_BAKED_LIGHT_SHARED_BEGIN
@@ -384,7 +452,7 @@ float4 GrassLoadGroundLightmap(uint index)
 // Full mode replaces probe lighting; additive mode preserves it. The grass
 // ForwardBase direct light and Unity shadow attenuation are handled separately.
 float3 GrassAmbient(float3 root, float height, float3 groundNormal,
-                    float3 bladeNormal, float detail, float ao
+                    float3 bladeNormal, float detail, float ao, float facing
                     // SG_BAKED_LIGHT_ARGS_BEGIN
                     #if defined(WG_GROUND_LIGHTMAP)
                     ,float4 bakedLight,out float directScale
@@ -393,7 +461,7 @@ float3 GrassAmbient(float3 root, float height, float3 groundNormal,
                     )
 {
     #if defined(WG_ENERGY_BALANCED)
-    float3 probe = GrassBalancedSceneProbe(groundNormal,bladeNormal,detail);
+    float3 probe = GrassBalancedSceneProbe(groundNormal,bladeNormal,detail,facing);
     #else
     float3 probe = max(0, ShadeSH9(half4(groundNormal,1)));
     #endif
@@ -430,14 +498,22 @@ float3 GrassAmbient(float3 root, float height, float3 groundNormal,
         else
             LightVolumeSH(samplePosition,L0,L1r,L1g,L1b,0,groundNormal,0);
         float3 volume = max(0,LightVolumeEvaluate(groundNormal,L0,L1r,L1g,L1b));
+        #if defined(WG_ENERGY_BALANCED)
+        half3 evenWeight,oddWeight;
+        GrassLeafWeights(GrassLeafTransmissionTint(),evenWeight,oddWeight);
+        volume*=evenWeight;
+        #endif
         float directionality = saturate(_LVBladeDirectionality)*saturate(detail);
         UNITY_BRANCH if (directionality > 0)
         {
-            // Symmetric two-sided approximation, not energy-conserving BTDF.
+            // Evaluate both sides at the same sample; the balanced mode weights them by the visible-face optical split.
             float3 front = LightVolumeEvaluate(bladeNormal,L0,L1r,L1g,L1b);
             float3 back = LightVolumeEvaluate(-bladeNormal,L0,L1r,L1g,L1b);
             #if defined(WG_ENERGY_BALANCED)
-            volume = lerp(volume,max(0,.5*(front+back)),directionality);
+            // Front/back are evaluations along the authored axis. Combine
+            // their even and odd parts using the same visible-face split as SH.
+            float3 transmittedResponse=.5*((front+back)*evenWeight+(front-back)*(facing*oddWeight));
+            volume = lerp(volume,max(0,transmittedResponse),directionality);
             #else
             volume = lerp(volume,max(0,max(front,back)),directionality);
             #endif
