@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.31.0-preview.71
+
+- Extend experimental energy-balanced lighting to directional Unity ambient and scene-probe SH: average the two blade hemispheres, then blend toward the existing ground-facing response using the normal-detail fade. Combine SH basis weights before evaluation to avoid extra coefficient evaluations or texture reads. Legacy lighting, inherited lightmaps and Light Volumes mode selection are unchanged.
+- Add numerical lighting regression coverage and extend paired-field material tests to verify independent blade detail strengths.
+
 ## 0.31.0-preview.70
 
 - Add experimental opt-in energy-balanced lighting across all representations. Normalize wrapped diffuse to preserve the unwrapped angular mean, bound the shared diffuse/transmission budget, reserve an approximate dielectric specular budget, and average the two-sided Light Volumes response. No sun-intensity compensation or shadow/placement changes; legacy shading remains the default. Appearance settings persist on rebuild and can be copied to canopy.

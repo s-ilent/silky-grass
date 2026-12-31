@@ -25,7 +25,7 @@ namespace SilkyGrass.Editor
                 C("_Variation","Colour variation","Random brightness variation between blades."),
                 C("_RootAO","Root darkening","Darken the base of each blade to suggest occlusion by neighbouring grass.")},
             new[]{
-                C("_EnergyBalance","Energy-balanced lighting (experimental)","Normalize wrapped diffuse, reserve a dielectric reflection budget and share incident light with transmission. Legacy lighting is unchanged when off."),
+                C("_EnergyBalance","Energy-balanced lighting (experimental)","Normalize wrapped diffuse, reserve a dielectric reflection budget, share incident light with transmission and average both blade hemispheres for scene probes. Legacy lighting is unchanged when off."),
                 C("_Wrap","Diffuse wrap","Softens directional diffuse lighting around the surface terminator."),
                 C("_Ambient","Indirect lighting strength","Scale Unity ambient or interpolated probes, inherited ground lightmaps and optional Light Volumes. 1 leaves incoming indirect illumination unchanged."),
                 C("_BakedAOInfluence","Baked ambient occlusion","Attenuate ambient lighting using the baked root AO channel."),

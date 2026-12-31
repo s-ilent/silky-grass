@@ -125,6 +125,27 @@ float GrassEnergyNonSpecular()
     return 1;
     #endif
 }
+// Evaluate a convex blend of the ground-facing SH and the average of both
+// blade hemispheres. Odd (L1) terms cancel on the blade; even (L0/L2)
+// terms survive. Blend the polynomial basis before the coefficient dots
+// so we evaluate only one RGB SH expansion, not three ShadeSH9 calls.
+half3 GrassBalancedSceneProbe(half3 ground,half3 blade,half detail)
+{
+    half w=saturate(detail);
+    half4 linearBasis=half4(ground*(1-w),1);
+    half4 quadraticBasis=lerp(ground.xyzz*ground.yzzx,blade.xyzz*blade.yzzx,w);
+    half anisotropy=lerp(ground.x*ground.x-ground.y*ground.y,
+                         blade.x*blade.x-blade.y*blade.y,w);
+    half3 sh=half3(dot(unity_SHAr,linearBasis),dot(unity_SHAg,linearBasis),dot(unity_SHAb,linearBasis))
+            +half3(dot(unity_SHBr,quadraticBasis),dot(unity_SHBg,quadraticBasis),dot(unity_SHBb,quadraticBasis))
+            +unity_SHC.rgb*anisotropy;
+    // Blend in linear light and clamp only the resulting reconstruction.
+    sh=max(0,sh);
+    #if defined(UNITY_COLORSPACE_GAMMA)
+    sh=LinearToGammaSpace(sh);
+    #endif
+    return sh;
+}
 float GrassBalancedDiffuse(float ndl,float detail)
 {
     // Mean unwrapped clamped cosine over the sphere is .25, and the mean
@@ -359,7 +380,7 @@ float4 GrassLoadGroundLightmap(uint index)
 }
 #endif
 // SG_BAKED_LIGHT_SHARED_END
-// Legacy SH is deliberately unchanged for disabled / unavailable Light Volumes.
+// Legacy SH remains unchanged unless the energy-balanced variant is enabled.
 // Full mode replaces probe lighting; additive mode preserves it. The grass
 // ForwardBase direct light and Unity shadow attenuation are handled separately.
 float3 GrassAmbient(float3 root, float height, float3 groundNormal,
@@ -371,7 +392,11 @@ float3 GrassAmbient(float3 root, float height, float3 groundNormal,
                     // SG_BAKED_LIGHT_ARGS_END
                     )
 {
+    #if defined(WG_ENERGY_BALANCED)
+    float3 probe = GrassBalancedSceneProbe(groundNormal,bladeNormal,detail);
+    #else
     float3 probe = max(0, ShadeSH9(half4(groundNormal,1)));
+    #endif
     // SG_BAKED_LIGHT_BASE_BEGIN
     #if defined(WG_GROUND_LIGHTMAP)
     if(bakedLight.a>.5)probe=bakedLight.rgb;

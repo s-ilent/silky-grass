@@ -365,8 +365,8 @@ namespace SilkyGrass.Editor.Tests
         {
             var s=authoring.settings;s.placementStorage=GrassPlacementStorage.SurfaceField;s.inheritGroundColor=false;
             if(GrassSurfaceField.Unsupported(s)!=null)Assert.Ignore(GrassSurfaceField.Unsupported(s));
-            s.independentSpeciesDensities=true;s.defaultSpeciesWeight=384;
-            var profile=new GrassSpecies{name="Second ribbon",geometry=GrassGeometryFamily.Ribbon,weight=128,heightMin=.2f,heightMax=.6f,widthMin=.02f,widthMax=.04f,bend=.31f,windResponse=.7f,rootColor=Color.magenta,tipColor=Color.cyan};
+            s.independentSpeciesDensities=true;s.defaultSpeciesWeight=384;s.defaultBladeDetail=.2f;
+            var profile=new GrassSpecies{name="Second ribbon",geometry=GrassGeometryFamily.Ribbon,weight=128,heightMin=.2f,heightMax=.6f,widthMin=.02f,widthMax=.04f,bend=.31f,windResponse=.7f,rootColor=Color.magenta,tipColor=Color.cyan,bladeDetail=.85f};
             s.species=new[]{profile};Save();
             var patch=Bake();
             void Verify(GrassPatch p)
@@ -384,6 +384,9 @@ namespace SilkyGrass.Editor.Tests
                     Assert.AreEqual(new Vector4(profile.widthMin,profile.widthMax,profile.bend,profile.windResponse),mat.GetVector("_FieldPairProfile"));
                     Assert.AreEqual(profile.rootColor,mat.GetColor("_FieldPairRootColor"));Assert.AreEqual(profile.tipColor,mat.GetColor("_FieldPairTipColor"));
                     var mesh=r.GetComponent<MeshFilter>().sharedMesh;int lod=Mathf.RoundToInt(mesh.vertices[0].z*32)/8;
+                    Assert.AreEqual(.2f,mat.GetFloat("_BladeDetail"),1e-6);
+                    Assert.AreEqual(profile.bladeDetail,mat.GetFloat("_FieldPairBladeDetail"),1e-6);
+                    Assert.AreEqual(lod==0,mat.IsKeywordEnabled("WG_BLADE_DETAIL"));
                     Assert.AreEqual(info.z+mat.GetVector("_FieldPairDispatch").z,mesh.vertexCount/(7-2*lod));
                 }
             }
