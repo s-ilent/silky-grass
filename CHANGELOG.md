@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.0-preview.74
+
+- Refine opt-in thin-leaf energy budgeting using a fitted directional hemispherical albedo of the actual filtered GGX lobe. Reflection and transmission retain more light at grazing incidence on rough blades, while sharing the non-specular budget. Use the same filtered normal, effective roughness, strength and fade as the specular evaluation; use a fitted cosine-weighted mean for indirect lighting. The visible specular lobe, legacy shading, placement, textures, varyings and shadow passes are unchanged.
+
 ## 0.31.0-preview.73
 
 - Filter optional blade surface detail using the actual raster footprint in addition to the stereo-stable nominal-width and distance fade. Fine contrast fades to its mean before disappearing; thicker midrib transmission uses the same filtered profile. Add subtle paired longitudinal veins only on fully resolved blades. No extra texture access, varying, geometry, draw or shadow changes.

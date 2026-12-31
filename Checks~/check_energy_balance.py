@@ -29,12 +29,45 @@ def unit(r):
     n=tuple(r.gauss(0,1) for _ in range(3))
     return tuple(x/math.sqrt(dot(n,n)) for x in n)
 
-def direct(g,b,w,facing,wrap,share,spec,phase=1):
+def directional_albedo(roughness,mu):
+    x=(roughness-.4)/.6
+    return .039171+x*(-.033732+x*.010745)+.266154*(1-mu)**2/((1+x*(2.537599+x*.690599))*(1+(3.895793+x*.220655)*mu))+.011
+
+def mean_albedo(roughness):
+    x=(roughness-.4)/.6
+    return .0557573+x*(-.05277748+x*.01621233)+.001
+
+def integrate_ggx(roughness,mu,n=128):
+    # NDF importance integration. Sample h ~ D(h)*NoH; reflect
+    # the incident vector to v. PDF(v)=D*NoH/(4*LoH).
+    # The D term cancels. This is the exact fast visibility function
+    # and denominator clamp used by GrassSpecular, not smooth Fresnel.
+    a=roughness**2
+    a2=a*a
+    sin_l=math.sqrt(max(0,1-mu*mu))
+    cos_phi=[math.cos((i+.5)*math.pi/n) for i in range(2*n)]
+    total=0
+    for i in range(n):
+        u=(i+.5)/n
+        nh=math.sqrt((1-u)/(1+(a2-1)*u))
+        sh=math.sqrt(max(0,1-nh*nh))
+        for cp in cos_phi:
+            lh=mu*nh+sin_l*sh*cp
+            nv=2*lh*nh-mu
+            if lh<=0 or nv<=0:
+                continue
+            vis=.5/max(mu*(nv*(1-a)+a)+nv*(mu*(1-a)+a),1e-4)
+            fresnel=.04+.96*(1-lh)**5
+            total+=4*vis*fresnel*nv*lh/nh
+    return total/(2*n*n)
+
+def direct(g,b,w,facing,wrap,share,spec,phase=1,roughness=.6,filtered_cos=None,fade=1):
     ground=(max(0,g)+wrap)/(1+4*wrap)
     blade=(abs(b)+wrap)/(1+2*wrap)
     front=.5+.5*facing*max(-1,min(1,b*10))
-    common=ground*(1-.085714286*spec)
-    reserve=1-spec*(.04+.96*(1-abs(b))**5)
+    incidence=abs(b if filtered_cos is None else filtered_cos)
+    reserve=1-spec*fade*directional_albedo(roughness,incidence)
+    common=ground*reserve
     resolved=blade*reserve
     reflect=(1-share)*((1-w)*common+w*resolved*front)
     transmit=share*((1-w)*common+w*resolved*(1-front))*(.35+.65*phase)
@@ -88,8 +121,32 @@ class EnergyBalance(unittest.TestCase):
         self.assertEqual(direct(0,1,1,1,0,0,0)[:2],(1,0))
         self.assertEqual(direct(0,-1,1,1,0,1,0)[:2],(0,1))
         self.assertAlmostEqual(direct(0,-1,1,1,0,1,0,0)[1],.35)
-        self.assertAlmostEqual(direct(0,-1,1,1,0,1,1)[1],.96)
+        self.assertAlmostEqual(direct(0,-1,1,1,0,1,1)[1],1-directional_albedo(.6,1))
         self.assertAlmostEqual(sum(direct(1,0,0,0,0,.8,0)[:2]),1)
+
+    def test_ggx_albedo_reference(self):
+        # Coarse repeatable check; dense quadrature results are in the ledger.
+        for roughness in (.4,.47,.6,.73,.9,1):
+            for mu in (0,.05,.13,.3,.6,.9,1):
+                actual=integrate_ggx(roughness,mu)
+                estimate=directional_albedo(roughness,mu)
+                self.assertLess(abs(estimate-actual),.035)
+                self.assertGreaterEqual(estimate+.004,actual)
+        for roughness in (.4,.6,.8,1):
+            # Midpoint integrate the cosine-weighted incident average.
+            n=32
+            mean=sum(2*((i+.5)/n)*integrate_ggx(roughness,(i+.5)/n,64) for i in range(n))/n
+            self.assertLess(abs(mean_albedo(roughness)-mean),.004)
+
+    def test_filtered_specular_budget_endpoints(self):
+        for r in (.4,.6,.8,1):
+            self.assertGreater(1-directional_albedo(r,0),.65)
+            self.assertLess(mean_albedo(r),.06)
+            for mu in (0,.2,.5,1):
+                self.assertTrue(0<=directional_albedo(r,mu)<=1)
+                self.assertEqual(direct(1,-1,1,1,0,1,1,roughness=r,fade=0)[1],1)
+                self.assertAlmostEqual(direct(0,-1,1,1,0,1,1,roughness=r,filtered_cos=mu)[1],
+                                       1-directional_albedo(r,mu))
 
     def test_source_contract(self):
         light=(P/'Shaders/GrassLighting.cginc').read_text()
@@ -104,6 +161,10 @@ class EnergyBalance(unittest.TestCase):
         self.assertIn('return saturate(_TransmissionStrength);',light)
         self.assertNotIn('return .5*saturate(_TransmissionStrength);',light)
         self.assertIn('float3 probe = GrassBalancedSceneProbe(groundNormal,bladeNormal,detail,facing);',light)
+        self.assertIn('GrassGGXDirectionalAlbedo(r,abs(dot(n,l)))',light)
+        self.assertIn('GrassGGXMeanAlbedo(r)',light)
+        self.assertIn('irradiance*=indirectReserve;',light)
+        self.assertNotIn('GrassEnergyNonSpecular()',light)
         self.assertIn('float3 probe = max(0, ShadeSH9(half4(groundNormal,1)));',light)
         self.assertIn('if(bakedLight.a>.5)probe=bakedLight.rgb;',light)
         self.assertIn('irradiance = additiveMode ? probe + volume*influence : lerp(probe,volume,influence);',light)
@@ -115,6 +176,12 @@ class EnergyBalance(unittest.TestCase):
             self.assertIn('GrassBalancedDirect(',program)
             self.assertIn('o.transmission*=leafDirect.y;',program)
             self.assertIn('GrassTransmissionTint()*i.transmission',program)
+            if family!='SilkyGrassAggregate':
+                self.assertLess(program.index('o.specular=GrassVegetationSpecular'),program.index('float2 leafDirect=GrassBalancedDirect'))
+                self.assertIn('detail,leafFacing,leafReserve.x)',program)
+                self.assertIn('surface.a,leafFacing,leafReserve.y',program)
+            else:
+                self.assertIn('GrassBalancedDirect(ndl,0,0,0,1)',program)
 
 if __name__=='__main__':
     unittest.main(verbosity=2)

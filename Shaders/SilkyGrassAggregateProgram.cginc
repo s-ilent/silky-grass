@@ -69,7 +69,7 @@
                 float3 lightDir=normalize(UnityWorldSpaceLightDir(world));
                 float ndl=saturate(dot(normal,lightDir));
                 #if defined(WG_ENERGY_BALANCED)
-                float2 leafDirect=GrassBalancedDirect(ndl,0,0,0);
+                float2 leafDirect=GrassBalancedDirect(ndl,0,0,0,1);
                 o.direct=_LightColor0.rgb*leafDirect.x;
                 #else
                 o.direct=_LightColor0.rgb*saturate((ndl+_Wrap)/(1+_Wrap));
@@ -83,7 +83,7 @@
                 o.transmission*=leafDirect.y;
                 #endif
                 #endif
-                o.ambient=GrassAmbient(anchor,v.height.y,normal,normal,0,v.color.a,0);
+                o.ambient=GrassAmbient(anchor,v.height.y,normal,normal,0,v.color.a,0,1);
                 float tip=saturate(v.height.x/max(v.height.y,.001));
                 float3 baseTint=lerp(_RootColor.rgb,_TipColor.rgb,lerp(.25,.7,tip));
                 #if defined(WG_AGGREGATE_SPECIES)

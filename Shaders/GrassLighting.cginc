@@ -54,7 +54,34 @@ float3 GrassSpecularView(float3 world)
     float3 v=_WorldSpaceCameraPos-world;
     return unity_OrthoParams.w>.5 ? UNITY_MATRIX_V[2].xyz : v*rsqrt(max(dot(v,v),1e-8));
 }
-float GrassSpecular(float3 v, float3 l, float3 n, float screenDetail, float distanceFade)
+#if defined(WG_ENERGY_BALANCED)
+// Directional hemispherical albedo of our actual single-scatter GGX lobe
+// (F0=.04, fast correlated visibility, the existing perceptual roughness).
+// Fitted against NDF importance quadrature in Validation~/PREVIEW_74.md.
+// Unlike smooth-interface Schlick, this does not reserve 100% of light
+// at grazing incidence on a rough surface. The small .011 margin covers
+// the observed fit undershoot; it is not a proof of a global upper bound.
+float GrassGGXDirectionalAlbedo(float roughness,float incidence)
+{
+    float x=saturate((roughness-.4)*(1/.6));
+    float mu=saturate(incidence),grazing=1-mu;
+    float baseAlbedo=.039171+x*(-.033732+x*.010745);
+    float denominator=(1+x*(2.537599+x*.690599))*(1+(3.895793+x*.220655)*mu);
+    return saturate(baseAlbedo+.266154*grazing*grazing/denominator+.011);
+}
+float GrassGGXMeanAlbedo(float roughness)
+{
+    float x=saturate((roughness-.4)*(1/.6));
+    // Cosine-weighted incident average of the same reference integral,
+    // with .001 margin (not the average of the biased directional fit).
+    return saturate(.0557573+x*(-.05277748+x*.01621233)+.001);
+}
+#endif
+float GrassSpecular(float3 v, float3 l, float3 n, float screenDetail, float distanceFade
+    #if defined(WG_ENERGY_BALANCED)
+    ,out float2 leafReserve
+    #endif
+    )
 {
     // Face the viewing hemisphere. Reflection must not light the opposite side;
     // that is handled separately by transmission. Invariant to the authored normal sign.
@@ -69,21 +96,32 @@ float GrassSpecular(float3 v, float3 l, float3 n, float screenDetail, float dist
     // conservative projected-size heuristic, not derivative-based NDF filtering.
     float filter=saturate(_SpecularFiltering)*(1-saturate(screenDetail));
     float r=lerp(clamp(_SpecularRoughness,.4,1),1,filter);
+    #if defined(WG_ENERGY_BALANCED)
+    // Compute the budget from the SAME filtered normal and roughness that
+    // produce the visible sheen. Incidence uses either physical leaf face,
+    // even when that face cannot reflect directly towards the camera.
+    float scale=saturate(_SpecularStrength)*saturate(distanceFade);
+    leafReserve=1-scale*float2(GrassGGXDirectionalAlbedo(r,abs(dot(n,l))),GrassGGXMeanAlbedo(r));
+    #endif
     float a=r*r, a2=a*a;
     float denom=(1-NoH*NoH)+NoH*NoH*a2;
     float D=a2/(3.14159265*denom*denom);
     float V=.5/max(NoL*(NoV*(1-a)+a)+NoV*(NoL*(1-a)+a),1e-4);
     float f=1-VoH, f2=f*f;
     float F=.04+.96*f2*f2*f;
-    // Untinted dielectric direct reflectance; artistic strength. Existing wrapped
-    // diffuse is unchanged, so this is not a fully energy-conserving material BRDF.
+    // Untinted dielectric direct reflectance; leave the visible lobe itself
+    // unchanged. The optional balanced path budgets its directional albedo.
     return D*V*F*NoL*saturate(_SpecularStrength)*saturate(distanceFade);
 }
 // SG_SPECULAR_FILTERED_BEGIN
 // Production filtered vegetation response. Retire the unused A/B/C branches.
 float GrassVegetationSpecular(float3 v, float3 l, float3 n, float3 ground,
                              float projectedWidth,
-                             float distanceToRoot, float fade, float ao, float bladeT)
+                             float distanceToRoot, float fade, float ao, float bladeT
+                             #if defined(WG_ENERGY_BALANCED)
+                             ,out float2 leafReserve
+                             #endif
+                             )
 {
     // Independent of the density LOD toggle. Use the existing stereo-stable
     // nominal projected width; no derivatives or extra texture fetches.
@@ -116,22 +154,18 @@ float GrassVegetationSpecular(float3 v, float3 l, float3 n, float3 ground,
     float root=1-saturate(bladeT);
     float occlusion=lerp(1,saturate(ao),saturate(_BakedAOInfluence))
                    *(1-saturate(_RootAO)*root*root);
-    return GrassSpecular(v,l,blended,1-roughnessVariance,fade)*occlusion;
+    // AO can absorb specular energy; do not reallocate occluded reflection
+    // into an artificially brighter transmission lobe.
+    return GrassSpecular(v,l,blended,1-roughnessVariance,fade
+        #if defined(WG_ENERGY_BALANCED)
+        ,leafReserve
+        #endif
+        )*occlusion;
 }
 // SG_SPECULAR_FILTERED_END
 #endif
 
 #if defined(WG_ENERGY_BALANCED)
-float GrassEnergyNonSpecular()
-{
-    #if defined(WG_SPECULAR)
-    // Cosine-weighted hemispherical mean of the existing dielectric Schlick
-    // Fresnel term: F0+(1-F0)/21. Reserve this approximate reflection budget.
-    return 1-.085714286*saturate(_SpecularStrength);
-    #else
-    return 1;
-    #endif
-}
 // The strength is now a genuine split of non-specular scattering, not
 // an additive intensity or an arbitrary 50% ceiling.
 float GrassTransmissionShare()
@@ -197,25 +231,17 @@ half3 GrassBalancedSceneProbe(half3 ground,half3 blade,half detail,half facing)
 // Separate normalized ground and blade responses; split the visible blade
 // into front reflection and back transmission. Their angular means remain
 // bounded under wrap. Blend toward the shared ground proxy as detail fades.
-float2 GrassBalancedDirect(float groundCos,float bladeCos,float detail,float facing)
+float2 GrassBalancedDirect(float groundCos,float bladeCos,float detail,float facing,float nonSpecular)
 {
     float w=saturate(detail),wrap=saturate(_Wrap);
     float ground=(saturate(groundCos)+wrap)/(1+4*wrap);
     float blade=(saturate(abs(bladeCos))+wrap)/(1+2*wrap);
     float front=.5+.5*facing*clamp(bladeCos*10,-1,1);
     float share=GrassTransmissionShare();
-    float nonSpecular=GrassEnergyNonSpecular();
-    #if defined(WG_SPECULAR)
-    // Incident-angle Schlick reserve for resolved blades; converge to the
-    // existing mean Fresnel reserve as the normal proxy takes over. This
-    // approximates the dielectric budget, not a GGX directional integral.
-    float grazing=1-saturate(abs(bladeCos)),g2=grazing*grazing;
-    float bladeReserve=1-saturate(_SpecularStrength)*(.04+.96*g2*g2*grazing);
-    #else
-    const float bladeReserve=1;
-    #endif
+    // Direct reserve already follows the filtered specular response. Do not
+    // use a second, independently fading smooth-interface Fresnel estimate.
     float common=ground*nonSpecular;
-    float resolved=blade*bladeReserve;
+    float resolved=blade*nonSpecular;
     return float2((1-share)*lerp(common,resolved*front,w),
                         share*lerp(common,resolved*(1-front),w));
 }
@@ -462,7 +488,7 @@ float4 GrassLoadGroundLightmap(uint index)
 // Full mode replaces probe lighting; additive mode preserves it. The grass
 // ForwardBase direct light and Unity shadow attenuation are handled separately.
 float3 GrassAmbient(float3 root, float height, float3 groundNormal,
-                    float3 bladeNormal, float detail, float ao, float facing
+                    float3 bladeNormal, float detail, float ao, float facing, float indirectReserve
                     // SG_BAKED_LIGHT_ARGS_BEGIN
                     #if defined(WG_GROUND_LIGHTMAP)
                     ,float4 bakedLight,out float directScale
@@ -537,7 +563,7 @@ float3 GrassAmbient(float3 root, float height, float3 groundNormal,
     }
     #endif
     #if defined(WG_ENERGY_BALANCED)
-    irradiance*=GrassEnergyNonSpecular();
+    irradiance*=indirectReserve;
     #endif
     return irradiance*_Ambient*lerp(1,ao,saturate(_BakedAOInfluence));
 }

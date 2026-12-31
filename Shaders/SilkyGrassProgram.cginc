@@ -286,10 +286,9 @@
                 half diffuse=saturate((ndl+_Wrap)/(1+_Wrap));
                 #endif
                 float leafFacing=0;
+                float2 leafReserve=1;
                 #if defined(WG_ENERGY_BALANCED)
                 leafFacing=GrassLeafFacing(n,GrassTransmissionView(toCamera*invDistance));
-                float2 leafDirect=GrassBalancedDirect(dot(groundNormal,lightDir),dot(n,lightDir),detail,leafFacing);
-                o.direct=_LightColor0.rgb*leafDirect.x;
                 #else
                 o.direct=_LightColor0.rgb*diffuse;
                 #endif
@@ -301,9 +300,6 @@
                 // approximation uses the same pure forward-scattering lobe.
                 float transmissionDetail=detail*(1-FadeBefore(d,_Distances.z));
                 o.transmission=GrassTransmission(transmissionView,lightDir,n,transmissionDetail);
-                #if defined(WG_ENERGY_BALANCED)
-                o.transmission*=leafDirect.y;
-                #endif
                 #endif
                 #if defined(WG_SPECULAR)
                 // SG_SPECULAR_FILTERED_BEGIN
@@ -311,20 +307,31 @@
                 // width/distance for filtering. No change to geometry or coverage.
                 float specularFade=1-smoothstep(_Distances.x,_Distances.z,d);
                 o.specular=GrassVegetationSpecular(GrassSpecularView(world),lightDir,n,groundNormal,
-                    projected,d,specularFade,surface.a,t);
+                    projected,d,specularFade,surface.a,t
+                    #if defined(WG_ENERGY_BALANCED)
+                    ,leafReserve
+                    #endif
+                    );
                 // SG_SPECULAR_FILTERED_END
+                #endif
+                #if defined(WG_ENERGY_BALANCED)
+                float2 leafDirect=GrassBalancedDirect(dot(groundNormal,lightDir),dot(n,lightDir),detail,leafFacing,leafReserve.x);
+                o.direct=_LightColor0.rgb*leafDirect.x;
+                #if defined(WG_TRANSMISSION)
+                o.transmission*=leafDirect.y;
+                #endif
                 #endif
                 // SG_BAKED_LIGHT_VERTEX_BEGIN
                 #if defined(WG_GROUND_LIGHTMAP)
                 float directScale;
                 float4 bakedLight=GrassLoadGroundLightmap(id);
-                o.ambient=GrassAmbient(root,h,groundNormal,n,detail,surface.a,leafFacing,bakedLight,directScale);
+                o.ambient=GrassAmbient(root,h,groundNormal,n,detail,surface.a,leafFacing,leafReserve.y,bakedLight,directScale);
                 o.direct*=directScale;
                 #if defined(WG_TRANSMISSION)
                 o.transmission*=directScale;
                 #endif
                 #else
-                o.ambient=GrassAmbient(root,h,groundNormal,n,detail,surface.a,leafFacing);
+                o.ambient=GrassAmbient(root,h,groundNormal,n,detail,surface.a,leafFacing,leafReserve.y);
                 #endif
                 // SG_BAKED_LIGHT_VERTEX_END
                 float3 baseTint=lerp(_RootColor.rgb,_TipColor.rgb,t);
