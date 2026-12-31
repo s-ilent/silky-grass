@@ -101,7 +101,7 @@ namespace SilkyGrass.Editor
                 Field("defaultSpeciesWeight",RecipeSettings.independentSpeciesDensities?"Density (plants/m²)":"Relative weight", "Zero disables default grass.");
                 Field("heightMin","Minimum height (m)","Shortest blade in the default species.");Field("heightMax","Maximum height (m)","Tallest blade in the default species.");
                 Field("widthMin","Minimum width (m)","Narrowest blade before LOD width compensation.");Field("widthMax","Maximum width (m)","Widest blade before LOD width compensation.");
-                Field("defaultBladeDetail","Fine blade detail","Optional longitudinal midrib and edge shading. Only resolved near ribbon blades; zero disables the feature. Rebuild to apply.");
+                Field("defaultBladeDetail","Fine blade detail","Optional midrib, subtle side veins and edge contrast. Automatically filtered using local screen width; only resolved near ribbon blades. Zero disables the feature. Rebuild to apply.");
                 Field("rootColor","Root colour","Default colour at the base before ground inheritance.");Field("tipColor","Tip colour","Default colour at the tip before ground inheritance.");
             }
             else if(speciesIndex<=list.arraySize)

@@ -235,23 +235,33 @@ half2 GrassBladeDetailVertex(float side,float t,float projected,float facing,flo
         *(1-smoothstep(.65,.95,t));
     return half2(side,lod==0u?saturate(strength)*fade:0);
 }
-half GrassBladeDetailTint(half2 detail)
+// Fragment-only optical contrast. The nominal vertex fade handles distance
+// and LOD; the actual raster footprint also handles taper, foreshortening,
+// dynamic resolution and each rendering eye. Derive it from the signed
+// coordinate BEFORE abs(), which would fold a quad crossing the midrib.
+half2 GrassBladeDetailFactors(half2 detail)
 {
-    // Broad longitudinal flanks, fine midrib and soft edges. No high-frequency
-    // noise, extra texture samples, derivative normals, or added light.
+    float footprint=fwidth((float)detail.x);
     half x=abs(detail.x);
-    half ridge=saturate(1-x*8);
+    // Full blade coordinate spans [-1,1]. Suppress even the broad contrast
+    // at <=4 local pixels, independent of the nominal vertex width.
+    half strength=detail.y*(1-smoothstep(.125,.5,footprint));
+    // Fade unresolved narrow features to their cross-blade mean, not zero.
+    // Each triangular midrib/paired-vein profile has a mean of 1/16.
+    half midrib=lerp(.0625,saturate(1-x*8),1-smoothstep(.0625,.25,footprint));
+    half lateral=(saturate(1-abs(x-.5)*16)-.0625)
+                  *(1-smoothstep(.03125,.0625,footprint));
     half edge=smoothstep(.68,1,x);
-    return 1-detail.y*(.10*(1-ridge)+.075*edge);
+    half tint=saturate(1-strength*(.10*(1-midrib)+.075*edge-.035*lateral));
+    // Use exactly the same filtered midrib for absorption. No extra
+    // interpolator, texture or added specular lobe; disabled variants strip it.
+    #if defined(WG_ENERGY_BALANCED) && defined(WG_TRANSMISSION)
+    half transmission=1-.2*strength*midrib;
+    #else
+    const half transmission=1;
+    #endif
+    return half2(tint,transmission);
 }
-#if defined(WG_ENERGY_BALANCED) && defined(WG_TRANSMISSION)
-half GrassBladeDetailTransmission(half2 detail)
-{
-    // A thicker midrib transmits slightly less light. Use the existing
-    // resolved-detail fade; no additional varying, sample or reflection lobe.
-    return 1-.2*detail.y*saturate(1-abs(detail.x)*8);
-}
-#endif
 #endif
 
 // SG_BAKED_LIGHT_SHARED_BEGIN

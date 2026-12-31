@@ -404,9 +404,10 @@
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 #if defined(WG_BLADE_DETAIL)
-                i.tint*=GrassBladeDetailTint(i.bladeDetail);
+                half2 detailFactors=GrassBladeDetailFactors(i.bladeDetail);
+                i.tint*=detailFactors.x;
                 #if defined(WG_ENERGY_BALANCED) && defined(WG_TRANSMISSION)
-                i.transmission*=GrassBladeDetailTransmission(i.bladeDetail);
+                i.transmission*=detailFactors.y;
                 #endif
                 #endif
                 #if defined(WG_SPECULAR)

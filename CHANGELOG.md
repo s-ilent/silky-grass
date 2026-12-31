@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.0-preview.73
+
+- Filter optional blade surface detail using the actual raster footprint in addition to the stereo-stable nominal-width and distance fade. Fine contrast fades to its mean before disappearing; thicker midrib transmission uses the same filtered profile. Add subtle paired longitudinal veins only on fully resolved blades. No extra texture access, varying, geometry, draw or shadow changes.
+
 ## 0.31.0-preview.72
 
 - Revise experimental energy-balanced lighting to a thin-leaf reflection/transmission model. Transmission Strength spans the full non-specular split, with a broad transmitted component and a bounded forward-scattering peak, angular Fresnel reservation and normalized front/back diffuse response.
