@@ -22,13 +22,13 @@ namespace SilkyGrass.Editor
             var extraSpecies=s.species??Array.Empty<GrassSpecies>();
             if(s.useLightVolumes)GrassLightVolumes.Generate(extraSpecies.Any(p=>p.weight>0&&p.geometry==GrassGeometryFamily.Custom));
             var shader=GrassLightVolumes.GetShader(false,s.useLightVolumes);
-            if(!shader || !shader.isSupported)throw new InvalidOperationException("Grass shader is unsupported on the current editor graphics backend.");
-            if(!SystemInfo.SupportsTextureFormat(TextureFormat.RGBAFloat))throw new InvalidOperationException("RGBAFloat data textures unsupported.");
+            if(!shader || !shader.isSupported)throw new InvalidOperationException("Grass shaders are not supported by the current editor graphics device.");
+            if(!SystemInfo.SupportsTextureFormat(TextureFormat.RGBAFloat))throw new InvalidOperationException("This graphics device does not support the texture format required for grass data.");
             var b=new Baker{s=s,shader=shader,profiles=profiles,HeightMax=profiles.Max(p=>p.heightMax),WidthMax=profiles.Max(p=>p.widthMax),useTraits=profiles.Length>1||s.clumpOrientation>0,aggregate=s.aggregateLOD?new GrassAggregateBuilder(s):null};var sampler=new GrassSurfaceSampler(s);b.lightmaps=sampler.lightmaps;var maskRandom=new System.Random(unchecked(s.seed^0x3f2985a1));var rng=new System.Random(s.seed);
-            foreach(var p in profiles)if(p.weight>0&&p.geometry==GrassGeometryFamily.Custom){if(!p.plantTemplate || !AssetDatabase.Contains(p.plantTemplate))throw new InvalidOperationException("Save the custom plant template as a project asset: "+p.name);b.Custom(p);}
+            foreach(var p in profiles)if(p.weight>0&&p.geometry==GrassGeometryFamily.Custom){if(!p.plantTemplate || !AssetDatabase.Contains(p.plantTemplate))throw new InvalidOperationException("Save the custom plant template for "+p.name+" as a project asset.");b.Custom(p);}
             var filters=OrderedSources(sources);var terrains=OrderedTerrains(terrainSources);
-            if(terrains.Any(t=>t.gameObject.scene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene()))throw new InvalidOperationException("All terrains must be in the active scene.");
-            if(filters.Any(f=>f.gameObject.scene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene()))throw new InvalidOperationException("All sources must be in the active scene.");
+            if(terrains.Any(t=>t.gameObject.scene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene()))throw new InvalidOperationException("All Terrain sources must be in the active scene.");
+            if(filters.Any(f=>f.gameObject.scene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene()))throw new InvalidOperationException("All planting sources must be in the active scene.");
             double setupSeconds=bakeClock.Elapsed.TotalSeconds;
             progress?.Invoke("Analysing planting surfaces",.08f);
             var terrainSnapshots=GrassSurfaceField.Unsupported(s)==null && s.placementStorage!=GrassPlacementStorage.ExplicitRoots && s.placementStorage!=GrassPlacementStorage.TriangleRecords
@@ -68,7 +68,7 @@ namespace SilkyGrass.Editor
             }
             var tiles=ScatterRoots(filters,b,sampler,Placement(),wind,rng,maskRandom,progress,1d,0,out _,terrains);
             if(wind!=null)Debug.Log($"Silky Grass wind exposure: {wind.TriangleCount:N0} occluder triangles, {wind.SampleCount:N0} shared directional samples.");
-            if(b.total==0)throw new InvalidOperationException("No grass roots. Check selection, material filter, slopes, placement mask, painted density and exclusions.");
+            if(b.total==0)throw new InvalidOperationException("No grass roots were planted. Check the planting surfaces, material filter, maximum slope, placement mask, painted density and grass blockers.");
             progress?.Invoke("Organising planted roots",.5f);
             int first=0;
             foreach(var tile in tiles.OrderBy(t=>t.Key.x).ThenBy(t=>t.Key.y).ThenBy(t=>t.Key.z))
@@ -151,7 +151,7 @@ namespace SilkyGrass.Editor
                     // Pending objects are newly allocated; never touch the container or a foreign asset.
                     if(!string.IsNullOrEmpty(patchPath) && objectPath==patchPath && o!=patch && !AssetDatabase.IsMainAsset(o))Object.DestroyImmediate(o,true);
                     else if(string.IsNullOrEmpty(objectPath) && !EditorUtility.IsPersistent(o))Object.DestroyImmediate(o);
-                    else Debug.LogWarning("Silky Grass: unexpected persistent object retained during rollback: "+o.name,patch);
+                    else Debug.LogWarning("Silky Grass: kept an unexpected persistent object during rollback: "+o.name,patch);
                 }
                 AssetDatabase.SaveAssets();throw;
             }

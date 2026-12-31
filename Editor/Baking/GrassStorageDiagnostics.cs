@@ -17,7 +17,7 @@ namespace SilkyGrass.Editor
             if(texture.isReadable)return texture.GetPixelData<T>(0).ToArray();
             if(!SystemInfo.supportsAsyncGPUReadback)throw new InvalidOperationException("Texture verification requires GPU readback support.");
             var request=AsyncGPUReadback.Request(texture,0);request.WaitForCompletion();
-            if(request.hasError)throw new InvalidOperationException("Generated texture GPU readback failed: "+texture.name);
+            if(request.hasError)throw new InvalidOperationException("Generated texture readback failed: "+texture.name);
             return request.GetData<T>().ToArray();
         }
         internal static bool SerializedReadable(Texture2D texture)
@@ -30,7 +30,7 @@ namespace SilkyGrass.Editor
             }
         }
         // Optional small real Unity API smoke test. Never uses an existing grass asset.
-        [MenuItem("Tools/Silky Grass/Utilities/Test generated asset storage")]
+        [MenuItem("Tools/Silky Grass/Utilities/Test Generated Asset Storage")]
         static void TestStorage()
         {
             string path=AssetDatabase.GenerateUniqueAssetPath("Assets/Silky Grass Storage Test.asset");
@@ -49,20 +49,20 @@ namespace SilkyGrass.Editor
                 var mesh=new Mesh{name="carrier"};pending.Add(mesh);
                 mesh.vertices=new[]{Vector3.zero,Vector3.right,Vector3.up};mesh.triangles=new[]{0,1,2};
                 var shader=Shader.Find("Silky Grass/Opaque Comparative");
-                if(!shader)throw new InvalidOperationException("Silky Grass shader not found.");
+                if(!shader)throw new InvalidOperationException("The Silky Grass shader was not found. Reimport Silky Grass.");
                 var material=new Material(shader){name="grass"};pending.Add(material);material.SetTexture("_Roots",tex);
                 patch.StorePending(pending);
                 patch.generated=pending.ToArray();EditorUtility.SetDirty(patch);AssetDatabase.SaveAssetIfDirty(patch);
                 AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport|ImportAssetOptions.ForceUpdate);
                 var saved=AssetDatabase.LoadMainAssetAtPath(path) as GrassPatch;
                 if(!saved || saved.generated.Length!=3 || Array.Exists(saved.generated,o=>!o || !AssetDatabase.IsSubAsset(o) || AssetDatabase.GetAssetPath(o)!=path))
-                    throw new InvalidOperationException("Generated asset references did not survive import.");
+                    throw new InvalidOperationException("Generated asset references were lost on import.");
                 if(!(saved.generated[0] is Texture2D storedTexture) || !(saved.generated[1] is Mesh storedMesh) || !(saved.generated[2] is Material storedMaterial) ||
                     storedMaterial.GetTexture("_Roots")!=storedTexture || storedMesh.vertexCount!=3)
-                    throw new InvalidOperationException("Saved material or mesh payload did not survive import.");
-                if(SerializedReadable(storedTexture))throw new InvalidOperationException("Generated texture is still serialized as CPU-readable.");
+                    throw new InvalidOperationException("Saved material or mesh data was lost on import.");
+                if(SerializedReadable(storedTexture))throw new InvalidOperationException("Generated texture is still marked CPU-readable.");
                 if(wide ? ReadRaw<ushort>(storedTexture)[0]!=12345 : ReadRaw<Color32>(storedTexture)[0].r!=57)
-                    throw new InvalidOperationException("Saved placement texel did not survive import.");
+                    throw new InvalidOperationException("Saved placement data changed after import.");
                 Debug.Log("Silky Grass: generated asset storage test passed ("+(wide?"RGBA16 UNorm":"RGBA8")+").");
             }
             catch(Exception ex){Debug.LogException(ex);}

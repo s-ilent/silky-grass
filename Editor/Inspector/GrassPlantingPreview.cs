@@ -21,7 +21,7 @@ namespace SilkyGrass.Editor
             Count=blades.Count;DensityScale=scale;CandidatesVisited=visited;
             if(Count==0)return;
             var shader=Shader.Find("Hidden/Internal-Colored");
-            if(!shader || !shader.isSupported)throw new InvalidOperationException("Scene preview shader is unavailable.");
+            if(!shader || !shader.isSupported)throw new InvalidOperationException("The Scene view preview shader is unavailable. Reimport Silky Grass.");
             try
             {
                 material=new Material(shader){hideFlags=HideFlags.HideAndDontSave};

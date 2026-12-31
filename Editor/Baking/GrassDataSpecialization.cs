@@ -48,16 +48,16 @@ namespace SilkyGrass.Editor
                 bool use=enable&&CanUse(m);
                 if(enable&&!use)skipped++;
                 if(m.IsKeywordEnabled(Keyword)==use)continue;
-                Undo.RecordObject(m,"Silky Grass data specialization");
+                Undo.RecordObject(m,"Change data specialisation");
                 if(use)m.EnableKeyword(Keyword);else m.DisableKeyword(Keyword);
                 EditorUtility.SetDirty(m);changed++;
             }
             AssetDatabase.SaveAssets();
-            Debug.Log($"Silky Grass format specialization: {changed} shared material(s) changed, {skipped} incompatible material(s) kept on the dynamic path.");
+            Debug.Log($"Silky Grass format specialisation: {changed} shared material(s) changed; {skipped} incompatible material(s) remained on the dynamic path.");
         }
-        [MenuItem("Tools/Silky Grass/Utilities/Data Formats/Enable specialization on selection")]
+        [MenuItem("Tools/Silky Grass/Utilities/Data Formats/Enable Specialisation on Selection")]
         static void Enable()=>Apply(true);
-        [MenuItem("Tools/Silky Grass/Utilities/Data Formats/Disable specialization on selection")]
+        [MenuItem("Tools/Silky Grass/Utilities/Data Formats/Disable Specialisation on Selection")]
         static void Disable()=>Apply(false);
     }
 }

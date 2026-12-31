@@ -79,7 +79,7 @@ namespace SilkyGrass.Editor
         {
             if(!IsActive(a))throw new InvalidOperationException("Edit grass in the active scene, outside Prefab Mode.");
             if(objects.Any(g=>g && (EditorUtility.IsPersistent(g)||g.scene!=a.gameObject.scene)))
-                throw new InvalidOperationException("Choose objects in the grass system's scene.");
+                throw new InvalidOperationException("Choose objects in the Grass System's scene.");
             Undo.RecordObject(a,shelter?"Edit wind shelter":"Edit planting surfaces");
             if(shelter)a.shelters=objects;else a.surfaces=objects;
             Dirty(a);
@@ -106,14 +106,14 @@ namespace SilkyGrass.Editor
         }
         internal static string BuildBlocker(SilkyGrassAuthoring a,bool thorough=false)
         {
-            if(!IsActive(a))return "Open this system's scene outside Prefab Mode to build.";
-            if(string.IsNullOrEmpty(OwnerId(a)))return "Save the scene before building this grass system.";
+            if(!IsActive(a))return "Open the Grass System's scene outside Prefab Mode to build.";
+            if(string.IsNullOrEmpty(OwnerId(a)))return "Save the scene before building this Grass System.";
             var surfaces=Objects(a,false);var shelters=Objects(a,true);var exclusions=a.exclusions??Array.Empty<GameObject>();
             if(surfaces.Length==0)return "Add a planting surface to build.";
             if(surfaces.Any(g=>!g))return "Replace or remove missing planting surfaces.";
-            if(shelters.Any(g=>!g))return "Replace or remove missing wind occluders in Wind.";
+            if(shelters.Any(g=>!g))return "Replace or remove missing wind occluders on the Wind tab.";
             if(exclusions.Any(g=>!g))return "Replace or remove missing grass blockers.";
-            if(surfaces.Concat(shelters).Concat(exclusions).Any(g=>g.scene!=a.gameObject.scene))return "Use objects in this system's scene.";
+            if(surfaces.Concat(shelters).Concat(exclusions).Any(g=>g.scene!=a.gameObject.scene))return "Use objects in this Grass System's scene.";
             if(!thorough)return null;
             // A copied scene may contain an independent copy of the old rendered root.
             // Never remove that root automatically or silently add a second overlapping bake.
@@ -122,7 +122,7 @@ namespace SilkyGrass.Editor
             {
                 var references=linked.References();
                 if(a.gameObject.scene.GetRootGameObjects().Any(go=>go.GetComponentsInChildren<MeshFilter>(true).Any(references.Matches)))
-                    return "This copied scene contains grass from another scene. Remove the copied generated grass root before building separate data.";
+                    return "This copied scene contains grass from another scene. Remove the copied grass before building separate data.";
             }
             if(GrassPatch.Filters(surfaces,a.includeChildren).Length+GrassPatch.Terrains(surfaces,a.includeChildren).Length==0)return "Add a mesh with a MeshFilter and MeshRenderer, or a Terrain with TerrainData.";
             // An ordinary generated child is expected after a successful build. A
@@ -130,9 +130,9 @@ namespace SilkyGrass.Editor
             if(linked && linked!=OwnedPatch(a) && !CanRecover(a,linked))
             {
                 if(UsesGeneratedChild(a,linked))
-                    return "This duplicated system contains copied grass output. Remove its generated child before building independent data.";
+                    return "This duplicated system contains copied grass. Remove its generated child before building separate data.";
             }
-            if(a.GetComponentsInParent<MeshFilter>(true).Any(GrassPatch.IsGrass))return "Keep the authoring component outside generated grass hierarchies.";
+            if(a.GetComponentsInParent<MeshFilter>(true).Any(GrassPatch.IsGrass))return "Keep the Grass System component outside generated grass hierarchies.";
             try{foreach(var g in surfaces.Concat(shelters).Concat(exclusions))GrassPatch.ObjectId(g);}catch(Exception ex){return ex.Message;}
             return null;
         }
@@ -148,17 +148,17 @@ namespace SilkyGrass.Editor
                 // a valid linked patch or an unambiguous generated child.
                 var patches=GrassAssetCleanup.Patches();
                 var matches=patches.Where(x=>x.sceneOwnerId==owner && x.ScenePath==a.gameObject.scene.path).ToArray();
-                if(matches.Length>1)throw new InvalidOperationException("More than one data asset claims this system. Resolve the ownership conflict first.");
+                if(matches.Length>1)throw new InvalidOperationException("More than one grass data asset claims this Grass System. Resolve the ownership conflict first.");
                 if(matches.Length==1)p=matches[0];
                 if(!p && CanRecover(a,a.outputAsset as GrassPatch))p=a.outputAsset as GrassPatch;
                 if(!p)
                 {
                     var children=a.GetComponentsInChildren<MeshFilter>(true);
                     var attached=patches.Where(x=>children.Any(x.References().Matches)).ToArray();
-                    if(attached.Length>1)throw new InvalidOperationException("More than one existing grass asset is attached to this system. Resolve the conflicting generated children first.");
+                    if(attached.Length>1)throw new InvalidOperationException("More than one existing grass asset is attached to this Grass System. Resolve the conflicting generated children first.");
                     if(attached.Length==1)
                     {
-                        if(!CanRecover(a,attached[0]))throw new InvalidOperationException("This system contains generated grass belonging to another system. Remove the copied grass output before building independent data.");
+                        if(!CanRecover(a,attached[0]))throw new InvalidOperationException("This Grass System contains grass generated for another system. Remove the copied grass before building separate data.");
                         p=attached[0];
                     }
                 }
@@ -166,7 +166,7 @@ namespace SilkyGrass.Editor
             bool created=false;
             if(!p)
             {
-                string path=newAssetPath??EditorUtility.SaveFilePanelInProject("Save or Reuse Grass Data",a.name+" Grass","asset","Choose a new data asset, or select the existing Grass Patch to rebuild in place.");
+                string path=newAssetPath??EditorUtility.SaveFilePanelInProject("Save or Reuse Grass Data",a.name+" Grass","asset","Choose a new data asset, or select the existing Grass Patch to rebuild.");
                 if(string.IsNullOrEmpty(path))throw new OperationCanceledException();
                 if(!path.StartsWith("Assets/",StringComparison.Ordinal) || !path.EndsWith(".asset",StringComparison.OrdinalIgnoreCase) || !AssetDatabase.IsValidFolder(System.IO.Path.GetDirectoryName(path).Replace('\\','/')))throw new InvalidOperationException("Choose a .asset file in an existing Assets folder.");
                 var existing=AssetDatabase.LoadMainAssetAtPath(path);
@@ -178,7 +178,7 @@ namespace SilkyGrass.Editor
                 if(existing)
                 {
                     p=existing as GrassPatch;
-                    if(!p || !CanRecover(a,p,true))throw new InvalidOperationException("The selected asset is not recoverable grass data for this system. Choose this system's own Grass Patch or a new asset name; other assets are not overwritten.");
+                    if(!p || !CanRecover(a,p,true))throw new InvalidOperationException("The selected asset is not grass data for this Grass System. Choose this Grass System's Grass Patch or a new asset name; other assets are not overwritten.");
                 }
                 else
                 {

@@ -40,12 +40,12 @@ namespace SilkyGrass.Editor
             this.terrain=terrain;settings=s;data=terrain.terrainData;origin=terrain.GetPosition();size=data.size;
             fallbackColor=GrassSurfaceSampler.WorkingColor(s.rootColor);
             cells=data.heightmapResolution-1;
-            if(cells<1 || !(size.x>0 && size.z>0))throw new InvalidOperationException("Invalid terrain heightfield: "+terrain.name);
+            if(cells<1 || !(size.x>0 && size.z>0))throw new InvalidOperationException("The Terrain heightfield is invalid: "+terrain.name);
             dx=size.x/cells;dz=size.z/cells;
             heights=data.GetHeights(0,0,cells+1,cells+1);
             int hr=data.holesResolution;holes=data.GetHoles(0,0,hr,hr);
-            if(s.aggregateLOD && !string.IsNullOrWhiteSpace(s.terrainLayerFilter))throw new InvalidOperationException("Disable distant canopy when filtering terrain layers; footprints can bridge gaps.");
-            if(s.maskSource==GrassMaskSource.VertexColors)throw new InvalidOperationException("Terrain has no vertex colours. Use a texture mask or painted density: "+terrain.name);
+            if(s.aggregateLOD && !string.IsNullOrWhiteSpace(s.terrainLayerFilter))throw new InvalidOperationException("Disable the distant canopy when filtering terrain layers; footprints can bridge gaps.");
+            if(s.maskSource==GrassMaskSource.VertexColors)throw new InvalidOperationException("Terrain "+terrain.name+" has no vertex colours. Use a texture mask or painted density instead.");
             layers=data.terrainLayers??Array.Empty<TerrainLayer>();
             filterLayers=!string.IsNullOrWhiteSpace(s.terrainLayerFilter);
             allowed=layers.Select(l=>l && SilkyGrassBaker.Matches(s.terrainLayerFilter,l.name)).ToArray();

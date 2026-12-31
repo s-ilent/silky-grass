@@ -27,7 +27,7 @@ namespace SilkyGrass.Editor
             public GrassPlantGeometry.Template[] Custom(GrassSpecies p)
             {
                 if(customTemplates==null)customTemplates=new Dictionary<GrassPlantTemplate,GrassPlantGeometry.Template[]>();
-                if(!p.plantTemplate)throw new InvalidOperationException("Missing custom plant template: "+p.name);
+                if(!p.plantTemplate)throw new InvalidOperationException("Species "+p.name+" is missing its custom plant template.");
                 if(!customTemplates.TryGetValue(p.plantTemplate,out var templates))customTemplates.Add(p.plantTemplate,templates=GrassCustomPlants.Load(p.plantTemplate));
                 return templates;
             }
@@ -128,7 +128,7 @@ namespace SilkyGrass.Editor
                     Vector3 origin=Origin(b.key);
                     // 11 bits of count, signed tile Y in the remaining exact float integer range.
                     long packedY=(long)b.key.y*2048+b.roots.Length;
-                    if(packedY < -16777216 || packedY > 16777216)throw new InvalidOperationException("Vertical tile coordinate exceeds compact header range. Increase vertical slice size.");
+                    if(packedY < -16777216 || packedY > 16777216)throw new InvalidOperationException("The vertical range exceeds the compact header limit. Increase Block height (m).");
                     metadata[b.id]=new Color(origin.x,(float)packedY,origin.z,b.first);
                     for(int i=0;i<b.roots.Length;i++)
                     {
@@ -229,7 +229,7 @@ namespace SilkyGrass.Editor
             }
             static void Setup(Texture2D t){t.filterMode=FilterMode.Point;t.wrapMode=TextureWrapMode.Clamp;t.anisoLevel=0;}
             static int Height(int count,int width)
-            { int h=Mathf.Max(1,(count+width-1)/width);if(width>SystemInfo.maxTextureSize||h>SystemInfo.maxTextureSize)throw new InvalidOperationException("Data atlas exceeds maximum texture dimensions.");return h; }
+            { int h=Mathf.Max(1,(count+width-1)/width);if(width>SystemInfo.maxTextureSize||h>SystemInfo.maxTextureSize)throw new InvalidOperationException("The grass data exceeds the maximum texture size. Split the Grass System or reduce the area.");return h; }
             public Mesh Carrier(int lod,int slots,Bounds bounds,string key,bool large=false)
             {
                 bool shared=key.StartsWith("shared_",StringComparison.Ordinal);
@@ -261,7 +261,7 @@ namespace SilkyGrass.Editor
                 int vertexLimit=large && baked==null?GrassSurfaceField.ProductionVertexLimit(GrassSurfaceField.FieldRibbonVertexLimit):MaxCarrierVertices;
                 // POSITION codes are exact half fractions for slots 0..524287.
                 // The production vertex limit is lower than that slot limit for any mesh.
-                if((long)slots*vpb>vertexLimit || slots>524288)throw new InvalidOperationException("Carrier exceeds its vertex or code limit.");
+                if((long)slots*vpb>vertexLimit || slots>524288)throw new InvalidOperationException("A carrier mesh exceeds its vertex limit. Reduce the number of roots per block or use a smaller block.");
                 bool custom=family==GrassGeometryFamily.Custom;
                 bool packPlant=baked==null && plant!=null && CanPackPlant(plant,custom);
                 var plantUV=plant==null||packPlant?null:new List<Vector4>(slots*vpb);
@@ -337,7 +337,7 @@ namespace SilkyGrass.Editor
                 int minX=Mathf.FloorToInt((bounds.min.x-visibility.z)/cs),minZ=Mathf.FloorToInt((bounds.min.z-visibility.z)/cs);
                 int maxX=Mathf.FloorToInt((bounds.max.x+visibility.z)/cs),maxZ=Mathf.FloorToInt((bounds.max.z+visibility.z)/cs);
                 int w=maxX-minX+1,h=maxZ-minZ+1;long cellCount=(long)w*h;
-                if(cellCount>s.maxLookupEntries)throw new InvalidOperationException("Camera grid too large; increase camera cell size or use regional/native backend.");
+                if(cellCount>s.maxLookupEntries)throw new InvalidOperationException("The camera grid is too large. Increase Camera grid spacing (m) or use Regional carriers or Native instancing.");
                 float[] distances={0,visibility.x,visibility.y,visibility.z};
                 int[] rootCounts=blocks.Select(b=>b.roots.Length).ToArray();
                 for(int lod=0;lod<3;lod++)
@@ -357,7 +357,7 @@ namespace SilkyGrass.Editor
                             if(dx*dx+dz*dz>outer*outer || fx*fx+fz*fz<inner*inner)continue;
                             int i=(z-minZ)*w+x-minX;if(lists[i]==null)lists[i]=new List<int>();lists[i].Add(b.id);
                             max=Mathf.Max(max,lists[i].Count);entries++;
-                            if(entries+cellCount>s.maxLookupEntries || entries+cellCount>=16777216)throw new InvalidOperationException("Camera list budget exceeded. Use smaller regions, larger tiles or shorter distances.");
+                            if(entries+cellCount>s.maxLookupEntries || entries+cellCount>=16777216)throw new InvalidOperationException("The camera list is too large. Use smaller regions, larger blocks or shorter visibility distances.");
                         }
                     }
                     if(max==0)continue;
@@ -482,7 +482,7 @@ namespace SilkyGrass.Editor
             {
                 if(aggregate==null || aggregate.patches.Count==0)return;
                 var canopyShader=GrassLightVolumes.GetShader(true,s.useLightVolumes);
-                if(!canopyShader || !canopyShader.isSupported)throw new InvalidOperationException("Aggregate grass shader missing or unsupported.");
+                if(!canopyShader || !canopyShader.isSupported)throw new InvalidOperationException("The distant canopy shader is missing or unsupported. Reimport Silky Grass and rebuild.");
                 var mat=new Material(canopyShader){name="Distant grass aggregate"};
                 if(s.useLightVolumes)GrassLightVolumes.SpecializeMode(mat);
                 mat.SetVector("_Distances",new Vector4(s.nearDistance,s.midDistance,s.farDistance,s.aggregateDistance));

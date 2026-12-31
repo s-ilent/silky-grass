@@ -32,7 +32,7 @@ namespace SilkyGrass.Editor
             foreach(var filter in filters)
             {
                 if(filter.gameObject.scene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene())
-                    throw new InvalidOperationException("Wind occluders must belong to the active scene.");
+                    throw new InvalidOperationException("Wind occluders must be in the active scene.");
                 var renderer=filter.GetComponent<MeshRenderer>();
                 if(!renderer||!renderer.enabled||renderer.sharedMaterials.Any(m=>m&&m.shader&&m.shader.name.StartsWith("Silky Grass/",StringComparison.Ordinal)))continue;
                 result.Add(filter);
@@ -46,7 +46,7 @@ namespace SilkyGrass.Editor
             foreach(var filter in OccluderFilters(s))
             {
                 var mesh=filter.sharedMesh;
-                if(!mesh.isReadable)throw new InvalidOperationException("Wind occluder mesh is not readable: "+mesh.name);
+                if(!mesh.isReadable)throw new InvalidOperationException("Wind occluder mesh "+mesh.name+" is not readable. Enable Read/Write in its model import settings.");
                 var verts=mesh.vertices;var transform=filter.transform.localToWorldMatrix;
                 for(int i=0;i<verts.Length;i++)verts[i]=transform.MultiplyPoint3x4(verts[i]);
                 for(int sm=0;sm<mesh.subMeshCount;sm++)
@@ -62,7 +62,7 @@ namespace SilkyGrass.Editor
                     }
                 }
             }
-            if(list.Count==0)throw new InvalidOperationException("Wind exposure enabled but no valid occluder triangles. Assign static occluder objects or disable exposure.");
+            if(list.Count==0)throw new InvalidOperationException("Wind shelter is enabled but no valid occluders were found. Add static occluder meshes or disable wind shelter.");
             triangles=list.ToArray();Build(0,triangles.Length);
         }
         int Build(int start,int count)

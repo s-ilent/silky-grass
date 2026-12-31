@@ -107,13 +107,13 @@ namespace SilkyGrass.Editor
                 // unexpected mip chain or any layout other than the requested BC.
                 if(tex.format!=format || tex.graphicsFormat!=GraphicsFormatUtility.GetGraphicsFormat(format,false) ||
                    tex.width!=w || tex.height!=h || tex.mipmapCount!=1 || tex.GetRawTextureData<byte>().Length!=bytes)
-                    throw new InvalidOperationException("Unexpected compressed surface texture format or payload.");
+                    throw new InvalidOperationException("The compressed surface field data is unreadable. Rebuild the grass.");
                 if(validate!=null && !validate(tex))return null;
                 tex.Apply(false,false);accepted=true;return tex;
             }
             catch(Exception ex)
             {
-                Debug.LogWarning("Silky Grass: field block compression failed; retaining original storage. "+ex.Message);
+                Debug.LogWarning("Silky Grass: field block compression failed; keeping the original storage. "+ex.Message);
                 return null;
             }
             finally
@@ -232,7 +232,7 @@ namespace SilkyGrass.Editor
             id=mixtures.FindIndex(row=>row.SequenceEqual(weights));
             if(id<0)
             {
-                if(mixtures.Count>=Math.Min(65536,SystemInfo.maxTextureSize))throw new InvalidOperationException("Too many distinct species mixtures in planting materials. Group similar materials or split the grass system.");
+                if(mixtures.Count>=Math.Min(65536,SystemInfo.maxTextureSize))throw new InvalidOperationException("Too many species mixtures were found on the planting materials. Group similar materials or split the Grass System.");
                 id=mixtures.Count;mixtures.Add(weights);
             }
             mixtureByMaterial.Add(name,id);return id;

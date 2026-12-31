@@ -6,8 +6,11 @@ namespace SilkyGrass.Editor
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "WorldGrass.Editor", "WorldGrass.Authoring", "GrassPlantTemplate")]
     public sealed class GrassPlantTemplate : ScriptableObject
     {
-        public Mesh lod0, lod1, lod2;
-        [Tooltip("Interpret authored vertex RGB as sRGB and convert to the project working colour space. Alpha is a ground-colour weight.")]
+        [InspectorName("LOD 0")] public Mesh lod0;
+        [InspectorName("LOD 1")] public Mesh lod1;
+        [InspectorName("LOD 2")] public Mesh lod2;
+        [InspectorName("Vertex colours are sRGB")]
+        [Tooltip("Treat authored vertex colours as sRGB and convert them to the project colour space. Alpha is the ground colour influence.")]
         public bool colorsAreSRGB;
         public Mesh MeshFor(int lod) => lod==0?lod0:lod==1?(lod1?lod1:lod0):(lod2?lod2:lod1?lod1:lod0);
     }

@@ -4,27 +4,27 @@ Shader "Silky Grass/Opaque Aggregate"
     {
         // SG_OPTIONAL_LIGHT_VOLUME_PROPERTIES
         [Toggle(WG_TRANSMISSION)] _Transmission("Transmission",Float)=0
-        _TransmissionStrength("Transmission strength",Range(0,1))=.5
-        _TransmissionColor("Transmission colour",Color)=(1,.85,.45,1)
-        _TransmissionDistortion("Transmission distortion",Range(0,1))=.2
-        _TransmissionPower("Transmission power",Range(.1,10))=2
-        _TransmissionShadowStrength("Transmission shadow strength",Range(0,1))=1
-        _InteractionInfluence("Interactive deformation",Range(0,1))=1
+        _TransmissionStrength("Strength",Range(0,1))=.5
+        _TransmissionColor("Colour",Color)=(1,.85,.45,1)
+        _TransmissionDistortion("Distortion",Range(0,1))=.2
+        _TransmissionPower("Power",Range(.1,10))=2
+        _TransmissionShadowStrength("Shadow strength",Range(0,1))=1
+        _InteractionInfluence("Interaction influence",Range(0,1))=1
         [HideInInspector] _Distances("Baked distances",Vector)=(12,24,48,96)
-        _Transition("Blade transition fraction (match blade material)",Range(.01,.45))=.2
-        _AggregateEndFade("Outer fade fraction",Range(.01,.45))=.2
-        _RootColor("Root color",Color)=(.18,.27,.07,1)
-        _TipColor("Tip color",Color)=(.53,.64,.22,1)
-        _GroundColorInfluence("Ground color influence",Range(0,1))=.85
+        _Transition("Distance transition",Range(.01,.45))=.2
+        _AggregateEndFade("Canopy outer fade",Range(.01,.45))=.2
+        _RootColor("Root colour",Color)=(.18,.27,.07,1)
+        _TipColor("Tip colour",Color)=(.53,.64,.22,1)
+        _GroundColorInfluence("Ground colour influence",Range(0,1))=.85
         _BakedAOInfluence("Baked ambient occlusion",Range(0,1))=1
-        _Ambient("Ambient intensity",Range(0,2))=1
+        _Ambient("Indirect lighting strength",Range(0,2))=1
         [Toggle(WG_ENERGY_BALANCED)] _EnergyBalance("Energy-balanced lighting (experimental)",Float)=0
         _Wrap("Diffuse wrap",Range(0,1))=.35
-        _WindDirection("Wind direction XZ",Vector)=(1,.35,0,0)
+        _WindDirection("Wind direction (XZ)",Vector)=(1,.35,0,0)
         _WindSpeed("Wind speed",Range(0,8))=1.7
         _WindFrequency("Wind frequency",Range(.01,3))=.32
-        _AggregateWind("Canopy height variation",Range(0,.12))=.08
-        _WindExposureInfluence("Baked wind shelter influence",Range(0,1))=1
+        _AggregateWind("Canopy movement",Range(0,.12))=.08
+        _WindExposureInfluence("Shelter influence",Range(0,1))=1
     }
     SubShader
     {

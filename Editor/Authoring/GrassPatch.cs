@@ -92,12 +92,12 @@ namespace SilkyGrass.Editor
         }
         internal static string ObjectId(GameObject go)
         {
-            if(GrassSceneAuthoring.PlayMode)throw new InvalidOperationException("Scene references can only be edited outside Play Mode.");
+            if(GrassSceneAuthoring.PlayMode)throw new InvalidOperationException("Edit scene references outside Play Mode.");
             if(!go || !go.scene.IsValid() || go.scene.path != SceneManager.GetActiveScene().path || string.IsNullOrEmpty(go.scene.path))
-                throw new InvalidOperationException("Select objects in the saved active scene.");
+                throw new InvalidOperationException("Select objects in the active scene and save the scene first.");
             var id=GlobalObjectId.GetGlobalObjectIdSlow(go);
             if(id.targetObjectId==0 || Resolve(id.ToString())!=go)
-                throw new InvalidOperationException("Save the scene before adding new objects to a grass patch.");
+                throw new InvalidOperationException("Save the scene before adding objects to a Grass Patch.");
             return id.ToString();
         }
         internal static bool IsGrass(MeshFilter f)
@@ -113,7 +113,7 @@ namespace SilkyGrass.Editor
             string path=SceneManager.GetActiveScene().path;
             if(string.IsNullOrEmpty(path))throw new InvalidOperationException("Save the active scene first.");
             string guid=AssetDatabase.AssetPathToGUID(path);
-            if(!string.IsNullOrEmpty(sceneGuid) && sceneGuid!=guid)throw new InvalidOperationException("Open the scene that owns this patch before changing its surfaces.");
+            if(!string.IsNullOrEmpty(sceneGuid) && sceneGuid!=guid)throw new InvalidOperationException("Open the scene that owns this Grass Patch before changing its surfaces.");
             var ids=list.Select(ObjectId).ToArray();
             if(AssetDatabase.Contains(this))Undo.RecordObject(this,shelter?"Edit wind shelter":"Edit planting surfaces");
             sceneGuid=guid;
@@ -180,27 +180,27 @@ namespace SilkyGrass.Editor
                 }
             }
             if(roots.Count==0)return null;
-            if(roots.Count!=1)throw new InvalidOperationException("This patch's private meshes or materials are used by more than one generated hierarchy. Remove copied grass output before rebuilding.");
+            if(roots.Count!=1)throw new InvalidOperationException("This Grass Patch's meshes or materials are used by more than one generated hierarchy. Remove the copied grass before rebuilding.");
             var output=roots.First();
             var materials=references.materials;
             if(output.scene.path!=ScenePath || output.GetComponentsInChildren<MeshFilter>(true).Any(f=>!meshes.Contains(f.sharedMesh)) ||
                 output.GetComponentsInChildren<Renderer>(true).Any(r=>r.sharedMaterials.Any(m=>!materials.Contains(m))) ||
                 output.GetComponentsInChildren<Component>(true).Any(c=>!(c is Transform || c is MeshFilter || c is MeshRenderer)))
-                throw new InvalidOperationException("Keep generated grass in its own container. Move custom objects and materials outside that container before rebuilding or removing it.");
+                throw new InvalidOperationException("Keep generated grass in its own container. Move custom objects and materials outside it before rebuilding or removing the grass.");
             var generation=OutputUses(output,generated)?CurrentGeneration():(previousBakes??Array.Empty<BakeGeneration>()).FirstOrDefault(g=>OutputUses(output,g.assets));
             // Legacy bakes have no hierarchy manifest. Require the original root name as a conservative fallback.
             bool known=generation!=null || OutputUses(output,retired);
             if(!known || (!string.IsNullOrEmpty(generation?.hierarchy) ? generation.hierarchy!=HierarchySignature(output) : output.name!=name))
-                throw new InvalidOperationException("The generated grass hierarchy has changed. Move unrelated children outside it, or remove the old output manually.");
+                throw new InvalidOperationException("The generated grass hierarchy has changed. Move unrelated children out of it or remove the old grass manually.");
             return output;
         }
         internal void Build(Action<string,float> progress=null)
         {
-            if(SceneManaged)throw new InvalidOperationException("Build this grass from its scene component.");
-            if(!SceneIsOpen)throw new InvalidOperationException("Open the saved scene that owns this grass patch.");
+            if(SceneManaged)throw new InvalidOperationException("Build this grass from its Grass System.");
+            if(!SceneIsOpen)throw new InvalidOperationException("Open the saved scene that owns this Grass Patch.");
             var surfaces=ResolveRequired(surfaceIds,"planting surfaces");
             var filters=Filters(surfaces,includeChildren);var terrains=Terrains(surfaces,includeChildren);
-            if(filters.Length+terrains.Length==0)throw new InvalidOperationException("Add at least one readable mesh or Terrain surface.");
+            if(filters.Length+terrains.Length==0)throw new InvalidOperationException("Add at least one readable mesh or Terrain to the planting surfaces.");
             SilkyGrassBaker.BakePatch(filters,BakeSettings(),this,progress,terrains);
         }
         // Transform an AABB conservatively, including rotation, nonuniform scale
@@ -217,7 +217,7 @@ namespace SilkyGrass.Editor
         internal static void FitCarrierBounds(Transform t,Bounds world)
         {
             var inverse=t.parent.worldToLocalMatrix;
-            if(Mathf.Abs(t.parent.localToWorldMatrix.determinant)<1e-12f)throw new InvalidOperationException("Grass System hierarchy must have a nonzero scale.");
+            if(Mathf.Abs(t.parent.localToWorldMatrix.determinant)<1e-12f)throw new InvalidOperationException("The Grass System hierarchy must have a non-zero scale.");
             var local=TransformBounds(inverse,world);
             t.localPosition=local.center;t.localRotation=Quaternion.identity;
             // Inflate slightly to cover transform roundoff. World placement is independent of this transform.
@@ -231,7 +231,7 @@ namespace SilkyGrass.Editor
                 if(SceneManaged)
                 {
                     var owner=SceneOwner;
-                    if(!owner || owner.gameObject.scene!=output.scene)throw new InvalidOperationException("The owning grass system is missing. Save the scene and rebuild from the system.");
+                    if(!owner || owner.gameObject.scene!=output.scene)throw new InvalidOperationException("The owning Grass System is missing. Save the scene and rebuild from the Grass System.");
                     // Placement is baked in world space. Preserve renderer transforms and
                     // bounds at the time of parenting, including on legacy rebuilds.
                     var sharedBounds=output.GetComponentsInChildren<MeshFilter>(true)
@@ -247,10 +247,10 @@ namespace SilkyGrass.Editor
                 var sharedMeshes=output.GetComponentsInChildren<MeshFilter>(true).Select(f=>f.sharedMesh)
                     .Where(m=>m && !privateAssets.Contains(m)).Distinct().ToArray();
                 if(sharedMeshes.Any(m=>!GrassCarrierCache.IsShared(m)))
-                    throw new InvalidOperationException("Unexpected external mesh in grass bake.");
+                    throw new InvalidOperationException("Found an unexpected external mesh while building grass.");
                 var reused=reusePacked?packed.assets:Array.Empty<Object>();
                 if(reusePacked && (packed!=fieldCache || reused.Any(o=>!o || !old.Contains(o) || !AssetDatabase.IsSubAsset(o) || AssetDatabase.GetAssetPath(o)!=AssetDatabase.GetAssetPath(this))))
-                    throw new InvalidOperationException("Cannot reuse field data outside the current owned generation.");
+                    throw new InvalidOperationException("This field data belongs to another build and cannot be reused here.");
                 StorePending(pending,false);
                 RememberCurrent();
                 retired=(retired??Array.Empty<Object>()).Concat(old??Array.Empty<Object>()).Distinct().ToArray();
@@ -284,7 +284,7 @@ namespace SilkyGrass.Editor
             foreach(var o in pending)
             {
                 if(!o || !seen.Add(o) || EditorUtility.IsPersistent(o) || !string.IsNullOrEmpty(AssetDatabase.GetAssetPath(o)))
-                    throw new InvalidOperationException("Expected a new, non-persistent generated object: "+(o?o.name:"<missing>"));
+                    throw new InvalidOperationException("Expected a new generated object: "+(o?o.name:"<missing>"));
             }
             foreach(var o in pending)
             {
@@ -300,17 +300,17 @@ namespace SilkyGrass.Editor
                 // Some editor/AssetDatabase versions require a targeted reimport.
                 // Never reimport unsaved additions. Keep the recipe as the main object.
                 if(AssetDatabase.GetAssetPath(this)!=path)
-                    throw new InvalidOperationException("Grass Patch was lost while storing generated data: "+path);
+                    throw new InvalidOperationException("The Grass Patch was lost while storing generated data: "+path);
                 AssetDatabase.SetMainObject(this,path);
                 AssetDatabase.SaveAssetIfDirty(this);
                 AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport|ImportAssetOptions.ForceUpdate);
             }
             if(AssetDatabase.LoadMainAssetAtPath(path)!=this)
-                throw new InvalidOperationException("Could not retain the Grass Patch as the main asset: "+path);
+                throw new InvalidOperationException("Could not keep the Grass Patch as the main asset: "+path);
             foreach(var o in pending)
             {
                 if(!Stored(o))
-                    throw new InvalidOperationException("Could not store generated asset after saving and refreshing '"+path+"': "+
+                    throw new InvalidOperationException("Could not store the generated asset after saving and refreshing '"+path+"': "+
                         (o?o.name+" ("+o.GetType().Name+", path='"+AssetDatabase.GetAssetPath(o)+"', persistent="+EditorUtility.IsPersistent(o)+", sub-asset="+AssetDatabase.IsSubAsset(o)+")":"<missing object>"));
             }
             // Keep the serialized pixel payload intact. Calling Apply(false,true)
@@ -350,9 +350,9 @@ namespace SilkyGrass.Editor
         internal void RemoveGrass()
         {
             if(!SceneIsOpen || EditorApplication.isPlayingOrWillChangePlaymode || PrefabStageUtility.GetCurrentPrefabStage()!=null)
-                throw new InvalidOperationException("Open the owning scene outside Play Mode and Prefab Mode.");
+                throw new InvalidOperationException("Open the scene that owns this patch outside Play Mode and Prefab Mode.");
             if(SceneManaged && (!SceneOwner || SceneOwner.outputAsset!=this))
-                throw new InvalidOperationException("Remove grass from its owning component. If the component is gone, remove the rendered root manually and use Clean Unused Grass Data.");
+                throw new InvalidOperationException("Remove the grass from its Grass System. If the Grass System is gone, remove the rendered root manually and run Clean Up Unused Grass Data.");
             var output=FindOutput();
             RememberAppearance();
             var before=CurrentGeneration();var oldRetired=retired;var oldHistory=previousBakes;
@@ -377,13 +377,13 @@ namespace SilkyGrass.Editor
             if(output && !OutputIsCurrent(output))
             {
                 var match=(previousBakes??Array.Empty<BakeGeneration>()).Where(g=>OutputUses(output,g.assets)).ToArray();
-                if(match.Length!=1){cleanupNote="Previous data retained: saved output is from an untracked bake. Rebuild to reconcile it.";return;} // Legacy or mixed output: rebuild explicitly, never guess.
+                if(match.Length!=1){cleanupNote="Previous data kept: the saved output is from an untracked build. Rebuild to update it.";return;} // Legacy or mixed output: rebuild explicitly, never guess.
                 var saved=match[0];var unused=CurrentGeneration();
                 previousBakes=previousBakes.Where(g=>g!=saved).Concat(HasBake?new[]{unused}:Array.Empty<BakeGeneration>()).ToArray();
                 retired=retired.Concat(unused.assets).Except(saved.assets).Distinct().ToArray();
                 SetGeneration(saved);EditorUtility.SetDirty(this);AssetDatabase.SaveAssets();
             }
-            if(HasBake && !OutputIsCurrent(output)){cleanupNote="Previous data retained: current grass output is missing. Rebuild or use Remove Grass.";return;}
+            if(HasBake && !OutputIsCurrent(output)){cleanupNote="Previous data kept: current grass output is missing. Rebuild or use Remove grass.";return;}
             GrassAssetCleanup.Retire(this,scene);
         }
         internal Object AppearanceOwner => SceneManaged && SceneOwner ? (Object)SceneOwner : this;
@@ -452,7 +452,7 @@ namespace SilkyGrass.Editor
                 foreach(var patch in GrassAssetCleanup.Patches())
                 {
                     if(!patch || patch.ScenePath!=path || !patch.PendingSceneSave)continue;
-                    try{patch.RetireAfterSceneSave(current);}catch(Exception ex){patch.cleanupNote="Previous data retained: "+ex.Message;Debug.LogWarning("Silky Grass: previous bake retained: "+ex.Message,patch);}
+                    try{patch.RetireAfterSceneSave(current);}catch(Exception ex){patch.cleanupNote="Previous data kept: "+ex.Message;Debug.LogWarning("Silky Grass: previous build kept: "+ex.Message,patch);}
                 }
             };
         }

@@ -57,17 +57,17 @@ namespace SilkyGrass.Editor
             if(!enabled && brushMode!=0)StopBrush();
             using(new EditorGUI.DisabledScope(!enabled))
             {
-                int mode=GUILayout.Toolbar(brushMode,new[]{new GUIContent("Off","Normal Scene view selection."),new GUIContent("Paint","Restore density on planting surfaces."),new GUIContent("Erase","Reduce density on planting surfaces.")});
+                int mode=GUILayout.Toolbar(brushMode,new[]{new GUIContent("Off","Use normal Scene view selection."),new GUIContent("Paint","Restore density on planting surfaces."),new GUIContent("Erase","Reduce density on planting surfaces.")});
                 if(mode!=brushMode)
                 {
                     StopBrush();brushMode=mode;
                     // Entering brush mode must not trigger source analysis or preview generation.
                     SceneView.RepaintAll();
                 }
-                brushRadius=EditorGUILayout.Slider(Label("Brush radius (m)","World-space spherical brush. Nearby overlapping surfaces inside the sphere can also be affected."),brushRadius,GrassPaintMask.MinRadius,GrassPaintMask.MaxRadius);
-                brushStrength=EditorGUILayout.Slider(Label("Strength","Density restored or removed by each soft-edged stamp."),brushStrength,.05f,1);
+                brushRadius=EditorGUILayout.Slider(Label("Brush radius (m)","World-space radius. Other surfaces within the sphere can also be affected."),brushRadius,GrassPaintMask.MinRadius,GrassPaintMask.MaxRadius);
+                brushStrength=EditorGUILayout.Slider(Label("Strength","How much density each stamp restores or removes."),brushStrength,.05f,1);
                 EditorGUILayout.BeginHorizontal();
-                bool fill=GUILayout.Button(Label("Fill mask","Restore full painted density everywhere, clearing existing strokes. Source masks and exclusions still apply."),EditorStyles.miniButtonLeft);
+                bool fill=GUILayout.Button(Label("Fill mask","Restore full painted density everywhere and clear existing strokes. Source masks and grass blockers still apply."),EditorStyles.miniButtonLeft);
                 bool clear=GUILayout.Button(Label("Clear mask","Set painted density to zero everywhere, clearing existing strokes. Paint to restore growth."),EditorStyles.miniButtonRight);
                 EditorGUILayout.EndHorizontal();
                 if(fill||clear)
@@ -77,7 +77,7 @@ namespace SilkyGrass.Editor
             }
             int count=BrushStamps?.Length??0;
             EditorGUILayout.LabelField("Painted mask",$"{(BrushFromEmpty?"Empty":"Full")} base · {count:N0} / {GrassPaintMask.MaxStamps:N0} stamps");
-            EditorGUILayout.LabelField("Drag on planting surfaces in the Scene view. Esc exits. Recheck sources to update the preview; rebuild to commit grass.",EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("Drag on planting surfaces in the Scene view. Press Esc to exit. Recheck sources to update the preview; rebuild to apply.",EditorStyles.wordWrappedMiniLabel);
             if(count>=GrassPaintMask.MaxStamps)EditorGUILayout.HelpBox("Brush stamp limit reached. Fill or clear the painted mask to start again.",MessageType.Warning);
             if(!string.IsNullOrEmpty(brushError))EditorGUILayout.HelpBox(brushError,MessageType.Warning);
         }

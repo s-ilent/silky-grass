@@ -18,9 +18,9 @@ namespace SilkyGrass.Editor
         internal static bool IsMaterial(Material m)=>m && m.shader && m.shader.name.StartsWith("Silky Grass/Opaque Triangle Records",StringComparison.Ordinal);
         internal static string Unsupported(GrassSettings s)
         {
-            if(s.backends!=GrassBackend.Camera)return "Triangle placement requires the Camera rendering method.";
-            if(s.aggregateLOD)return "Triangle placement does not yet support the experimental distant canopy.";
-            if(s.bakeWindExposure)return "Triangle placement does not yet support baked wind shelter.";
+            if(s.backends!=GrassBackend.Camera)return "Triangle records require the Camera renderer.";
+            if(s.aggregateLOD)return "Triangle records do not support the distant canopy.";
+            if(s.bakeWindExposure)return "Triangle records do not support wind shelter.";
             return null;
         }
         internal struct Work { internal int triangle,first; }
@@ -95,7 +95,7 @@ namespace SilkyGrass.Editor
                     else{var m=(r+p)*.5f;var t=(w+u)*.5f;Subdivide(p,q,m,u,v,t,depth+1);Subdivide(m,q,r,t,v,w,depth+1);}
                     return;
                 }
-                if(longest>TileSize*TileSize)throw new InvalidOperationException("Triangle subdivision exceeded coordinate precision.");
+                if(longest>TileSize*TileSize)throw new InvalidOperationException("Triangle subdivision exceeded its coordinate range. Use fewer or larger surfaces.");
                 if((++visited&65535)==0)progress?.Invoke("Preparing procedural planting triangles",.4f);
                 Vector3 center=(p+q+r)/3;var sample=evaluate(center,(u+v+w)/3);
                 double area=Vector3.Cross(q-p,r-p).magnitude*.5;
@@ -112,15 +112,15 @@ namespace SilkyGrass.Editor
                     if(shares[pi]<=0)continue;
                     uint seed=Hash(unchecked(++ordinal*0x9e3779b9u^(uint)s.seed^(uint)pi*0x85ebca6bu));
                     double count=area*s.TotalDensity*density*shares[pi]*placement.SpeciesDensity(profiles[pi],center);
-                    if(count>=MaxExactIndex-16)throw new InvalidOperationException("Planting density exceeds triangle rank precision. Reduce density.");
+                    if(count>=MaxExactIndex-16)throw new InvalidOperationException("The planting density is too high for triangle records. Reduce density.");
                     int n=(int)Math.Floor(count);if(Rand(seed)<count-n)n++;
                     if(n==0)continue;
                     int phase=(int)(Hash(seed^0x2bba5c41u)&15u),end=n+phase,id=ProfileRecordCount;
-                    if(id>=MaxExactIndex)throw new InvalidOperationException("Triangle profile index capacity exceeded.");
+                    if(id>=MaxExactIndex)throw new InvalidOperationException("Too many species profiles for triangle records. Reduce the number of species.");
                     if(geometryId<0)
                     {
                         geometryId=TriangleCount;
-                        if(records.Count>MaxExactIndex-RecordTexels)throw new InvalidOperationException("Triangle surface atlas exceeds its index capacity.");
+                        if(records.Count>MaxExactIndex-RecordTexels)throw new InvalidOperationException("The triangle placement data is too large. Reduce density or the number of surfaces.");
                         var e=q-p;var f=r-p;
                         records.Add(new Color(p.x,p.y,p.z,0));records.Add(new Color(e.x,e.y,e.z,0));
                         records.Add(new Color(f.x,f.y,f.z,0));
@@ -196,7 +196,7 @@ namespace SilkyGrass.Editor
                     },detail);
                 }
             }
-            if(TriangleCount==0)throw new InvalidOperationException("No procedural planting triangles. Check density, source masks and slope.");
+            if(TriangleCount==0)throw new InvalidOperationException("No procedural planting triangles were created. Check density, masks and maximum slope.");
         }
         internal PackedRecords PackRecords()
         {
@@ -213,7 +213,7 @@ namespace SilkyGrass.Editor
                 var data=new Color[(int)sharedTexels];records.CopyTo(data,0);speciesRecords.CopyTo(data,records.Count);
                 return new PackedRecords{records=data,bakedLight=bakedLight?.ToArray(),triangleCount=TriangleCount,speciesOffset=records.Count};
             }
-            if(legacyTexels>MaxExactIndex)throw new InvalidOperationException("Triangle atlas exceeds its index capacity.");
+            if(legacyTexels>MaxExactIndex)throw new InvalidOperationException("The triangle placement data is too large. Reduce density or the number of surfaces.");
             var packed=new PackedRecords{records=new Color[(int)legacyTexels],bakedLight=bakedLight!=null?new Color[ProfileRecordCount]:null,triangleCount=ProfileRecordCount};
             for(int i=0;i<ProfileRecordCount;i++)
             {
@@ -407,7 +407,7 @@ namespace SilkyGrass.Editor
             {
                 var vertices=Enumerable.Range(0,3).Select(lod=>verticesPerRoot(source.profile,lod)).ToArray();
                 var plan=PlanRanges(source,distances(source.profile),vertices,vertexLimit(source.profile),complexPlant(source.profile));
-                if(!plan.cost.valid)throw new InvalidOperationException("Triangle camera window exceeds its candidate precision budget. Reduce density or visibility distances.");
+                if(!plan.cost.valid)throw new InvalidOperationException("The triangle camera window exceeds its coordinate range. Reduce density or visibility distances.");
                 foreach(var bucket in plan.buckets)
                 {
                     int minX=bucket.tiles.Keys.Min(k=>k.x),minZ=bucket.tiles.Keys.Min(k=>k.y);
@@ -415,7 +415,7 @@ namespace SilkyGrass.Editor
                     var headers=new Color[width*height];var work=new List<Color>();int peak=0;
                     foreach(var entry in bucket.tiles.OrderBy(x=>x.Key.y).ThenBy(x=>x.Key.x))
                     {
-                        int count=entry.Value.Count;if(work.Count+ (long)count>=MaxExactIndex)throw new InvalidOperationException("Triangle work atlas exceeds exact index capacity.");
+                        int count=entry.Value.Count;if(work.Count+ (long)count>=MaxExactIndex)throw new InvalidOperationException("The triangle work data is too large. Reduce density or visibility distances.");
                         headers[(entry.Key.y-minZ)*width+entry.Key.x-minX]=new Color(work.Count,count,0,0);peak=Math.Max(peak,count);
                         foreach(var item in entry.Value)work.Add(new Color(item.triangle,item.first,0,0));
                     }

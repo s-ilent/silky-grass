@@ -15,22 +15,23 @@ namespace SilkyGrass.Benchmark
         [Serializable] public struct View
         {
             public string name;
-            public Vector3 position, euler;
+            public Vector3 position;
+            [InspectorName("Rotation (Euler)")] public Vector3 euler;
         }
-        public Transform grassRoot;
-        public Camera benchmarkCamera;
+        [InspectorName("Grass root")] public Transform grassRoot;
+        [InspectorName("Benchmark camera")] public Camera benchmarkCamera;
         public View[] views = {
             new View { name="meadow", position=new Vector3(0,1.7f,-12), euler=new Vector3(8,0,0) },
             new View { name="verge", position=new Vector3(84,1.7f,-28), euler=new Vector3(5,0,0) },
             new View { name="elevated", position=new Vector3(84,7.7f,0), euler=new Vector3(15,0,0) },
             new View { name="lod", position=new Vector3(-48,1.7f,10), euler=new Vector3(2,0,0) }
         };
-        [Min(16)] public int warmupFrames=120;
-        [Min(16)] public int sampleFrames=240;
+        [Min(16)][InspectorName("Warmup frames")] public int warmupFrames=120;
+        [Min(16)][InspectorName("Sample frames")] public int sampleFrames=240;
         [Range(1,10)] public int repeats=3;
-        public bool freezeAnimation=true;
-        [Tooltip("Identify the material configuration in environment.txt (e.g. FP32, mixed, relative, mixed-relative).")]
-        public string runLabel="";
+        [InspectorName("Freeze animation")] public bool freezeAnimation=true;
+        [Tooltip("Label for this run in environment.txt, for example FP32, mixed, relative or mixed-relative.")]
+        [InspectorName("Run label")] public string runLabel="";
         [HideInInspector] public int storedRoots, storedBlocks;
         [HideInInspector] public double bakeSeconds;
         [HideInInspector] public long assetFileBytes;
@@ -51,18 +52,18 @@ namespace SilkyGrass.Benchmark
         IEnumerator Start()
         {
             if(!grassRoot||!benchmarkCamera||views==null||views.Length==0)
-            { Debug.LogError("Silky Grass benchmark: assign the baked grass root, a camera and at least one view.");yield break; }
+            { Debug.LogError("Silky Grass benchmark: assign the built grass root, a camera and at least one view.");yield break; }
             var backends=new GameObject[Modes.Length];
             for(int i=0;i<Modes.Length;i++)
             {
                 Transform child=grassRoot.Find(Modes[i]);
-                if(!child){Debug.LogError("Silky Grass benchmark requires a bake with all four backends: missing "+Modes[i]);yield break;}
+                if(!child){Debug.LogError("Silky Grass benchmark requires a build with all four renderers: missing "+Modes[i]+".");yield break;}
                 backends[i]=child.gameObject;
             }
             if(!grassRoot.gameObject.activeInHierarchy||!benchmarkCamera.isActiveAndEnabled)
             { Debug.LogError("Silky Grass benchmark: grass root and camera must be active.");yield break; }
             if(Camera.allCamerasCount!=1 || Camera.allCameras[0]!=benchmarkCamera)
-            { Debug.LogError("Silky Grass benchmark: enable only the assigned benchmark camera.");yield break; }
+            { Debug.LogError("Silky Grass benchmark: enable only the assigned camera.");yield break; }
             if(!FrameTimingManager.IsFeatureEnabled())
             { Debug.LogError("Silky Grass benchmark: enable Frame Timing Stats or run a Development Player build.");yield break; }
             // Inspect shared materials before timing, including inactive comparison groups.

@@ -36,7 +36,7 @@ namespace SilkyGrass.Editor
                 string objectPath=AssetDatabase.GetAssetPath(o),patchPath=AssetDatabase.GetAssetPath(patch);
                 if(!string.IsNullOrEmpty(patchPath) && objectPath==patchPath && o!=patch && !AssetDatabase.IsMainAsset(o))Object.DestroyImmediate(o,true);
                 else if(string.IsNullOrEmpty(objectPath) && !EditorUtility.IsPersistent(o))Object.DestroyImmediate(o);
-                else Debug.LogWarning("Silky Grass: unexpected persistent object retained during rollback: "+o.name,patch);
+                else Debug.LogWarning("Silky Grass: kept an unexpected persistent object during rollback: "+o.name,patch);
             }
             AssetDatabase.SaveAssets();
         }

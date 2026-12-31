@@ -25,7 +25,7 @@ namespace SilkyGrass.Editor
                     var next=(GameObject)EditorGUILayout.ObjectField(obj,typeof(GameObject),true);
                     bool changed=EditorGUI.EndChangeCheck();
                     if(!obj)GUILayout.Label("Missing",EditorStyles.miniLabel,GUILayout.Width(45));
-                    bool remove=GUILayout.Button(new GUIContent("−","Remove this reference; does not delete the scene object."),EditorStyles.miniButton,GUILayout.Width(24));
+                    bool remove=GUILayout.Button(new GUIContent("−","Remove this reference. The object is not deleted."),EditorStyles.miniButton,GUILayout.Width(24));
                     EditorGUILayout.EndHorizontal();
                     if(changed||remove)
                     {
@@ -33,14 +33,14 @@ namespace SilkyGrass.Editor
                     }
                 }
                 EditorGUILayout.BeginHorizontal();
-                var add=(GameObject)EditorGUILayout.ObjectField(new GUIContent("Add object","Drag a scene object here; child meshes and terrains can be included."),null,typeof(GameObject),true);
+                var add=(GameObject)EditorGUILayout.ObjectField(new GUIContent("Add object","Drag a scene object here. Child meshes and terrains can be included."),null,typeof(GameObject),true);
                 if(add)Run(()=>SetIds(ids.Concat(new[]{GrassPatch.ObjectId(add)}),shelter));
                 EditorGUILayout.EndHorizontal();
                 using(new EditorGUI.DisabledScope(!Selection.gameObjects.Any(g=>g&&g.scene.IsValid())))
                     if(GUILayout.Button(shelter?"Add selected occluders":"Add selected surfaces",EditorStyles.miniButton))
                         Run(()=>SetIds(ids.Concat(Selection.gameObjects.Where(g=>g.scene.IsValid()).Select(GrassPatch.ObjectId)),shelter));
             }
-            if(ids.Length==0)EditorGUILayout.LabelField(shelter?"No shelter geometry added.":"No planting surfaces added.",EditorStyles.miniLabel);
+            if(ids.Length==0)EditorGUILayout.LabelField(shelter?"No wind occluders added.":"No planting surfaces added.",EditorStyles.miniLabel);
         }
         void SceneObjects(bool shelter)
         {
@@ -53,7 +53,7 @@ namespace SilkyGrass.Editor
                     var next=(GameObject)EditorGUILayout.ObjectField(list[i],typeof(GameObject),true);
                     bool changed=EditorGUI.EndChangeCheck();
                     if(!list[i])GUILayout.Label("Missing",EditorStyles.miniLabel,GUILayout.Width(45));
-                    bool remove=GUILayout.Button(Label("−","Remove this reference without deleting the object."),EditorStyles.miniButton,GUILayout.Width(24));
+                    bool remove=GUILayout.Button(Label("−","Remove this reference. The object is not deleted."),EditorStyles.miniButton,GUILayout.Width(24));
                     EditorGUILayout.EndHorizontal();
                     if(changed||remove)
                     {
@@ -66,14 +66,14 @@ namespace SilkyGrass.Editor
                 using(new EditorGUI.DisabledScope(selected.Length==0))if(GUILayout.Button(shelter?"Add selected occluders":"Add selected surfaces",EditorStyles.miniButton))
                     Run(()=>GrassSceneAuthoring.SetObjects(Authoring,list.Concat(selected).Distinct().ToArray(),shelter));
             }
-            if(list.Length==0)EditorGUILayout.LabelField(shelter?"No shelter geometry added.":"No planting surfaces added.",EditorStyles.miniLabel);
+            if(list.Length==0)EditorGUILayout.LabelField(shelter?"No wind occluders added.":"No planting surfaces added.",EditorStyles.miniLabel);
         }
         void SetIds(IEnumerable<string> ids,bool shelter)
         {
             var scene=SceneManager.GetActiveScene();if(string.IsNullOrEmpty(scene.path))throw new InvalidOperationException("Save the active scene first.");
             var guid=AssetDatabase.AssetPathToGUID(scene.path);
-            if(!string.IsNullOrEmpty(Patch.sceneGuid)&&Patch.sceneGuid!=guid)throw new InvalidOperationException("Open the patch's scene first.");
-            Undo.RecordObject(Patch,shelter?"Edit shelter geometry":"Edit planting surfaces");
+            if(!string.IsNullOrEmpty(Patch.sceneGuid)&&Patch.sceneGuid!=guid)throw new InvalidOperationException("Open the scene that owns this Grass Patch first.");
+            Undo.RecordObject(Patch,shelter?"Edit wind occluders":"Edit planting surfaces");
             Patch.sceneGuid=guid;if(shelter)Patch.shelterIds=ids.Distinct().ToArray();else Patch.surfaceIds=ids.Distinct().ToArray();EditorUtility.SetDirty(Patch);
         }
         void Exclusions()
@@ -82,17 +82,17 @@ namespace SilkyGrass.Editor
             void Set(GameObject[] values)
             {
                 var scene=SceneManager.GetActiveScene();
-                if(values.Any(g=>g && (g.scene!=scene || !GrassModelBlockers.IsSupported(g))))throw new InvalidOperationException("Choose static models or Box Collider objects in this scene.");
+                if(values.Any(g=>g && (g.scene!=scene || !GrassModelBlockers.IsSupported(g))))throw new InvalidOperationException("Choose static models or Box Collider objects from this scene as grass blockers.");
                 if(Authoring)
                 {
-                    Undo.RecordObject(Authoring,"Edit grass exclusions");Authoring.exclusions=values;GrassSceneAuthoring.Dirty(Authoring);
+                    Undo.RecordObject(Authoring,"Edit grass blockers");Authoring.exclusions=values;GrassSceneAuthoring.Dirty(Authoring);
                 }
                 else
                 {
                     var guid=AssetDatabase.AssetPathToGUID(scene.path);
-                    if(string.IsNullOrEmpty(scene.path) || (!string.IsNullOrEmpty(Patch.sceneGuid)&&Patch.sceneGuid!=guid))throw new InvalidOperationException("Open and save the patch's scene first.");
+                    if(string.IsNullOrEmpty(scene.path) || (!string.IsNullOrEmpty(Patch.sceneGuid)&&Patch.sceneGuid!=guid))throw new InvalidOperationException("Open and save the scene that owns this Grass Patch first.");
                     var ids=values.Select(GrassPatch.ObjectId).ToArray();
-                    Undo.RecordObject(Patch,"Edit grass exclusions");Patch.sceneGuid=guid;Patch.exclusionIds=ids;EditorUtility.SetDirty(Patch);
+                    Undo.RecordObject(Patch,"Edit grass blockers");Patch.sceneGuid=guid;Patch.exclusionIds=ids;EditorUtility.SetDirty(Patch);
                 }
                 SceneView.RepaintAll();
             }
@@ -100,9 +100,9 @@ namespace SilkyGrass.Editor
             void Edit(int index,GameObject next)
             {
                 if(Authoring){var copy=list.ToList();if(next)copy[index]=next;else copy.RemoveAt(index);Set(copy.ToArray());return;}
-                if(next && (!GrassModelBlockers.IsSupported(next) || next.scene!=SceneManager.GetActiveScene()))throw new InvalidOperationException("Choose a static model or Box Collider object in this scene.");
+                if(next && (!GrassModelBlockers.IsSupported(next) || next.scene!=SceneManager.GetActiveScene()))throw new InvalidOperationException("Choose a static model or Box Collider object in this scene as a grass blocker.");
                 var ids=Patch.exclusionIds.ToList();if(next)ids[index]=GrassPatch.ObjectId(next);else ids.RemoveAt(index);
-                Undo.RecordObject(Patch,"Edit grass exclusions");Patch.exclusionIds=ids.ToArray();EditorUtility.SetDirty(Patch);SceneView.RepaintAll();
+                Undo.RecordObject(Patch,"Edit grass blockers");Patch.exclusionIds=ids.ToArray();EditorUtility.SetDirty(Patch);SceneView.RepaintAll();
             }
             using(new EditorGUI.DisabledScope(!IsOpen && (Authoring || !string.IsNullOrEmpty(Patch.sceneGuid))))
             {
@@ -111,28 +111,28 @@ namespace SilkyGrass.Editor
                     EditorGUILayout.BeginHorizontal();EditorGUI.BeginChangeCheck();
                     var next=(GameObject)EditorGUILayout.ObjectField(list[i],typeof(GameObject),true);bool changed=EditorGUI.EndChangeCheck();
                     if(!list[i])GUILayout.Label("Missing",EditorStyles.miniLabel,GUILayout.Width(45));
-                    bool remove=GUILayout.Button(Label("−","Remove the reference without deleting the volume."),EditorStyles.miniButton,GUILayout.Width(24));EditorGUILayout.EndHorizontal();
+                    bool remove=GUILayout.Button(Label("−","Remove this reference. The object is not deleted."),EditorStyles.miniButton,GUILayout.Width(24));EditorGUILayout.EndHorizontal();
                     if(changed||remove){int index=i;Run(()=>Edit(index,remove?null:next));break;}
                 }
-                var add=(GameObject)EditorGUILayout.ObjectField(Label("Add blocker","Assign a static model or hierarchy to exclude its projected mesh footprint, or an object with only a Box Collider to exclude its volume. No physics required."),null,typeof(GameObject),true);
+                var add=(GameObject)EditorGUILayout.ObjectField(Label("Add blocker","Assign a static model or hierarchy to exclude its footprint, or an object with only a Box Collider to exclude its volume."),null,typeof(GameObject),true);
                 if(add)Run(()=>{
                     if(Authoring){Set(list.Concat(new[]{add}).Distinct().ToArray());return;}
-                    if(!GrassModelBlockers.IsSupported(add))throw new InvalidOperationException("Choose a static model or Box Collider object.");
-                    var id=GrassPatch.ObjectId(add);Undo.RecordObject(Patch,"Edit grass exclusions");Patch.sceneGuid=AssetDatabase.AssetPathToGUID(add.scene.path);Patch.exclusionIds=Patch.exclusionIds.Concat(new[]{id}).Distinct().ToArray();EditorUtility.SetDirty(Patch);SceneView.RepaintAll();
+                    if(!GrassModelBlockers.IsSupported(add))throw new InvalidOperationException("Choose a static model or Box Collider object as a grass blocker.");
+                    var id=GrassPatch.ObjectId(add);Undo.RecordObject(Patch,"Edit grass blockers");Patch.sceneGuid=AssetDatabase.AssetPathToGUID(add.scene.path);Patch.exclusionIds=Patch.exclusionIds.Concat(new[]{id}).Distinct().ToArray();EditorUtility.SetDirty(Patch);SceneView.RepaintAll();
                 });
             }
         }
         void Placement()
         {
             EditorGUI.BeginChangeCheck();
-            showPreview=EditorGUILayout.Toggle(Label("Planting preview","Show a temporary static blade preview in the Scene view. Large patches are sampled. Use Recheck sources to update after changes. Hide existing baked grass using Scene visibility to compare placement."),showPreview);
+            showPreview=EditorGUILayout.Toggle(Label("Planting preview","Show a temporary static preview of the planting in the Scene view. Large patches are sampled. Use Recheck sources to update it."),showPreview);
             if(EditorGUI.EndChangeCheck())
             {
                 if(showPreview)RequestAnalysis();else ClearPlantingPreview();
                 SceneView.RepaintAll();
             }
             Heading("Planting surfaces");Objects(false);
-            EditorGUILayout.PropertyField(serializedObject.FindProperty("includeChildren"),Label("Include children","Plant on meshes and terrains below listed objects as well as the objects themselves."));
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("includeChildren"),Label("Include children","Also plant on meshes and terrains below the listed objects."));
             if(IsOpen)
             {
                 RefreshSourceSummary();
@@ -140,61 +140,61 @@ namespace SilkyGrass.Editor
                 EditorGUILayout.LabelField("Terrain objects",sourceTerrainCount.ToString());
                 if(sourceUnreadable)EditorGUILayout.HelpBox("Some meshes are not readable. Enable Read/Write in their model import settings before building.",MessageType.Warning);
             }
-            EditorGUI.BeginChangeCheck();showBounds=EditorGUILayout.Toggle(Label("Show surface bounds","Outline planting mesh and terrain bounds in the Scene view; blocker bounds are red and wind occluders are shown on the Wind tab."),showBounds);if(EditorGUI.EndChangeCheck())SceneView.RepaintAll();
-            Field("materialFilter","Material names","Only plant on materials whose names contain one of these comma-separated terms. Leave empty for all materials.");
+            EditorGUI.BeginChangeCheck();showBounds=EditorGUILayout.Toggle(Label("Show surface bounds","Outline planting meshes and terrain in the Scene view. Grass blockers are red; wind occluders appear on the Wind tab."),showBounds);if(EditorGUI.EndChangeCheck())SceneView.RepaintAll();
+            Field("materialFilter","Material names","Plant only on materials whose names contain one of these comma-separated terms. Leave empty to use all materials.");
             if(IsOpen && sourceTerrainCount>0)
             {
-                Field("terrainLayerFilter","Terrain layers","Comma-separated Terrain Layer asset names. Matching painted layer weights thin terrain grass; empty plants everywhere. Material names still filter the terrain material template.");
+                Field("terrainLayerFilter","Terrain layers","Comma-separated Terrain Layer names. Matching painted layer weights reduce grass density; leave empty to plant everywhere. Material names still apply to the Terrain material.");
                 if(Settings.FindPropertyRelative("maskSource").enumValueIndex==(int)GrassMaskSource.VertexColors)EditorGUILayout.HelpBox("Terrain has no vertex colours. Use a texture mask or painted density instead.",MessageType.Warning);
             }
             Heading("Distribution");
             if(RecipeSettings.placementStorage!=GrassPlacementStorage.Auto)
-                EditorGUILayout.HelpBox("Benchmark override: "+RecipeSettings.placementStorage+". Reset in Tools > Silky Grass > Benchmarks > Placement > Automatic.",MessageType.Info);
+                EditorGUILayout.HelpBox("Placement benchmark override: "+RecipeSettings.placementStorage+". Reset in Tools > Silky Grass > Benchmarks > Placement > Automatic.",MessageType.Info);
             if(RecipeSettings.independentSpeciesDensities)EditorGUILayout.LabelField("Total species density",$"{RecipeSettings.TotalDensity:0.##} / m² (edit in Species)");
-            else Field("density","Density (blades/m²)","Legacy total density before clump thinning. Convert in Species to set independent densities.");
-            if(GUILayout.Button(Label("Use dense grass defaults","Set density to 512, default blade width to 16–34 mm and density variation to 0.20. Other species and settings are unchanged. Rebuild to apply."),EditorStyles.miniButton))
+            else Field("density","Density (roots/m²)","Total density before clumping. Convert it on the Species tab to set individual species densities.");
+            if(GUILayout.Button(Label("Use dense grass defaults","Set the default grass density to 512 roots/m², blade width to 16–34 mm and density variation to 0.20. Other species and settings are unchanged. Rebuild to apply."),EditorStyles.miniButton))
             {
                 Settings.FindPropertyRelative(RecipeSettings.independentSpeciesDensities?"defaultSpeciesWeight":"density").floatValue=GrassSettings.DenseDensity;
                 Settings.FindPropertyRelative("widthMin").floatValue=GrassSettings.DenseWidthMin;
                 Settings.FindPropertyRelative("widthMax").floatValue=GrassSettings.DenseWidthMax;
                 Settings.FindPropertyRelative("clumpDensity").floatValue=GrassSettings.DenseClumpDensity;
             }
-            EditorGUILayout.LabelField("Density and blade width determine coverage. Edit individual species widths in Species.",EditorStyles.wordWrappedMiniLabel);
-            Field("maxSlope","Maximum slope (°)","Reject surfaces steeper than this angle from horizontal.");
-            Field("rootOffset","Root offset (m)","Vertical displacement of roots. A small negative value sinks roots into the ground.");
-            Field("seed","Random seed","Change the distribution while keeping the same density and surfaces.");
+            EditorGUILayout.LabelField("Density and blade width determine coverage. Edit per-species widths on the Species tab.",EditorStyles.wordWrappedMiniLabel);
+            Field("maxSlope","Maximum slope (°)","Skip surfaces steeper than this angle.");
+            Field("rootOffset","Root offset (m)","Vertical offset for roots. A small negative value sinks them into the ground.");
+            Field("seed","Random seed","Change the distribution without changing density or surfaces.");
             Heading("Placement mask");
-            Field("maskSource","Source","Red controls density; green optionally controls blade height. Values are linear. No runtime texture sampling.");
+            Field("maskSource","Mask source","Red controls density; green can also control blade height. Channels are read as linear values.");
             int mask=Settings.FindPropertyRelative("maskSource").enumValueIndex;
             using(new EditorGUI.DisabledScope(mask!=(int)GrassMaskSource.Texture))
             {
-                Field("placementMask","Mask texture","Linear data texture sampled using mesh UV0 or normalized terrain XZ. Disable sRGB in the texture importer. Read/Write is not required.");
-                Field("maskScale","Tiling","Scale mesh UV0 or normalized terrain XZ coordinates before sampling the placement mask.");
-                Field("maskOffset","Offset","Offset the scaled UV coordinates.");
+                Field("placementMask","Mask texture","Linear texture mapped with mesh UV0 or terrain XZ. Disable sRGB in the texture import settings.");
+                Field("maskScale","Tiling","Tile the mask across mesh UV0 or terrain XZ.");
+                Field("maskOffset","Offset","Shift the mask UV coordinates.");
             }
             using(new EditorGUI.DisabledScope(mask==(int)GrassMaskSource.None))
             {
-                Field("maskHeight","Mask height","Use green to scale blade height independently of red density.");
-                using(new EditorGUI.DisabledScope(!On("maskHeight")))Field("maskMinimumHeight","Minimum height scale","Height multiplier at green=0; green=1 leaves blade height unchanged.");
+                Field("maskHeight","Mask height","Use the green channel to scale blade height without changing density.");
+                using(new EditorGUI.DisabledScope(!On("maskHeight")))Field("maskMinimumHeight","Minimum height scale","Height multiplier where green is 0. Green at 1 leaves height unchanged.");
             }
             DrawBrushControls();
             Heading("Grass blockers");Exclusions();
             Heading("Clumping");
-            Field("clumpSize","Clump size (m)","World-space scale of the continuous clump field.");
-            Field("clumpDensity","Density variation","Controls how much open space appears between clumps.");
-            Field("clumpHeight","Height correlation","Controls how closely neighbouring blade heights follow the clump field.");
-            Field("clumpOrientation","Direction correlation","Controls how closely neighbouring blade directions follow the clump field.");
+            Field("clumpSize","Clump size (m)","Size of the clump pattern in world space.");
+            Field("clumpDensity","Density variation","How much open space appears between clumps.");
+            Field("clumpHeight","Height correlation","How closely neighbouring blade heights follow the clump pattern.");
+            Field("clumpOrientation","Direction correlation","How closely neighbouring blade directions follow the clump pattern.");
             Heading("Ground inheritance");
-            Field("inheritGroundColor","Inherit ground colour","Sample source material colour at each root.");
+            Field("inheritGroundColor","Inherit ground colour","Sample the ground material colour at each root.");
             if(On("inheritGroundColor"))
             {
-                Field("sampleAlbedoTexture","Sample albedo texture","Read UV0 and source albedo texture at each planting position.");
+                Field("sampleAlbedoTexture","Sample albedo texture","Sample the source albedo texture at each root using mesh UV0.");
                 if(On("sampleAlbedoTexture"))
-                {Field("albedoTextureProperty","Albedo property override","Leave empty to detect _BaseMap or _MainTex automatically.");Field("surfaceTextureLimit","Sample texture limit (px)","Maximum dimension of the temporary source texture used for baking; source imports are unchanged.");}
+                {Field("albedoTextureProperty","Albedo property override","Leave empty to find the albedo texture automatically.");Field("surfaceTextureLimit","Sample texture limit (px)","Maximum size of the temporary texture used for sampling. The source texture is not changed.");}
             }
-            Field("inheritSurfaceNormal","Inherit ground normal","Store the source surface normal for stable distant lighting.");
-            Field("vertexColors","Vertex colours","Choose whether source vertex colours represent albedo, ambient occlusion or both.");
-            if(Settings.FindPropertyRelative("vertexColors").enumValueIndex!=0)Field("vertexColorsAreSRGB","Vertex colours are sRGB","Convert authored sRGB vertex colours into the project's working colour space when used as albedo.");
+            Field("inheritSurfaceNormal","Inherit ground normal","Use the ground normal for more stable distant lighting.");
+            Field("vertexColors","Vertex colours","Set whether source vertex colours store albedo, ambient occlusion or both.");
+            if(Settings.FindPropertyRelative("vertexColors").enumValueIndex!=0)Field("vertexColorsAreSRGB","Vertex colours are sRGB","Treat vertex colours as sRGB when used as albedo.");
         }
     }
 }

@@ -13,11 +13,11 @@ namespace SilkyGrass.Editor
     internal sealed partial class GrassSurfaceField
     {
         internal sealed class OverlappingSurfacesException:InvalidOperationException
-        {internal OverlappingSurfacesException():base("Surface field encountered overlapping planting surfaces at different heights. Use automatic placement or the triangle benchmark backend."){} }
+        {internal OverlappingSurfacesException():base("The surface field encountered overlapping planting surfaces at different heights. Use automatic placement or the Triangle Records benchmark."){} }
         internal sealed class FieldExtentException:InvalidOperationException
         {internal FieldExtentException(string message):base(message){} }
         internal sealed class EmptyFieldException:InvalidOperationException
-        {internal EmptyFieldException():base("No occupied grass field samples. Check masks and filters, or use a finer field spacing."){} }
+        {internal EmptyFieldException():base("No field samples were occupied. Check masks and filters, or use a finer field spacing."){} }
         internal const long MaxSamples=16L*1024*1024;
         // Production Auto prioritizes scene size and bake latency. The hard limit
         // still protects explicitly configured benchmark fields.
@@ -32,10 +32,10 @@ namespace SilkyGrass.Editor
             s.vertexColors==GrassVertexColorMode.AmbientOcclusionAlpha || s.vertexColors==GrassVertexColorMode.AlbedoAndAmbientOcclusionAlpha;
         internal static string Unsupported(GrassSettings s)
         {
-            if(s.backends!=GrassBackend.Camera)return "Surface fields require Rendering > Advanced > Rendering method: Camera (recommended).";
-            if(s.aggregateLOD)return "Surface fields do not yet support distant canopy. Disable Rendering > Advanced > Enable canopy (experimental).";
-            if(s.bakeWindExposure)return "Surface fields do not yet support baked wind shelter. Disable Wind > Shelter from obstacles.";
-            if(!GrassTextureFormats.SupportsSampling(GraphicsFormat.R16G16B16A16_UNorm))return "Surface fields require RGBA16 UNorm texture sampling.";
+            if(s.backends!=GrassBackend.Camera)return "Surface fields require the Camera renderer. Choose it under Rendering > Advanced.";
+            if(s.aggregateLOD)return "Surface fields do not support the distant canopy. Disable it under Rendering > Advanced.";
+            if(s.bakeWindExposure)return "Surface fields do not support wind shelter. Disable it on the Wind tab.";
+            if(!GrassTextureFormats.SupportsSampling(GraphicsFormat.R16G16B16A16_UNorm))return "This graphics device does not support the texture format required by surface fields.";
             return null;
         }
         internal struct Window
@@ -54,7 +54,7 @@ namespace SilkyGrass.Editor
         internal static int CarrierDraws(long slots,int verticesPerRoot,int vertexLimit)
         {
             int capacity=vertexLimit/verticesPerRoot;
-            if(capacity<1 || slots<1)throw new InvalidOperationException("Invalid procedural carrier range.");
+            if(capacity<1 || slots<1)throw new InvalidOperationException("The carrier range is invalid. Recheck the sources or rebuild.");
             return checked((int)((slots+capacity-1)/capacity));
         }
         internal static int CarrierSlots(long slots,int verticesPerRoot,int vertexLimit)
@@ -67,14 +67,14 @@ namespace SilkyGrass.Editor
         internal static Vector2Int RingDimensions(Window[] ring)
         {
             if(ring.Length==1)return Vector2Int.zero;
-            if(ring.Length!=4 || ring.Any(w=>w.direct))throw new InvalidOperationException("Unexpected surface field window layout.");
+            if(ring.Length!=4 || ring.Any(w=>w.direct))throw new InvalidOperationException("The surface field layout is invalid. Rebuild or choose Triangle Records.");
             int edge=ring[0].height,hole=ring[2].height,side=ring[0].width;
             if(edge<=0 || hole<=0 || side!=2*edge+hole ||
                 ring[1].width!=side || ring[1].height!=edge || ring[2].width!=edge || ring[3].width!=edge || ring[3].height!=hole ||
                 ring[1].x!=ring[0].x || ring[1].z!=ring[0].z+edge+hole ||
                 ring[2].x!=ring[0].x || ring[2].z!=ring[0].z+edge ||
                 ring[3].x!=ring[0].x+edge+hole || ring[3].z!=ring[2].z)
-                throw new InvalidOperationException("Invalid surface field ring.");
+                throw new InvalidOperationException("The surface field range is invalid. Rebuild or choose Triangle Records.");
             return new Vector2Int(edge,hole);
         }
         internal sealed class Plan
@@ -93,7 +93,7 @@ namespace SilkyGrass.Editor
         internal static Plan MakePlan(GrassSettings s,GrassSourceAnalysis analysis)
         {
             string unsupported=Unsupported(s);if(unsupported!=null)throw new InvalidOperationException(unsupported);
-            if(!analysis.hasBounds || !(analysis.area>0) || double.IsInfinity(analysis.area))throw new InvalidOperationException("No eligible planting surfaces.");
+            if(!analysis.hasBounds || !(analysis.area>0) || double.IsInfinity(analysis.area))throw new InvalidOperationException("No eligible planting surfaces were found. Check the material filter and maximum slope.");
             float resolution=Resolution(s);
             if(!(resolution>=.125f && resolution<=2))throw new InvalidOperationException("Field resolution must be between 0.125 and 2 metres.");
             var b=analysis.bounds;var lo=b.min;var hi=b.max;
@@ -117,12 +117,12 @@ namespace SilkyGrass.Editor
                 {resolution=Mathf.Min(2,resolution*2);continue;}
                 if(w<=SystemInfo.maxTextureSize && h<=SystemInfo.maxTextureSize && w*h<=MaxSamples)break;
                 if(s.placementStorage!=GrassPlacementStorage.Auto || resolution>=2)
-                    throw new FieldExtentException("Surface field exceeds its texture budget. Automatic placement can use triangle records for widely separated planting surfaces.");
+                    throw new FieldExtentException("The surface field is too large. Automatic placement can use triangle records for widely separated surfaces.");
                 resolution=Mathf.Min(2,resolution*2);
             }
             float minUp=Mathf.Clamp(analysis.minUp,.017f,1);
             float spacing=Mathf.Sqrt(minUp/s.TotalDensity);
-            if(!(spacing>0) || float.IsInfinity(spacing))throw new InvalidOperationException("Invalid field lattice spacing.");
+            if(!(spacing>0) || float.IsInfinity(spacing))throw new InvalidOperationException("The field spacing is invalid. Use a value from 0.125 to 2 metres.");
             var p=new Plan{width=(int)w,height=(int)h,resolution=resolution,spacing=spacing,origin=new Vector2((float)x,(float)z),bounds=b,
                 baseY=lo.y,rangeY=Mathf.Max(.01f,hi.y-lo.y),gradient=Mathf.Max(1,Mathf.Sqrt(Mathf.Max(0,1/(minUp*minUp)-1))+.001f)};
             p.likelyDense=analysis.area*minUp>=.85*w*h*resolution*resolution;
@@ -130,7 +130,7 @@ namespace SilkyGrass.Editor
             // This reference full-density lattice is not the actual mixed allocation.
             // Enforce the slot budget on the sum of species windows after field sampling.
             // Integer lattice positions and the texel address must remain well resolved in float.
-            if(Math.Max(w,h)*resolution/spacing>8000000)throw new FieldExtentException("Surface field lattice exceeds its coordinate precision budget. Automatic placement can use triangle records.");
+            if(Math.Max(w,h)*resolution/spacing>8000000)throw new FieldExtentException("The surface field exceeds its coordinate range. Automatic placement can use triangle records.");
             return p;
         }
         internal static Window[] Windows(GrassSettings s,float spacing)=>Windows(GrassSpeciesVisibility.Full(s),spacing);
@@ -143,7 +143,7 @@ namespace SilkyGrass.Editor
                 double step=spacing*(1<<lod);
                 // A 4x4 permutation can shift a root by up to four fine lattice cells.
                 double outer=Math.Ceiling((distances[lod]+4*spacing)/step)+1;
-                if(double.IsNaN(outer) || outer>100000)throw new InvalidOperationException("Surface field camera lattice is too dense. Reduce density or LOD distances.");
+                if(double.IsNaN(outer) || outer>100000)throw new InvalidOperationException("The surface field camera lookup is too dense. Reduce density or visibility distances.");
                 int r=(int)outer,side=2*r+1;
                 // Omit only a square guaranteed to lie inside the previous distance ring,
                 // for all camera snap residuals and all 4x4 permutations/jitter.

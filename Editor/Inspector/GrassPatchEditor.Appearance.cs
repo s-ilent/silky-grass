@@ -12,17 +12,17 @@ namespace SilkyGrass.Editor
     {
         void Wind()
         {
-            Heading("Wind shelter");Field("bakeWindExposure","Shelter from obstacles","Bake directional wind exposure using explicitly selected static meshes.");
+            Heading("Wind shelter");Field("bakeWindExposure","Shelter from obstacles","Reduce wind behind selected static meshes when built.");
             // Keep references editable even if shelter is disabled, including missing objects.
             if(On("bakeWindExposure") || ResolvedObjects(true).Length>0)
             {
-                Objects(true);EditorGUI.BeginChangeCheck();showBounds=EditorGUILayout.Toggle(Label("Show bounds in Scene view","Green bounds are planting meshes; orange bounds are shelter meshes."),showBounds);if(EditorGUI.EndChangeCheck())SceneView.RepaintAll();Field("windShelterDistance","Shelter distance (m)","Maximum upstream distance at which an obstacle reduces wind.");
-                Field("windExposureCellSize","Sample spacing (m)","Smaller cells preserve thin obstacles but increase baking work.");
-                Field("windSampleHeight","Sample height (m)","Height above a blade root at which shelter rays are evaluated.");
-                Field("windShelterMinimum","Minimum exposure","Residual wind behind a nearby obstacle.");
+                Objects(true);EditorGUI.BeginChangeCheck();showBounds=EditorGUILayout.Toggle(Label("Show bounds in Scene view","Green outlines mark planting meshes; orange outlines mark wind occluders."),showBounds);if(EditorGUI.EndChangeCheck())SceneView.RepaintAll();Field("windShelterDistance","Shelter distance (m)","Distance upwind over which an obstacle reduces wind.");
+                Field("windExposureCellSize","Sample spacing (m)","Smaller samples capture thinner obstacles but take longer to build.");
+                Field("windSampleHeight","Sample height (m)","Height above the root used to test wind shelter.");
+                Field("windShelterMinimum","Minimum exposure","Wind strength remaining directly behind an obstacle.");
             }
-            Heading("Interaction");Field("interactiveDeformation","React to players and vehicles","Enable the optional shared deformation-field receiver. Requires the separate interaction sample/controller.");
-            EditorGUILayout.LabelField("Wind speed, strength and direction can be adjusted in Appearance.",EditorStyles.wordWrappedMiniLabel);
+            Heading("Interaction");Field("interactiveDeformation","React to players and vehicles","Receive deformation from the optional interaction field. Requires the interaction sample and controller.");
+            EditorGUILayout.LabelField("Wind speed, strength and direction are set in Appearance.",EditorStyles.wordWrappedMiniLabel);
         }
         Object AppearanceOwner => Authoring ? (Object)Authoring : Patch;
         bool appearanceOutputValid;
@@ -39,7 +39,7 @@ namespace SilkyGrass.Editor
             {
                 using(appearanceCheckMarker.Auto())
                 {
-                    try{appearanceOutputError=patch.OutputIsCurrent(patch.FindOutput())?null:"The scene contains an earlier bake. Rebuild before editing the current materials.";}
+                    try{appearanceOutputError=patch.OutputIsCurrent(patch.FindOutput())?null:"The scene contains an older build. Rebuild before editing the current materials.";}
                     catch(Exception ex){appearanceOutputError=ex.Message;}
                     appearanceOutputPatch=patch;appearanceOutputAssets=patch.generated;appearanceOutputValid=true;
                 }
@@ -85,8 +85,8 @@ namespace SilkyGrass.Editor
                 try{mats=new[]{AppearancePreview(canopy)};}
                 catch(Exception ex){EditorGUILayout.HelpBox(ex.Message,MessageType.Warning);return;}
             }
-            if(mats.Any(m=>m.shader!=mats[0].shader)){EditorGUILayout.HelpBox("These materials use different shaders. Select them individually in Output.",MessageType.Warning);return;}
-            EditorGUILayout.LabelField("Appearance",live?$"{mats.Length} materials":"Applied on build");
+            if(mats.Any(m=>m.shader!=mats[0].shader)){EditorGUILayout.HelpBox("These materials use different shaders. Select them individually on the Output tab.",MessageType.Warning);return;}
+            EditorGUILayout.LabelField(live?$"{mats.Length} materials":"Preview only. Changes apply when you build.");
             UnityEditor.Editor.CreateCachedEditor(mats,typeof(MaterialEditor),ref materialEditor);
             EditorGUI.BeginChangeCheck();
             bool inheritGroundColor=live?Patch.bakedInheritGroundColor:RecipeSettings.inheritGroundColor;
@@ -97,7 +97,7 @@ namespace SilkyGrass.Editor
                 serializedObject.Update();
             }
             if(canopy)
-                if(GUILayout.Button(new GUIContent("Match blade settings","Copy wind direction, speed, frequency, transition fraction, transmission and energy balance from blade settings."),EditorStyles.miniButton))
+                if(GUILayout.Button(new GUIContent("Match blade settings","Copy wind direction, speed, frequency, distance transition, transmission and energy balance from the blades."),EditorStyles.miniButton))
                 {
                     var blade=InspectorMaterials(false).FirstOrDefault();
                     bool temporary=!blade;

@@ -78,7 +78,7 @@ namespace SilkyGrass.Editor
         static float SpeciesMaskRandom(Vector3 point,int seed)=>Random01(unchecked((uint)point.x.GetHashCode()*0x9e3779b9u^(uint)point.y.GetHashCode()*0x85ebca6bu^(uint)point.z.GetHashCode()*0xc2b2ae35u^(uint)seed^0x8427b61du));
         static int PickSpecies(double[] cumulative,double total,double random)
         {
-            if(total<=0)throw new ArgumentException("No eligible species.");double target=random*total;
+            if(total<=0)throw new ArgumentException("No species are eligible for these surfaces. Check each species' material filter and density.");double target=random*total;
             for(int i=0;i<cumulative.Length;i++)if(target<cumulative[i])return i;
             return cumulative.Length-1;
         }
@@ -110,13 +110,13 @@ namespace SilkyGrass.Editor
         }
         internal static GrassSpecies[] ValidateProfiles(GrassSettings s)
         {
-            if(s==null || !Enum.IsDefined(typeof(GrassPlacementStorage),s.placementStorage) || float.IsInfinity(s.TotalDensity) || s.surfaceTextureLimit<16 || s.surfaceTextureLimit>4096 || !(s.TotalDensity>0 && s.tileSize>=.25f && s.tileSize<=32 && s.verticalSlice>=.25f && s.verticalSlice<=32 && s.cameraCellSize>=1 && s.cameraCellSize<=128 && s.heightMin>=.01f && s.heightMax>=s.heightMin && s.heightMax<=4 && s.widthMin>0 && s.widthMax>=s.widthMin && s.widthMax<=1 && s.nearDistance>0 && s.midDistance>s.nearDistance && s.farDistance>s.midDistance && s.farDistance<=512 && s.capacity>=16 && s.capacity<=1024 && (s.capacity&(s.capacity-1))==0 && s.regionTiles>=1 && s.clumpSize>=.1f && s.clumpSize<=128 && s.clumpDensity>=0 && s.clumpDensity<=1 && s.clumpHeight>=0 && s.clumpHeight<=1 && s.maxBlades>0 && s.maxBlades<8000000 && s.maxLookupEntries>0 && s.maxSlope>=0 && s.maxSlope<=89 && Mathf.Abs(s.rootOffset)<=1 && s.backends!=0 && (s.backends&~GrassBackend.All)==0))throw new ArgumentException("Invalid grass settings.");
-            if(s.aggregateLOD && !(s.aggregateDistance>s.farDistance && s.aggregateDistance<=1024 && s.aggregateCellSize>=.25f && s.aggregateCellSize<=8 && s.aggregateMinDensity>0 && s.aggregateMinDensity<=4096 && s.aggregateMinRoots>=3 && s.aggregateMinRoots<=4096 && s.aggregateHeight>=.1f && s.aggregateHeight<=1))throw new ArgumentException("Invalid aggregate grass settings.");
-            if(s.bakeWindExposure && !(s.windShelterDistance>=.5f&&s.windShelterDistance<=128&&s.windExposureCellSize>=.1f&&s.windExposureCellSize<=4&&s.windSampleHeight>=.05f&&s.windSampleHeight<=4&&s.windShelterMinimum>=0&&s.windShelterMinimum<=1))throw new ArgumentException("Invalid wind exposure settings.");
+            if(s==null || !Enum.IsDefined(typeof(GrassPlacementStorage),s.placementStorage) || float.IsInfinity(s.TotalDensity) || s.surfaceTextureLimit<16 || s.surfaceTextureLimit>4096 || !(s.TotalDensity>0 && s.tileSize>=.25f && s.tileSize<=32 && s.verticalSlice>=.25f && s.verticalSlice<=32 && s.cameraCellSize>=1 && s.cameraCellSize<=128 && s.heightMin>=.01f && s.heightMax>=s.heightMin && s.heightMax<=4 && s.widthMin>0 && s.widthMax>=s.widthMin && s.widthMax<=1 && s.nearDistance>0 && s.midDistance>s.nearDistance && s.farDistance>s.midDistance && s.farDistance<=512 && s.capacity>=16 && s.capacity<=1024 && (s.capacity&(s.capacity-1))==0 && s.regionTiles>=1 && s.clumpSize>=.1f && s.clumpSize<=128 && s.clumpDensity>=0 && s.clumpDensity<=1 && s.clumpHeight>=0 && s.clumpHeight<=1 && s.maxBlades>0 && s.maxBlades<8000000 && s.maxLookupEntries>0 && s.maxSlope>=0 && s.maxSlope<=89 && Mathf.Abs(s.rootOffset)<=1 && s.backends!=0 && (s.backends&~GrassBackend.All)==0))throw new ArgumentException("The grass settings are invalid. Check the density, distances, block sizes and LOD limits.");
+            if(s.aggregateLOD && !(s.aggregateDistance>s.farDistance && s.aggregateDistance<=1024 && s.aggregateCellSize>=.25f && s.aggregateCellSize<=8 && s.aggregateMinDensity>0 && s.aggregateMinDensity<=4096 && s.aggregateMinRoots>=3 && s.aggregateMinRoots<=4096 && s.aggregateHeight>=.1f && s.aggregateHeight<=1))throw new ArgumentException("The distant canopy settings are invalid. Check the canopy distance, footprint size, density and height.");
+            if(s.bakeWindExposure && !(s.windShelterDistance>=.5f&&s.windShelterDistance<=128&&s.windExposureCellSize>=.1f&&s.windExposureCellSize<=4&&s.windSampleHeight>=.05f&&s.windSampleHeight<=4&&s.windShelterMinimum>=0&&s.windShelterMinimum<=1))throw new ArgumentException("The wind shelter settings are invalid. Check the shelter distance, sample spacing, sample height and minimum exposure.");
             var extraSpecies=s.species??Array.Empty<GrassSpecies>();
-            if(extraSpecies.Length>255 || !(s.defaultBladeDetail>=0 && s.defaultBladeDetail<=1) || !(s.clumpOrientation>=0&&s.clumpOrientation<=1) || !(s.defaultSpeciesWeight>=0&&s.defaultSpeciesWeight<=10000))throw new ArgumentException("Invalid species settings (maximum 255 additional profiles).");
-            foreach(var p in extraSpecies)if(p==null || !Enum.IsDefined(typeof(GrassGeometryFamily),p.geometry) || !(p.weight>=0&&p.weight<=10000&&p.heightMin>=.01f&&p.heightMax>=p.heightMin&&p.heightMax<=4&&p.widthMin>0&&p.widthMax>=p.widthMin&&p.widthMax<=1&&p.bend>=0&&p.bend<=.45f&&p.windResponse>=0&&p.windResponse<=2&&p.bladeDetail>=0&&p.bladeDetail<=1))throw new ArgumentException("Invalid grass species profile.");
-            if(s.aggregateLOD && extraSpecies.Any(p=>p.weight>0 && p.geometry!=GrassGeometryFamily.Ribbon))throw new ArgumentException("Distant canopy is not supported for mixed plant geometry. Disable canopy or use ribbon species only.");
+            if(extraSpecies.Length>255 || !(s.defaultBladeDetail>=0 && s.defaultBladeDetail<=1) || !(s.clumpOrientation>=0&&s.clumpOrientation<=1) || !(s.defaultSpeciesWeight>=0&&s.defaultSpeciesWeight<=10000))throw new ArgumentException("The species settings are invalid. A Grass Patch can have at most 255 additional species.");
+            foreach(var p in extraSpecies)if(p==null || !Enum.IsDefined(typeof(GrassGeometryFamily),p.geometry) || !(p.weight>=0&&p.weight<=10000&&p.heightMin>=.01f&&p.heightMax>=p.heightMin&&p.heightMax<=4&&p.widthMin>0&&p.widthMax>=p.widthMin&&p.widthMax<=1&&p.bend>=0&&p.bend<=.45f&&p.windResponse>=0&&p.windResponse<=2&&p.bladeDetail>=0&&p.bladeDetail<=1))throw new ArgumentException("One species profile is invalid. Check its density, height, width, bend and wind response.");
+            if(s.aggregateLOD && extraSpecies.Any(p=>p.weight>0 && p.geometry!=GrassGeometryFamily.Ribbon))throw new ArgumentException("The distant canopy only supports ribbon grass. Disable the canopy or remove whole-plant species.");
             return new[]{new GrassSpecies{name="Default",weight=s.defaultSpeciesWeight,paintFromEmpty=s.defaultSpeciesPaintFromEmpty,paintStamps=s.defaultSpeciesPaintStamps,heightMin=s.heightMin,heightMax=s.heightMax,widthMin=s.widthMin,widthMax=s.widthMax,bend=NaturalBend,windResponse=1,bladeDetail=s.defaultBladeDetail,rootColor=s.rootColor,tipColor=s.tipColor}}.Concat(extraSpecies.Where(p=>p.geometry!=GrassGeometryFamily.Custom || p.weight>0)).ToArray();
         }
         static Dictionary<Vector3Int,List<Root>> ScatterRoots(MeshFilter[] filters,Baker b,GrassSurfaceSampler sampler,GrassPlacementMask placement,GrassWindExposure wind,System.Random rng,System.Random maskRandom,Action<string,float> progress,double densityScale,int candidateLimit,out int visited,Terrain[] terrains=null)
@@ -128,7 +128,7 @@ namespace SilkyGrass.Editor
             foreach(var f in filters)
             {
                 progress?.Invoke($"Planting surface {sourceIndex+1} of {filters.Length+(terrains?.Length??0)}: {f.name}",.1f+.4f*sourceIndex++/Mathf.Max(1,filters.Length+(terrains?.Length??0)));
-                var mesh=f.sharedMesh;if(!mesh.isReadable)throw new InvalidOperationException("Mesh "+mesh.name+" is not readable. Enable Read/Write in its model importer.");var verts=mesh.vertices;var matrix=f.transform.localToWorldMatrix;var mats=f.GetComponent<MeshRenderer>().sharedMaterials;
+                var mesh=f.sharedMesh;if(!mesh.isReadable)throw new InvalidOperationException("Mesh "+mesh.name+" is not readable. Enable Read/Write in its model import settings.");var verts=mesh.vertices;var matrix=f.transform.localToWorldMatrix;var mats=f.GetComponent<MeshRenderer>().sharedMaterials;
                 for(int i=0;i<verts.Length;i++)verts[i]=matrix.MultiplyPoint3x4(verts[i]);
                 var lmUV=mesh.uv2;var renderer=f.GetComponent<MeshRenderer>();var lm=candidateLimit==0?sampler.lightmaps.Get(renderer.lightmapIndex,renderer.lightmapScaleOffset,lmUV.Length==verts.Length,renderer):default;
                 var uv=mesh.uv;var colors=mesh.colors;var normals=mesh.normals;
@@ -153,7 +153,7 @@ namespace SilkyGrass.Editor
                         Vector3 a=verts[ix[i]],e=verts[ix[i+1]]-a,g=verts[ix[i+2]]-a,cross=Vector3.Cross(e,g);float mag=cross.magnitude;
                         if(!AcceptTriangle(cross,mag,flipped,slope))continue;
                         double expected=(double)mag*.5*(s.independentSpeciesDensities?totalWeight:s.density);expected*=densityScale;
-                        if(candidateLimit==0 && expected>=int.MaxValue-1d)throw new InvalidOperationException("Too many candidates on one triangle. Use automatic procedural placement or reduce density.");
+                        if(candidateLimit==0 && expected>=int.MaxValue-1d)throw new InvalidOperationException("Too many roots fall on one triangle. Use automatic placement or lower the density.");
                         if(candidateLimit>0)expected=Math.Min(expected,candidateLimit);
                     int n=(int)expected;if(rng.NextDouble()<expected-n)n++;
 
@@ -182,7 +182,7 @@ namespace SilkyGrass.Editor
                             Color mask=placement.Active?placement.Sample(texUV,vc):Color.white;
                             if(placement.Active && !placement.Allows(surfacePoint,mask,maskRandom.NextDouble()))continue;
                             if(GrassPlacementMask.HasSpeciesPaint(profile) && SpeciesMaskRandom(surfacePoint,s.seed)>=placement.SpeciesDensity(profile,surfacePoint))continue;
-                            if(candidateLimit==0 && b.total>=s.maxBlades)throw new InvalidOperationException("Accepted root budget exceeded. For a large landscape, use the Camera rendering method with automatic procedural placement, or reduce planted density.");
+                            if(candidateLimit==0 && b.total>=s.maxBlades)throw new InvalidOperationException("The root limit was reached. For a large landscape, use the Camera renderer with automatic placement, or reduce density.");
                             if(!tiles.TryGetValue(k,out var list))tiles.Add(k,list=new List<Root>());
                             var root=new Root{p=p,h=Mathf.Lerp(profile.heightMin,profile.heightMax,height01)*placement.HeightScale(mask),surface=sampler.Sample(source,texUV,vc),bakedLight=lm.Valid?lm.Sample(lmUV[i0]*w0+lmUV[i1]*u+lmUV[i2]*v,surfaceNormal):default,normal=GrassSurfaceSampler.EncodeNormal(surfaceNormal),species=(byte)species,angle=angle,exposure=wind!=null?wind.Sample(p):GrassWindExposure.Open};
                             list.Add(root);b.total++;
@@ -208,7 +208,7 @@ namespace SilkyGrass.Editor
                     if((++triangleIndex&65535)==0)progress?.Invoke($"Planting terrain {t.name}",.1f+.4f*(sourceIndex-1)/Mathf.Max(1,filters.Length+terrains.Length));
                     Vector3 cross=tri.Cross;float mag=cross.magnitude;if(!AcceptTriangle(cross,mag,false,slope))continue;
                     double expected=(double)mag*.5*(s.independentSpeciesDensities?totalWeight:s.density)*densityScale;
-                    if(candidateLimit==0 && expected>=int.MaxValue-1d)throw new InvalidOperationException("Too many candidates on one triangle. Use automatic procedural placement or reduce density.");
+                    if(candidateLimit==0 && expected>=int.MaxValue-1d)throw new InvalidOperationException("Too many roots fall on one triangle. Use automatic placement or lower the density.");
                     if(candidateLimit>0)expected=Math.Min(expected,candidateLimit);
                     int n=(int)expected;if(rng.NextDouble()<expected-n)n++;
 
@@ -235,7 +235,7 @@ namespace SilkyGrass.Editor
                         int species=profiles.Length>1?PickSpecies(cumulative,totalWeight,rng.NextDouble()):0;var profile=profiles[species];
                         byte angle=b.useTraits?Orientation(p,s.clumpSize,s.seed,s.clumpOrientation,(float)rng.NextDouble()):(byte)0;
                         if(GrassPlacementMask.HasSpeciesPaint(profile) && SpeciesMaskRandom(surfacePoint,s.seed)>=placement.SpeciesDensity(profile,surfacePoint))continue;
-                        if(candidateLimit==0 && b.total>=s.maxBlades)throw new InvalidOperationException("Accepted root budget exceeded. For a large landscape, use the Camera rendering method with automatic procedural placement, or reduce planted density.");
+                        if(candidateLimit==0 && b.total>=s.maxBlades)throw new InvalidOperationException("The root limit was reached. For a large landscape, use the Camera renderer with automatic placement, or reduce density.");
                         if(!tiles.TryGetValue(k,out var list))tiles.Add(k,list=new List<Root>());
                         var root=new Root{p=p,h=Mathf.Lerp(profile.heightMin,profile.heightMax,height01)*placement.HeightScale(mask),surface=terrain.ColorAt(texUV),bakedLight=lm.Sample(texUV,surfaceNormal),normal=GrassSurfaceSampler.EncodeNormal(surfaceNormal),species=(byte)species,angle=angle,exposure=wind!=null?wind.Sample(p):GrassWindExposure.Open};
                         list.Add(root);b.total++;
@@ -263,7 +263,7 @@ namespace SilkyGrass.Editor
         internal static List<PreviewBlade> PreviewRoots(IEnumerable<MeshFilter> sources,GrassSettings s,double candidates,out double densityScale,out int visited,IEnumerable<Terrain> terrains=null)
         {
             var profiles=ValidateProfiles(s);
-            if(double.IsNaN(candidates)||double.IsInfinity(candidates)||candidates<0)throw new ArgumentException("Invalid preview estimate.");
+            if(double.IsNaN(candidates)||double.IsInfinity(candidates)||candidates<0)throw new ArgumentException("The preview estimate is invalid. Recheck the sources.");
             // Leave headroom for stochastic rounding on the reduced-density path.
             var b=new Baker{s=s,profiles=profiles,useTraits=profiles.Length>1||s.clumpOrientation>0};
             int candidateLimit=Math.Min(PreviewCandidateLimit,65535/profiles.Where(p=>p.weight>0).Select(b.PreviewVertexCount).DefaultIfEmpty(7).Max());

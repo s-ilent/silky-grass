@@ -72,7 +72,7 @@ namespace SilkyGrass.Editor
             if(hasTint) result.tint=WorkingColor(material.GetColor(colorName));
             if(settings.sampleAlbedoTexture && property!=null && material.HasProperty(property) && material.GetTexture(property) is Texture2D texture)
             {
-                if(!hasUV)Warn(material.name+"uv",$"{material.name} has an albedo texture but the mesh has no UV0; using material tint.");
+                if(!hasUV)Warn(material.name+"uv",$"{material.name} has an albedo texture but the mesh has no UV0. Using the material tint instead.");
                 else {result.image=Snapshot(texture);result.scale=material.GetTextureScale(property);result.offset=material.GetTextureOffset(property);if(!hasTint)result.tint=Color.white;}
             }
             return result;

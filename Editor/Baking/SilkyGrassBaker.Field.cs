@@ -25,8 +25,8 @@ namespace SilkyGrass.Editor
             var field=reuse?null:new GrassSurfaceField(plan,s,sampler,new GrassPlacementMask(s,sampler),progress);
             double fieldSetupSeconds=bakeClock.Elapsed.TotalSeconds-begin;
             double rasterBegin=bakeClock.Elapsed.TotalSeconds;
-            if(reuse)progress?.Invoke("Reusing verified packed surface field",.2f);
-            else{progress?.Invoke("Rasterizing compact surface field",.2f);field.Fill(filters,terrains,terrainSnapshots);}
+            if(reuse)progress?.Invoke("Reusing cached surface field",.2f);
+            else{progress?.Invoke("Sampling compact surface field",.2f);field.Fill(filters,terrains,terrainSnapshots);}
             terrainSnapshots?.Clear();
             double rasterSeconds=bakeClock.Elapsed.TotalSeconds-rasterBegin;
             bool committed=false;
@@ -35,7 +35,7 @@ namespace SilkyGrass.Editor
                 b.root=new GameObject(patch.name);b.root.SetActive(false);b.shareProjectCarriers=patch.SceneManaged;
                 double packBegin=bakeClock.Elapsed.TotalSeconds;
                 Texture2D[] textures=null;
-                if(!reuse){progress?.Invoke("Packing surface field textures",.6f);textures=field.Textures(b.pending);}
+                if(!reuse){progress?.Invoke("Packing surface field data",.6f);textures=field.Textures(b.pending);}
                 double packSeconds=bakeClock.Elapsed.TotalSeconds-packBegin;
                 double rendererBegin=bakeClock.Elapsed.TotalSeconds;
                 var group=b.Group("Surface Field",b.root.transform);
@@ -82,7 +82,7 @@ namespace SilkyGrass.Editor
                     speciesWindows.Add((pi,spacing,distances,windows));
                 }
                 int ribbonSpecies=speciesWindows.Count(e=>b.profiles[e.profile].geometry==GrassGeometryFamily.Ribbon);
-                if(totalSlots>GrassSurfaceField.MaxSlots)throw new InvalidOperationException("Species mixtures exceed 4 million camera candidate slots. Reduce species densities or shorten Rendering > Visibility distances.");
+                if(totalSlots>GrassSurfaceField.MaxSlots)throw new InvalidOperationException("Species mixtures exceed 4 million camera slots. Reduce species density or shorten the visibility distances on the Rendering tab.");
                 // Build one exact logical range per species and LOD before
                 // creating renderers. Pair only compatible unpainted ribbons.
                 var ranges=new List<(int profile,float spacing,Vector3 distances,GrassSurfaceField.Window window,Vector2Int shape,int total,GrassSparseDispatch.Work work)>();

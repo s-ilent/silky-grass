@@ -32,7 +32,7 @@ namespace SilkyGrass.Editor
             foreach(var stamp in stamps)
                 if(!(stamp.radius>=MinRadius && stamp.radius<=MaxRadius && stamp.strength>=0 && stamp.strength<=1) ||
                     !Finite(stamp.center.x)||!Finite(stamp.center.y)||!Finite(stamp.center.z))
-                    throw new InvalidOperationException("Invalid grass brush stamp.");
+                    throw new InvalidOperationException("The brush stroke is invalid. Start the stroke again.");
         }
         static bool Finite(float f)=>!float.IsNaN(f)&&!float.IsInfinity(f)&&Mathf.Abs(f)<1e7f;
         static Vector3Int Cell(Vector3 p,float size)=>new Vector3Int(Mathf.FloorToInt(p.x/size),Mathf.FloorToInt(p.y/size),Mathf.FloorToInt(p.z/size));

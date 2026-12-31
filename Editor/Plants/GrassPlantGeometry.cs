@@ -32,7 +32,7 @@ namespace SilkyGrass.Editor
         internal static int VertexCount(GrassGeometryFamily family,int lod)=>family==GrassGeometryFamily.Ribbon?7-2*lod:Get(family,lod).vertices.Count;
         internal static Template Get(GrassGeometryFamily family,int lod)
         {
-            if(family==GrassGeometryFamily.Ribbon||lod<0||lod>2)throw new ArgumentException("Invalid plant template.");
+            if(family==GrassGeometryFamily.Ribbon||lod<0||lod>2)throw new ArgumentException("The plant template is invalid. Assign a LOD 0 mesh.");
             // Keep organ count and orientation identical across LOD boundaries.
             // The existing stable root thinning reduces work at distance; topology
             // decimation for these larger templates needs visual validation first.
@@ -112,9 +112,9 @@ namespace SilkyGrass.Editor
                 case GrassGeometryFamily.Rosette:
                     for(int i=0;i<5;i++)Leaf(i*2*Mathf.PI/5,0,i==0?1f:.65f,.49f,.16f,.065f);
                     break;
-                default:throw new ArgumentException("Unknown plant geometry family.");
+                default:throw new ArgumentException("Choose a valid geometry family.");
             }
-            m.Finish();if(m.vertices.Count>63)throw new InvalidOperationException("Plant template exceeds the 16-bit carrier capacity contract.");
+            m.Finish();if(m.vertices.Count>63)throw new InvalidOperationException("This plant template exceeds the carrier vertex limit. Reduce its vertex count.");
             cache.Add(family,m);return m;
         }
     }

@@ -14,12 +14,12 @@ namespace SilkyGrass.Editor
         public override void OnInspectorGUI()
         {
             DrawDefaultInspector();var asset=(GrassPlantTemplate)target;
-            EditorGUILayout.HelpBox("One opaque triangle submesh. +Y up, root at origin. Read/Write enabled, normals required. RGB is pigment; alpha is ground colour influence. Missing LODs reuse the previous mesh.",MessageType.Info);
+            EditorGUILayout.HelpBox("Use one opaque triangle submesh with +Y up and the root at the origin. Enable Read/Write and include normals. RGB is pigment; alpha controls ground colour influence. Missing LODs reuse the previous mesh.",MessageType.Info);
             try
             {
                 var templates=GrassCustomPlants.Load(asset);
                 for(int i=0;i<3;i++)EditorGUILayout.LabelField("LOD "+i,$"{templates[i].vertices.Count:N0} vertices / {templates[i].indices.Count/3:N0} triangles");
-                EditorGUILayout.LabelField("Capacity (256 requested)",GrassCustomPlants.Capacity(256,templates).ToString());
+                EditorGUILayout.LabelField("Capacity at 256 roots",GrassCustomPlants.Capacity(256,templates).ToString());
             }
             catch(Exception ex){EditorGUILayout.HelpBox(ex.Message,MessageType.Warning);}
             previewLod=EditorGUILayout.Popup("Preview LOD",previewLod,new[]{"LOD 0","LOD 1","LOD 2"});

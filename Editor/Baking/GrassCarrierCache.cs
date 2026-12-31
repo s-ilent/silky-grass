@@ -82,7 +82,7 @@ namespace SilkyGrass.Editor
                 if(hash.isValid)verified[path]=hash;
                 return true;
             }
-            catch(Exception ex){Debug.LogWarning("Silky Grass: could not verify cached carrier payload: "+ex.Message);return false;}
+            catch(Exception ex){Debug.LogWarning("Silky Grass: could not verify the cached carrier mesh: "+ex.Message);return false;}
         }
         static bool EnsureFolder(string parent,string name)
         {
@@ -124,7 +124,7 @@ namespace SilkyGrass.Editor
             if(existing || File.Exists(path) || File.Exists(path+".meta") || !string.IsNullOrEmpty(AssetDatabase.AssetPathToGUID(path)))
             {
                 if(existing is Mesh mesh && Valid(mesh,name,lod,slots,half) && !EditorUtility.IsDirty(mesh) && ExactPayload(mesh,path,lod,slots,half) && !AssetDatabase.LoadAllAssetsAtPath(path).Any(o=>o && o!=mesh)) {reused=true;return mesh;}
-                Debug.LogWarning("Silky Grass: incompatible carrier cache entry; using a private carrier: "+path);
+                Debug.LogWarning("Silky Grass: incompatible cached carrier mesh; using a one-off mesh: "+path);
                 return create();
             }
             var fresh=create();
@@ -139,7 +139,7 @@ namespace SilkyGrass.Editor
             {
                 AssetDatabase.CreateAsset(fresh,path);
                 if(AssetDatabase.GetAssetPath(fresh)!=path || AssetDatabase.LoadMainAssetAtPath(path)!=fresh)
-                    throw new InvalidOperationException("Could not persist the shared carrier.");
+                    throw new InvalidOperationException("Could not save the shared carrier mesh.");
                 AssetDatabase.SaveAssetIfDirty(fresh);
                 // Validate on the next use after serialization, rather than trusting
                 // a pre-save buffer view. New meshes came directly from BuildMesh.
@@ -151,7 +151,7 @@ namespace SilkyGrass.Editor
                 // If it is still transient, the patch can safely own it instead.
                 if(!EditorUtility.IsPersistent(fresh) && string.IsNullOrEmpty(AssetDatabase.GetAssetPath(fresh)))
                 {
-                    Debug.LogWarning("Silky Grass: carrier cache write failed; using a private carrier: "+ex.Message);
+                    Debug.LogWarning("Silky Grass: could not save the cached carrier mesh; using a one-off mesh: "+ex.Message);
                     return fresh;
                 }
                 throw;

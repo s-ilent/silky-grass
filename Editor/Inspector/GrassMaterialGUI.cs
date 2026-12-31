@@ -18,58 +18,58 @@ namespace SilkyGrass.Editor
         static Control C(string n,string l,string t)=>new Control(n,l,t);
         static readonly Control[][] Groups={
             new[]{
-                C("_RootColor","Root colour","Default species base tint. For a Grass Patch, edit the Species tab to persist this colour across rebuilds."),
-                C("_TipColor","Tip colour","Default species tip tint. For a Grass Patch, edit the Species tab to persist this colour across rebuilds."),
-                C("_GroundColorInfluence","Ground colour influence","Blend sampled ground albedo into the blade base. Requires baked surface data."),
-                C("_TipGroundInfluence","Ground colour at tips","Fraction of the ground colour influence retained at the tip."),
+                C("_RootColor","Root colour","Base tint for the blade. Edit the Species tab to keep this colour across rebuilds."),
+                C("_TipColor","Tip colour","Tip tint for the blade. Edit the Species tab to keep this colour across rebuilds."),
+                C("_GroundColorInfluence","Ground colour influence","Blend the sampled ground albedo into the blade base. Requires built surface data."),
+                C("_TipGroundInfluence","Ground colour at tips","How much ground colour influence reaches the tip."),
                 C("_Variation","Colour variation","Random brightness variation between blades."),
-                C("_RootAO","Root darkening","Darken the base of each blade to suggest occlusion by neighbouring grass.")},
+                C("_RootAO","Root darkening","Darken the base of each blade to suggest occlusion by nearby grass.")},
             new[]{
-                C("_EnergyBalance","Energy-balanced lighting (experimental)","Thin-leaf reflection and transmission share incoming light, including directional scene probes and Light Volumes. Includes normalized diffuse and a roughness-aware estimate of the existing GGX reflection budget. Legacy lighting is unchanged when off."),
-                C("_Wrap","Diffuse wrap","Softens directional diffuse lighting around the surface terminator."),
-                C("_Ambient","Indirect lighting strength","Scale Unity ambient or interpolated probes, inherited ground lightmaps and optional Light Volumes. 1 leaves incoming indirect illumination unchanged."),
-                C("_BakedAOInfluence","Baked ambient occlusion","Attenuate ambient lighting using the baked root AO channel."),
-                C("_SurfaceNormalInfluence","Ground normal influence","Blend up direction towards the baked source normal."),
-                C("_NormalFade","Distant normal smoothing","Blend detailed blade normals towards ground normals at distance."),
+                C("_EnergyBalance","Energy-balanced lighting (experimental)","Share incoming light between reflection and transmission on thin blades, including directional light probes and Light Volumes. Includes normalized diffuse light and a roughness-aware estimate of the existing GGX reflection budget. When off, the previous lighting model is used."),
+                C("_Wrap","Diffuse wrap","Soften directional diffuse lighting around the edge of direct light."),
+                C("_Ambient","Indirect lighting strength","Scale all indirect lighting: ambient, light probes, lightmaps and Light Volumes. Set to 1 to keep the incoming light unchanged."),
+                C("_BakedAOInfluence","Baked ambient occlusion","Apply root ambient occlusion to ambient lighting."),
+                C("_SurfaceNormalInfluence","Ground normal influence","Blend upward lighting towards the source ground normal."),
+                C("_NormalFade","Distant normal smoothing","Blend blade normals towards ground normals with distance."),
                 C("_LVMode","Light Volumes mode","Replace Unity ambient with volumes, or add only additive volumes and analytic lights."),
-                C("_LVInfluence","Light Volumes influence","Strength of the optional volume contribution."),
-                C("_LVSampleHeight","Sample height fraction","Position above each root where Light Volumes are sampled."),
-                C("_LVBladeDirectionality","Two-sided directionality","Blend ground-normal lighting towards blade-normal lighting. Balanced lighting uses the visible reflection/transmission split; legacy lighting uses the brighter side."),
-                C("_Specular","Specular highlights","Reflect the main light from both sides of a blade. Useful for glossy or wet grass; no extra texture or pass."),
-                C("_SpecularStrength","Strength","Scale dielectric reflection. Filtered highlights respect root darkening and baked ambient occlusion. Zero removes the highlight."),
-                C("_SpecularRoughness","Roughness","Lower values give brighter, tighter highlights. The minimum is limited to 0.4 to avoid very sharp vertex-sampled highlights."),
-                C("_SpecularFiltering","Highlight filtering","Stabilize highlights by converging unresolved blade normals towards the planting surface. Ribbon grass retains its sheen through the geometry LODs; whole plants retain their existing distance filtering."),
-                C("_Transmission","Transmission","Scatter light through thin blades. In energy-balanced mode this includes opposite-side indirect light and shares the diffuse budget. Grass stays opaque."),
-                C("_TransmissionStrength","Strength","Balanced mode: fraction of the non-specular scattering allocated to transmission (0 = reflected, 1 = transmitted), before pigment and colour absorption. Legacy mode: additive main-light strength."),
-                C("_TransmissionColor","Colour","Tint transmitted light in addition to blade pigment. Balanced mode also tints the transmitted indirect contribution and limits each channel to 0–1."),
-                C("_TransmissionDistortion","Distortion","Broaden the backlight lobe according to blade orientation. Fades to zero at the distant canopy."),
-                C("_TransmissionPower","Power","Higher values concentrate the forward-scattering peak near the direction of the main light. Balanced mode retains a broad diffuse transmission component."),
-                C("_TransmissionShadowStrength","Shadow strength","At 1, transmission respects scene shadows. At 0, transmission ignores them; ordinary diffuse light still receives shadows.")},
+                C("_LVInfluence","Light Volumes influence","Strength of the Light Volumes contribution."),
+                C("_LVSampleHeight","Sample height fraction","Height above each root used to sample Light Volumes."),
+                C("_LVBladeDirectionality","Two-sided directionality","Blend ground-normal lighting towards blade lighting. Energy-balanced mode uses the visible reflection and transmission split; legacy mode uses the brighter side."),
+                C("_Specular","Specular highlights","Reflect the main light from both sides of a blade. Useful for glossy or wet grass."),
+                C("_SpecularStrength","Strength","Scale specular reflection. Root darkening and ambient occlusion affect filtered highlights. Set to 0 to disable highlights."),
+                C("_SpecularRoughness","Roughness","Lower values give brighter, tighter highlights. The minimum is 0.4 to avoid overly sharp highlights."),
+                C("_SpecularFiltering","Highlight filtering","Stabilise highlights by blending unresolved blade normals towards the planting surface. Ribbon grass keeps its sheen across LODs; whole plants use their normal distance filtering."),
+                C("_Transmission","Transmission","Scatter light through thin blades. In energy-balanced mode this also includes indirect light from the opposite side and shares the diffuse light budget. Grass stays opaque."),
+                C("_TransmissionStrength","Strength","Energy-balanced mode: share of non-specular light sent through the blade, from 0 (reflected) to 1 (transmitted), before pigment and colour absorption. Legacy mode: additive main-light strength."),
+                C("_TransmissionColor","Colour","Tint transmitted light in addition to blade pigment. Energy-balanced mode also tints indirect transmission and clamps each channel to 0–1."),
+                C("_TransmissionDistortion","Distortion","Broaden backlighting according to blade orientation. Fades out on the distant canopy."),
+                C("_TransmissionPower","Power","Higher values concentrate forward scattering towards the main light. Energy-balanced mode keeps a broad diffuse transmission component."),
+                C("_TransmissionShadowStrength","Shadow strength","Set to 1 to respect scene shadows. Set to 0 to ignore shadows for transmission only; diffuse lighting still uses shadows.")},
             new[]{
-                C("_WindDirection","Wind direction (XZ)","First two components are world X and Z. Magnitude is ignored."),
-                C("_WindStrength","Wind strength","Maximum normalized blade bend from wind."),
-                C("_WindSpeed","Wind speed","Rate at which wind phases advance."),
-                C("_WindFrequency","Wind frequency","Spatial frequency of gusts; lower values create larger waves."),
-                C("_WindTurbulence","Crosswind turbulence","Strength of sideways wind variation."),
-                C("_Flutter","Tip flutter","Small rapid bend variation."),
-                C("_LengthPreservation","Preserve blade length","Compensate the curved centreline length as a blade bends."),
-                C("_WindExposureInfluence","Shelter influence","Strength of baked directional shelter; requires wind exposure data."),
-                C("_AggregateWind","Canopy movement","Height variation of the distant canopy."),
-                C("_InteractionInfluence","Interaction influence","Strength of the optional player and vehicle deformation field.")},
+                C("_WindDirection","Wind direction (XZ)","World X and Z direction. Magnitude is ignored."),
+                C("_WindStrength","Wind strength","Maximum blade bend from wind, as a fraction of blade length."),
+                C("_WindSpeed","Wind speed","How quickly wind gusts move."),
+                C("_WindFrequency","Wind frequency","Size of wind gusts. Lower values create larger waves."),
+                C("_WindTurbulence","Crosswind turbulence","Amount of sideways wind variation."),
+                C("_Flutter","Tip flutter","Small, rapid movement at blade tips."),
+                C("_LengthPreservation","Preserve blade length","Keep blade length as it bends."),
+                C("_WindExposureInfluence","Shelter influence","Strength of baked wind shelter. Requires wind shelter data."),
+                C("_AggregateWind","Canopy movement","Height variation across the distant canopy."),
+                C("_InteractionInfluence","Interaction influence","Strength of the player and vehicle deformation field.")},
             new[]{
-                C("_Transition","Distance transition","Fraction of each distance band used for fading; keep blade and canopy values matched."),
-                C("_WidthCompensation","Density width compensation","Widen surviving blades as density decreases."),
-                C("_MaxWidthScale","Maximum width scale","Maximum width multiplier; baked bounds allow up to four times width."),
-                C("_ProjectedLOD","Screen-size density reduction","Reduce density when nominal blade width becomes subpixel."),
-                C("_ReferenceFocalPixels","Reference focal length (px)","Fixed projection scale for stable stereo density selection."),
-                C("_MinProjectedWidth","Minimum target width (px)","Projected width below which density reaches its floor."),
-                C("_FullProjectedWidth","Full-detail width (px)","Projected width at which no additional density reduction is applied."),
-                C("_ProjectedDensityFloor","Minimum density multiplier","Smallest additional projected-size density multiplier."),
-                C("_EdgeWidthCompensation","Edge-on width compensation","Widen nearly edge-on blades within the width limit."),
-                C("_TopologyMorph","Topology morph","Collapse intermediate vertices before switching to a simpler blade."),
-                C("_AggregateEndFade","Canopy outer fade","Fraction of canopy distance used to shrink away distant footprints."),
-                C("_MixedPrecision","Mixed precision (D3D11)","Experimental reduced-precision local deformation and lighting. Enable for GPU comparison."),
-                C("_RelativeGeometry","Camera-relative projection","Experimental projection that retains local blade offsets at large world coordinates.")}
+                C("_Transition","Distance transition","Fade range at each distance band. Keep the blade and canopy values matched."),
+                C("_WidthCompensation","Density width compensation","Widen blades as density decreases."),
+                C("_MaxWidthScale","Maximum width scale","Maximum width multiplier. Built bounds support up to 4× width."),
+                C("_ProjectedLOD","Screen-size density reduction","Reduce density when blades become narrower than a pixel."),
+                C("_ReferenceFocalPixels","Reference focal length (px)","Fixed focal length used to keep density selection stable in stereo."),
+                C("_MinProjectedWidth","Minimum target width (px)","Screen width at which density reaches its minimum."),
+                C("_FullProjectedWidth","Full-detail width (px)","Screen width above which density is not reduced."),
+                C("_ProjectedDensityFloor","Minimum density multiplier","Lowest density multiplier from screen-size reduction."),
+                C("_EdgeWidthCompensation","Edge-on width compensation","Widen near edge-on blades without exceeding the width limit."),
+                C("_TopologyMorph","Topology morph","Collapse extra vertices before switching to a simpler blade."),
+                C("_AggregateEndFade","Canopy outer fade","How quickly distant canopy footprints shrink near the outer distance."),
+                C("_MixedPrecision","Mixed precision (D3D11)","Experimental reduced-precision lighting and deformation. Use for GPU comparison only."),
+                C("_RelativeGeometry","Camera-relative projection","Experimental projection that preserves blade offsets far from the world origin.")}
         };
         static readonly string[] Headings={"Colour","Lighting","Wind","Detail"};
         static readonly HashSet<string> KnownProperties=new HashSet<string>(Groups.SelectMany(g=>g).Select(c=>c.name));
@@ -125,13 +125,13 @@ namespace SilkyGrass.Editor
                         }
                     }
                 }
-                if(group==0 && displayed && (patch || AnyKeyword("WG_FIELD_PAIR")))EditorGUILayout.LabelField("Base colours are set in Species. Rebuild to apply species changes.",EditorStyles.wordWrappedMiniLabel);
+                if(group==0 && displayed && (patch || AnyKeyword("WG_FIELD_PAIR")))EditorGUILayout.LabelField("Base colours come from the Species tab. Rebuild to apply species changes.",EditorStyles.wordWrappedMiniLabel);
             }
             // Future public properties must still be discoverable until deliberately grouped.
             var remaining=props.Where(p=>Available(p)&&!KnownProperties.Contains(p.name)).ToArray();
             if(remaining.Length>0)
             {
-                EditorGUILayout.Space(10);EditorGUILayout.LabelField("Other",EditorStyles.boldLabel);
+                EditorGUILayout.Space(10);EditorGUILayout.LabelField("Other properties",EditorStyles.boldLabel);
                 foreach(var p in remaining)editor.ShaderProperty(p,p.displayName);
             }
         }

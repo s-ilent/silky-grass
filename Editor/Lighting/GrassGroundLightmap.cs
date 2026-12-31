@@ -139,14 +139,14 @@ namespace SilkyGrass.Editor
         {
             var data=Find(index);
             if(!hasUV && data!=null && data.lightmapColor && renderer && missingUV.Add(renderer))
-                Debug.LogWarning("Silky Grass: "+renderer.name+" has a baked lightmap but no complete UV2 channel. Grass uses ambient fallback for this mesh; provide valid lightmap UVs.",renderer);
+                Debug.LogWarning("Silky Grass: "+renderer.name+" has a baked lightmap but no complete UV2 channel. Its grass uses ambient light instead; add valid lightmap UVs.",renderer);
             if(!hasUV || data==null || !data.lightmapColor || !NativeHDR(data.lightmapColor))return default;
             var color=data.lightmapColor;
             var direction=LightmapSettings.lightmapsMode==LightmapsMode.CombinedDirectional?data.lightmapDir:null;
             // A transient lighting preview cannot be saved as a persistent material reference.
             if(!AssetDatabase.Contains(color) || direction && !AssetDatabase.Contains(direction))
             {
-                if(unavailable.Add(index))Debug.LogWarning("Silky Grass: lightmap "+index+" is not a persistent project asset. Save/bake scene lighting before building grass; using ambient fallback.");
+                if(unavailable.Add(index))Debug.LogWarning("Silky Grass: lightmap "+index+" is not a saved project asset. Save or bake the scene lighting before building grass; using ambient light instead.");
                 return default;
             }
             int slot=atlases.FindIndex(a=>a.color==color && a.direction==direction);
@@ -154,7 +154,7 @@ namespace SilkyGrass.Editor
             {
                 if(atlases.Count>=MaxAtlases)
                 {
-                    if(!overflow){overflow=true;Debug.LogWarning("Silky Grass: this system references more than 32 distinct lightmap atlas pairs. Additional atlases use ambient fallback rather than copying lighting. Split this grass system by lightmap region for complete inheritance.");}
+                    if(!overflow){overflow=true;Debug.LogWarning("Silky Grass: this Grass System uses more than 32 lightmap atlas pairs. Extra atlases use ambient light instead; split the Grass System by lightmap region to keep full lighting.");}
                     return default;
                 }
                 slot=atlases.Count;atlases.Add((color,direction));

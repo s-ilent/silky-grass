@@ -5,11 +5,27 @@ using UnityEngine;
 namespace SilkyGrass.Editor
 {
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "WorldGrass.Editor", "WorldGrass.Authoring", "GrassVertexColorMode")]
-    public enum GrassVertexColorMode { Ignore, Albedo, AmbientOcclusionRGB, AmbientOcclusionAlpha, AlbedoAndAmbientOcclusionAlpha }
+    public enum GrassVertexColorMode
+    {
+        Ignore,
+        Albedo,
+        [InspectorName("Ambient occlusion (RGB)")] AmbientOcclusionRGB,
+        [InspectorName("Ambient occlusion (alpha)")] AmbientOcclusionAlpha,
+        [InspectorName("Albedo and ambient occlusion (alpha)")] AlbedoAndAmbientOcclusionAlpha
+    }
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "WorldGrass.Editor", "WorldGrass.Authoring", "GrassGeometryFamily")]
-    public enum GrassGeometryFamily { Ribbon=0, FoldedBlade=1, Tuft=2, SeedHead=3, Flower=4, Rosette=5, Custom=6 }
+    public enum GrassGeometryFamily
+    {
+        Ribbon=0,
+        [InspectorName("Folded blade")] FoldedBlade=1,
+        Tuft=2,
+        [InspectorName("Seed head")] SeedHead=3,
+        Flower=4,
+        Rosette=5,
+        Custom=6
+    }
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "WorldGrass.Editor", "WorldGrass.Authoring", "GrassMaskSource")]
-    public enum GrassMaskSource { None, Texture, VertexColors }
+    public enum GrassMaskSource { None, Texture, [InspectorName("Vertex colours")] VertexColors }
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "WorldGrass.Editor", "WorldGrass.Authoring", "GrassPlacementStorage")]
     public enum GrassPlacementStorage { Auto=0, ExplicitRoots=1, SurfaceField=2, TriangleRecords=3 }
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "WorldGrass.Editor", "WorldGrass.Authoring", "GrassBackend")]
@@ -35,12 +51,12 @@ namespace SilkyGrass.Editor
         public int capacity=256, seed=1978, maxBlades=3000000, maxLookupEntries=4000000;
         public int regionTiles=32;
         public bool compactRoots=true, splitPartialBlocks=true, spatialLODOrder=true;
-        [Tooltip("Fit per-LOD carrier capacity to actual root counts; compare against legacy allocation with a bounded draw budget.")] public bool adaptiveCarrierCapacity=true;
-        [Tooltip("Split regional carriers by spatial bounds only when sampled view work falls substantially; no runtime FOV assumptions.")] public bool partitionRegionalViews=true;
-        [Tooltip("Bake conservative per-draw bounds from all block IDs referenced by its slot interval.")] public bool tightCarrierBounds=true;
-        [Tooltip("Combine compatible optional attributes losslessly; disable for an A/B benchmark.")] public bool packAttributes=true;
-        [Tooltip("Specialise compatible packed data at compile time; disable for comparison or legacy variants.")] public bool specializeDataFormats=true;
-        [Tooltip("Share identical camera lists, inline singleton IDs and use compact native maps where supported.")] public bool compactCameraLists=true;
+        [Tooltip("Fit carrier capacity to the actual root count at each LOD. Compare with legacy allocation if needed.")] public bool adaptiveCarrierCapacity=true;
+        [Tooltip("Split regional carriers by spatial bounds when it substantially reduces view work.")] public bool partitionRegionalViews=true;
+        [Tooltip("Build conservative bounds for each draw from the blocks it references.")] public bool tightCarrierBounds=true;
+        [Tooltip("Combine compatible optional attributes without losing data. Disable for A/B comparison.")] public bool packAttributes=true;
+        [Tooltip("Use specialised shaders for compatible packed data. Disable for comparison or legacy variants.")] public bool specializeDataFormats=true;
+        [Tooltip("Share identical camera lists, store single entries inline and use compact lookup maps where supported.")] public bool compactCameraLists=true;
         [Range(0,1)] public float clumpDensity=DenseClumpDensity, clumpHeight=.35f;
         public float clumpSize=1.2f;
         [Range(0,1)] public float clumpOrientation=.35f;

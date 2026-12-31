@@ -18,7 +18,7 @@ namespace SilkyGrass.Editor
         public override void OnImportAsset(AssetImportContext ctx)
         {
             var data=JsonUtility.FromJson<FileData>(File.ReadAllText(ctx.assetPath));
-            if(data==null || data.version!=1 || data.lods==null || data.lods.Length<1 || data.lods.Length>3)throw new InvalidDataException("Expected sgplant version 1 and one to three LODs.");
+            if(data==null || data.version!=1 || data.lods==null || data.lods.Length<1 || data.lods.Length>3)throw new InvalidDataException("The .sgplant file must use version 1 and contain one to three LODs.");
             var template=ScriptableObject.CreateInstance<GrassPlantTemplate>();template.name=Path.GetFileNameWithoutExtension(ctx.assetPath);template.colorsAreSRGB=data.colorsAreSRGB;
             var meshes=new Mesh[data.lods.Length];
             try
@@ -26,8 +26,8 @@ namespace SilkyGrass.Editor
                 for(int i=0;i<meshes.Length;i++)
                 {
                     var l=data.lods[i];
-                    if(l==null || l.positions==null || l.normals==null || l.indices==null || l.positions.Length<3 || l.positions.Length>GrassCustomPlants.MaxVertices || l.normals.Length!=l.positions.Length || (l.colors!=null && l.colors.Length!=0 && l.colors.Length!=l.positions.Length))throw new InvalidDataException("Invalid sgplant vertex streams in LOD "+i);
-                    if(l.indices.Length<3 || l.indices.Length%3!=0 || Array.Exists(l.indices,x=>x<0||x>=l.positions.Length))throw new InvalidDataException("Invalid sgplant indices in LOD "+i);
+                    if(l==null || l.positions==null || l.normals==null || l.indices==null || l.positions.Length<3 || l.positions.Length>GrassCustomPlants.MaxVertices || l.normals.Length!=l.positions.Length || (l.colors!=null && l.colors.Length!=0 && l.colors.Length!=l.positions.Length))throw new InvalidDataException("LOD "+i+" has invalid vertex data.");
+                    if(l.indices.Length<3 || l.indices.Length%3!=0 || Array.Exists(l.indices,x=>x<0||x>=l.positions.Length))throw new InvalidDataException("LOD "+i+" has invalid indices.");
                     var mesh=new Mesh{name=template.name+" LOD "+i,indexFormat=IndexFormat.UInt16};meshes[i]=mesh;
                     mesh.vertices=l.positions;mesh.normals=l.normals;if(l.colors!=null && l.colors.Length!=0)mesh.colors=l.colors;
                     mesh.SetIndices(l.indices,MeshTopology.Triangles,0);mesh.RecalculateBounds();

@@ -111,7 +111,7 @@ namespace SilkyGrass.Editor
         internal static GrassSourceAnalysis Capture(IEnumerable<MeshFilter> sources, GrassSettings s, IEnumerable<Terrain> terrains=null,Dictionary<Terrain,GrassTerrainSource> terrainSnapshots=null,GrassSurfaceField.PackedCache verifiedCandidate=null)
         {
             if(s==null || !(s.TotalDensity>0) || float.IsInfinity(s.TotalDensity) || !(s.maxSlope>=0 && s.maxSlope<=89))
-                throw new InvalidOperationException("Enter valid density and slope settings.");
+                throw new InvalidOperationException("Enter a density greater than 0 and a maximum slope below 90°.");
             GrassPlacementMask.Validate(s);
             var boxes=GrassPlacementMask.Boxes(s);
             var filters=SilkyGrassBaker.OrderedSources(sources);
@@ -190,7 +190,7 @@ namespace SilkyGrass.Editor
                     var wind=GrassWindExposure.OccluderFilters(s);w.Write(wind.Length);
                     foreach(var f in wind)
                     {
-                        var mesh=f.sharedMesh;if(!mesh.isReadable)throw new InvalidOperationException("Wind occluder mesh is not readable: "+mesh.name);
+                        var mesh=f.sharedMesh;if(!mesh.isReadable)throw new InvalidOperationException("Wind occluder mesh "+mesh.name+" is not readable. Enable Read/Write in its model import settings.");
                         WriteTransform(w,f.transform.localToWorldMatrix);
                         var vertices=mesh.vertices;w.Write(vertices.Length);foreach(var v in vertices)Write(w,v);
                         w.Write(mesh.subMeshCount);

@@ -198,7 +198,7 @@ namespace SilkyGrass.Editor
             int z1=Mathf.Min(plan.height-1,Mathf.FloorToInt((Mathf.Max(a.z,Mathf.Max(b.z,c.z))-o.y)/r-.5f));
             for(int z=z0;z<=z1;z++)for(int x=x0;x<=x1;x++)
             {
-                if((++work&65535)==0)progress?.Invoke("Rasterizing landscape surface field",.4f);
+                if((++work&65535)==0)progress?.Invoke("Sampling landscape surface field",.4f);
                 float px=o.x+(x+.5f)*r,pz=o.y+(z+.5f)*r;
                 float dx=px-a.x,dz=pz-a.z;
                 float u=(dx*(c.z-a.z)-dz*(c.x-a.x))*inv,v=((b.x-a.x)*dz-(b.z-a.z)*dx)*inv;

@@ -42,7 +42,7 @@ namespace SilkyGrass.Editor
                 while(property.Next(true))
                 {
                     // Fail closed for pathological/cyclic managed-reference graphs.
-                    if(++count>1000000)throw new InvalidOperationException("A serialized reference graph is too large to inspect safely.");
+                    if(++count>1000000)throw new InvalidOperationException("The reference data is too large to check safely.");
                     if(property.propertyType==SerializedPropertyType.ObjectReference && candidates.Contains(property.objectReferenceValue))return true;
                     if(property.propertyType==SerializedPropertyType.ExposedReference && candidates.Contains(property.exposedReferenceValue))return true;
                 }
@@ -84,16 +84,16 @@ namespace SilkyGrass.Editor
             {
                 if(candidates.Count>0)
                 {
-                    if(FileReferences(path,scene.path)) { patch.cleanupNote="Previous data retained: another project asset or scene references this grass data.";return; }
-                    if(LoadedReferences(candidates,path,scene)) { patch.cleanupNote="Previous data retained: a loaded object still references it, or has missing scripts.";return; }
+                    if(FileReferences(path,scene.path)) { patch.cleanupNote="Previous data kept: another project asset or scene references this grass data.";return; }
+                    if(LoadedReferences(candidates,path,scene)) { patch.cleanupNote="Previous data kept: a loaded object still references it, or has missing scripts.";return; }
                     foreach(var o in AssetDatabase.LoadAllAssetsAtPath(path))
                         if(o && o!=patch && !candidates.Contains(o) && References(o,candidates))
-                        { patch.cleanupNote="Previous data retained: another sub-asset still references it.";return; }
+                        { patch.cleanupNote="Previous data kept: another sub-asset still references it.";return; }
                     foreach(var o in candidates)
                     {
                         // Destroy only verified, owned sub-assets. Never delete their parent asset here.
                         try { if(o && AssetDatabase.IsSubAsset(o) && AssetDatabase.GetAssetPath(o)==path)Object.DestroyImmediate(o,true); }
-                        catch(Exception ex){Debug.LogWarning("Silky Grass: could not retire "+o.name+": "+ex.Message,patch);}
+                        catch(Exception ex){Debug.LogWarning("Silky Grass: could not remove "+o.name+": "+ex.Message,patch);}
                     }
                 }
                 // Keep any undeleted owned assets for the next attempt. Drop stale/null/foreign bookkeeping only.
@@ -102,7 +102,7 @@ namespace SilkyGrass.Editor
                 patch.previousBakes=(patch.previousBakes??Array.Empty<GrassPatch.BakeGeneration>()).Where(g=>g.assets!=null && g.assets.Any(remaining.Contains)).ToArray();
                 EditorUtility.SetDirty(patch);AssetDatabase.SaveAssetIfDirty(patch);
             }
-            catch(Exception ex){patch.cleanupNote="Previous data retained: reference checks could not finish.";Debug.LogWarning("Silky Grass: cleanup deferred: "+ex.Message,patch);}
+            catch(Exception ex){patch.cleanupNote="Previous data kept: reference checks could not finish.";Debug.LogWarning("Silky Grass: cleanup deferred: "+ex.Message,patch);}
         }
         static bool CanTrash(GrassPatch patch)
         {
@@ -134,10 +134,10 @@ namespace SilkyGrass.Editor
             if(unused.Length>0 && LoadedReferences(new HashSet<Object>(unused.Cast<Object>()),null,default(Scene)))return Array.Empty<Mesh>();
             return unused;
         }
-        [MenuItem("Tools/Silky Grass/Clean Unused Grass Data",false,90)]
+        [MenuItem("Tools/Silky Grass/Clean Up Unused Grass Data",false,90)]
         static void CleanUnused()
         {
-            if(!SafeContext){EditorUtility.DisplayDialog("Silky Grass","Exit Play Mode or Prefab Mode before cleaning grass data.","OK");return;}
+            if(!SafeContext){EditorUtility.DisplayDialog("Clean Up Unused Grass Data","Exit Play Mode or Prefab Mode before cleaning up grass data.","OK");return;}
             var candidates=new List<GrassPatch>();Mesh[] carriers=Array.Empty<Mesh>();
             try
             {
@@ -145,27 +145,27 @@ namespace SilkyGrass.Editor
                 for(int i=0;i<patches.Length;i++)
                 {
                     var patch=patches[i];
-                    if(EditorUtility.DisplayCancelableProgressBar("Check unused grass data",patch.name,(float)i/Math.Max(1,patches.Length)))return;
+                    if(EditorUtility.DisplayCancelableProgressBar("Checking unused grass data",patch.name,(float)i/Math.Max(1,patches.Length)))return;
                     var scene=SceneManager.GetSceneByPath(patch.ScenePath);
                     if(patch.PendingSceneSave && scene.isLoaded && !scene.isDirty)
                     {
-                        try{patch.RetireAfterSceneSave(scene);}catch(Exception ex){Debug.LogWarning("Silky Grass: previous bake retained: "+ex.Message,patch);}
+                        try{patch.RetireAfterSceneSave(scene);}catch(Exception ex){Debug.LogWarning("Silky Grass: previous build kept: "+ex.Message,patch);}
                     }
                     if(CanTrash(patch))candidates.Add(patch);
                 }
-                if(EditorUtility.DisplayCancelableProgressBar("Check unused grass data","Checking shared carrier references",1f))return;
+                if(EditorUtility.DisplayCancelableProgressBar("Checking unused grass data","Checking shared mesh references",1f))return;
                 carriers=UnusedCarriers();
             }
-            catch(Exception ex){EditorUtility.DisplayDialog("Silky Grass","Cleanup stopped without trashing data: "+ex.Message,"OK");return;}
+            catch(Exception ex){EditorUtility.DisplayDialog("Clean Up Unused Grass Data","Cleanup stopped without moving anything to Trash: "+ex.Message,"OK");return;}
             finally{EditorUtility.ClearProgressBar();}
-            if(candidates.Count==0 && carriers.Length==0){EditorUtility.DisplayDialog("Silky Grass","No unreferenced scene-generated grass data or shared carriers found. Referenced data and standalone Grass Patches are kept.","OK");return;}
+            if(candidates.Count==0 && carriers.Length==0){EditorUtility.DisplayDialog("Clean Up Unused Grass Data","No unused grass data or shared carrier meshes were found. Referenced data and standalone Grass Patches are kept.","OK");return;}
             string paths=string.Join("\n",candidates.Select(AssetDatabase.GetAssetPath).Concat(carriers.Select(AssetDatabase.GetAssetPath)));
-            if(!EditorUtility.DisplayDialog("Trash unused grass data?","These scene-generated data assets and immutable shared carriers have no detected project or loaded-scene references. Standalone patches and source assets are not affected. This is not a Unity Undo operation.\n\n"+paths,"Move to Trash","Cancel"))return;
+            if(!EditorUtility.DisplayDialog("Move unused grass data to Trash?","These unused grass data assets and shared carrier meshes have no detected references from the project or loaded scenes. Standalone Grass Patches and source assets are not affected. This cannot be undone.\n\n"+paths,"Move to Trash","Cancel"))return;
             int removed=0,removedCarriers=0;
             foreach(var patch in candidates)
             {
                 try{if(CanTrash(patch) && AssetDatabase.MoveAssetToTrash(AssetDatabase.GetAssetPath(patch)))removed++;}
-                catch(Exception ex){Debug.LogWarning("Silky Grass: data retained: "+ex.Message,patch);}
+                catch(Exception ex){Debug.LogWarning("Silky Grass: data kept: "+ex.Message,patch);}
             }
             try
             {
@@ -176,7 +176,7 @@ namespace SilkyGrass.Editor
                     if(confirmed.Contains(mesh) && GrassCarrierCache.IsShared(mesh) && AssetDatabase.MoveAssetToTrash(AssetDatabase.GetAssetPath(mesh)))removedCarriers++;
             }
             catch(Exception ex){Debug.LogWarning("Silky Grass: shared carrier cleanup deferred: "+ex.Message);}
-            EditorUtility.DisplayDialog("Silky Grass",$"Moved {removed} of {candidates.Count} unused grass data assets and {removedCarriers} of {carriers.Length} shared carriers to Trash. Any data that could not be checked or removed was kept.","OK");
+            EditorUtility.DisplayDialog("Clean Up Unused Grass Data",$"Moved {removed} of {candidates.Count} unused grass data assets and {removedCarriers} of {carriers.Length} shared carrier meshes to Trash. Anything that could not be checked or removed was kept.","OK");
         }
     }
 }

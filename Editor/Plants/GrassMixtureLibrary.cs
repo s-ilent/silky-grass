@@ -33,7 +33,7 @@ namespace SilkyGrass.Editor
             foreach(var member in mixture.members)
             {
                 if(member.roots<=0 || !lookup.TryGetValue(member.species,out var profile))
-                    throw new InvalidOperationException("Missing or invalid planting preset: "+member.species);
+                    throw new InvalidOperationException("A species preset is missing or invalid: "+member.species);
                 profile.weight=member.roots;
                 result.Add(profile);
             }

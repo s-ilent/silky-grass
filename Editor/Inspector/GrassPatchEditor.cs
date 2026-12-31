@@ -170,8 +170,8 @@ namespace SilkyGrass.Editor
         }
         bool IncludeChildren => Authoring ? Authoring.includeChildren : Patch.includeChildren;
         string BuildBlocker => Authoring ? GrassSceneAuthoring.BuildBlocker(Authoring) :
-            !Patch.SceneIsOpen ? "Open the patch's saved scene to build." : Patch.surfaceIds.Length==0 ? "Add a planting surface to build." :
-            Patch.surfaceIds.Any(id=>!GrassPatch.Resolve(id)) ? "Replace or remove missing surface references." : null;
+            !Patch.SceneIsOpen ? "Open the saved scene for this Grass Patch to build." : Patch.surfaceIds.Length==0 ? "Add a planting surface to build." :
+            Patch.surfaceIds.Any(id=>!GrassPatch.Resolve(id)) ? "Replace or remove missing planting surfaces." : null;
         SerializedProperty Settings => serializedObject.FindProperty("settings");
         protected void OnEnable()
         {
@@ -391,17 +391,17 @@ namespace SilkyGrass.Editor
             if(GrassSceneAuthoring.PlayMode){DrawPlayModeInspector();return;}
             if(!Authoring && Patch.SceneManaged)
             {
-                EditorGUILayout.LabelField("Generated Grass Data",EditorStyles.boldLabel);
-                EditorGUILayout.LabelField("Settings are saved on the scene component.",EditorStyles.wordWrappedLabel);
+                EditorGUILayout.LabelField("Generated grass data",EditorStyles.boldLabel);
+                EditorGUILayout.LabelField("Settings are saved on the Grass System component.",EditorStyles.wordWrappedLabel);
                 var owner=Patch.SceneOwner;
-                using(new EditorGUI.DisabledScope(!owner))if(GUILayout.Button("Select grass system"))Selection.activeGameObject=owner.gameObject;
-                if(!owner)EditorGUILayout.LabelField("Open the owning scene to edit this grass system.",EditorStyles.wordWrappedMiniLabel);
+                using(new EditorGUI.DisabledScope(!owner))if(GUILayout.Button("Select Grass System"))Selection.activeGameObject=owner.gameObject;
+                if(!owner)EditorGUILayout.LabelField("Open the scene containing this Grass System to edit it.",EditorStyles.wordWrappedMiniLabel);
                 RefreshInspectorStatus(HasBake);
                 Output();return;
             }
             EditorGUILayout.LabelField(Authoring?"Grass System":"Grass Patch",EditorStyles.boldLabel);
             var path=Authoring?Authoring.gameObject.scene.path:Patch.ScenePath;
-            EditorGUILayout.LabelField("Scene",string.IsNullOrEmpty(path)?"Not saved":System.IO.Path.GetFileNameWithoutExtension(path));
+            EditorGUILayout.LabelField("Scene",string.IsNullOrEmpty(path)?"Unsaved":System.IO.Path.GetFileNameWithoutExtension(path));
             // Fixed header layout. Inserting a HelpBox above editable IMGUI controls when
             // a property changes can move the controls between input and repaint events.
             bool hasBake=HasBake;
@@ -411,24 +411,24 @@ namespace SilkyGrass.Editor
             bool legacy=hasBake && string.IsNullOrEmpty(Patch.bakedSourceFingerprint);
             bool sourcesChanged=hasBake && !analysisPending && !analysisStale && analysis!=null && !legacy && analysis.fingerprint!=Patch.bakedSourceFingerprint;
             string status=blocker!=null?"Cannot build":!hasBake?"Not built":settingsChanged||sourcesChanged||legacy?"Rebuild needed":analysisPending?"Checking sources":PendingSave?"Save scene":"Built";
-            string statusTip=blocker??(!hasBake?"Build to generate grass from the current planting recipe.":settingsChanged?"Placement settings changed. Rebuild to update the grass.":legacy?"This bake predates source tracking. Rebuild once to establish a baseline.":sourcesChanged?"Planting geometry, ground appearance, placement masks, exclusions or wind shelter changed. Rebuild to update the grass.":analysisPending?"Checking source changes.":PendingSave?"Save the scene to release previous grass data.":analysis==null||analysisStale?analysisError??"Grass is built. Sources have not been rechecked since the last change notification; use Recheck sources in Placement to verify them.":"The current planting recipe and generated data.");
-            EditorGUILayout.LabelField("Last bake",hasBake?$"{((FieldBake||TriangleBake)?"~":"")}{Patch.rootCount:N0} blades · {Patch.rendererCount:N0} renderers":"Not built");
+            string statusTip=blocker??(!hasBake?"Build grass from the current planting recipe.":settingsChanged?"Placement settings have changed. Rebuild to update the grass.":legacy?"This build predates source tracking. Rebuild once to establish a baseline.":sourcesChanged?"Planting geometry, ground appearance, placement masks, grass blockers or wind shelter have changed. Rebuild to update the grass.":analysisPending?"Checking for source changes…":PendingSave?"Save the scene to release the previous grass data.":analysis==null||analysisStale?analysisError??"Grass is built. Sources have not been rechecked since the last change; use Recheck sources on the Placement tab to verify them.":"The current planting recipe and generated data match the build.");
+            EditorGUILayout.LabelField("Last build",hasBake?$"{((FieldBake||TriangleBake)?"~":"")}{Patch.rootCount:N0} roots · {Patch.rendererCount:N0} renderers":"Not built");
             EditorGUILayout.LabelField(new GUIContent("Status",statusTip),new GUIContent(status,statusTip));
             EditorGUILayout.Space(10);
             using(new EditorGUI.DisabledScope(blocker!=null))
-                if(GUILayout.Button(new GUIContent(hasBake?"Rebuild Grass":"Build Grass",blocker??"Build the current planting recipe."),GUILayout.Height(27)))
+                if(GUILayout.Button(new GUIContent(hasBake?"Rebuild grass":"Build grass",blocker??"Build the current planting recipe."),GUILayout.Height(27)))
                 {
-                    if(!hasBake || EditorUtility.DisplayDialog("Rebuild grass?","Replace this system’s generated meshes, materials and scene hierarchy. The planting surfaces are unchanged. Save the scene afterwards to remove the previous bake. Rebuilding is not an Undo operation. Do not reuse generated sub-assets elsewhere.","Rebuild","Cancel"))
+                    if(!hasBake || EditorUtility.DisplayDialog("Rebuild grass?","This replaces the Grass System's generated meshes, materials and scene hierarchy. The planting settings and source objects are kept. Save the scene after rebuilding to release the previous build. This cannot be undone. Do not reuse the generated assets elsewhere.","Rebuild","Cancel"))
                     {
-                        Run(()=>{try{Action<string,float> progress=(message,fraction)=>{if(EditorUtility.DisplayCancelableProgressBar("Build "+target.name,message,fraction))throw new OperationCanceledException();};if(Authoring)GrassSceneAuthoring.Build(Authoring,progress);else Patch.Build(progress);}finally{EditorUtility.ClearProgressBar();}},seedBuild:true);
+                        Run(()=>{try{Action<string,float> progress=(message,fraction)=>{if(EditorUtility.DisplayCancelableProgressBar("Building "+target.name,message,fraction))throw new OperationCanceledException();};if(Authoring)GrassSceneAuthoring.Build(Authoring,progress);else Patch.Build(progress);}finally{EditorUtility.ClearProgressBar();}},seedBuild:true);
                         GUIUtility.ExitGUI();
                     }
                 }
             using(new EditorGUI.DisabledScope(!hasBake || !IsOpen))
             {
                 EditorGUILayout.BeginHorizontal();
-                bool hide=GUILayout.Button(Label("Hide built grass","Hide generated grass in the Scene view only. Does not change the scene, materials or uploaded world."),EditorStyles.miniButtonLeft);
-                bool show=GUILayout.Button(Label("Show built grass","Restore generated grass in the Scene view."),EditorStyles.miniButtonRight);
+                bool hide=GUILayout.Button(Label("Hide built grass","Hide generated grass in the Scene view. Does not change the scene, materials or uploaded world."),EditorStyles.miniButtonLeft);
+                bool show=GUILayout.Button(Label("Show built grass","Show generated grass in the Scene view again."),EditorStyles.miniButtonRight);
                 EditorGUILayout.EndHorizontal();
                 if(hide || show)SetBuiltGrassVisibility(hide);
             }
@@ -444,9 +444,9 @@ namespace SilkyGrass.Editor
             if(tab==0)DrawPreviewStatus();
             // Variable-height notices are below the editable controls, never above them.
             if(blocker!=null)EditorGUILayout.HelpBox(blocker,MessageType.Info);
-            if(Patch && PendingSave && tab!=5)EditorGUILayout.HelpBox(Patch.cleanupNote??"Previous grass data is retained until the scene is saved and reference checks pass.",MessageType.Info);
+            if(Patch && PendingSave && tab!=5)EditorGUILayout.HelpBox(Patch.cleanupNote??"Previous grass data is kept until the scene is saved and reference checks pass.",MessageType.Info);
             if(Authoring && Authoring.outputAsset && !Patch)
-                EditorGUILayout.HelpBox("The saved grass data link needs verification. Build will try to recover this system’s existing data before asking for a new asset. Data owned by another system is protected.",MessageType.Info);
+                EditorGUILayout.HelpBox("The saved grass data reference needs verification. Build will try to recover this Grass System's existing data before asking for a new asset. Data owned by another system is protected.",MessageType.Info);
             if(!string.IsNullOrEmpty(error))EditorGUILayout.HelpBox(error,MessageType.Error);
         }
 
@@ -462,17 +462,17 @@ namespace SilkyGrass.Editor
             }
             if(!Authoring && Patch && Patch.SceneManaged)
             {
-                EditorGUILayout.HelpBox("Select the scene's Grass System to adjust its live appearance.",MessageType.Info);
+                EditorGUILayout.HelpBox("Select the scene's Grass System to edit its live appearance.",MessageType.Info);
                 return;
             }
             if(!HasBake)
             {
-                EditorGUILayout.HelpBox("No linked current grass output to tune. Exit Play Mode to build or repair the grass.",MessageType.Info);
+                EditorGUILayout.HelpBox("No current grass output to edit. Exit Play Mode to build or repair the grass.",MessageType.Info);
                 return;
             }
             EditorGUILayout.LabelField("Live appearance",EditorStyles.boldLabel);
             Appearance();
-            EditorGUILayout.HelpBox("Build and placement editing are unavailable in Play Mode. Live material changes can persist on generated assets; scene recipe changes are not saved.",MessageType.Info);
+            EditorGUILayout.HelpBox("Building and placement editing are unavailable in Play Mode. Live material changes can persist on generated assets; changes to the scene recipe are not saved.",MessageType.Info);
         }
 
         void SetBuiltGrassVisibility(bool hide)
@@ -481,7 +481,7 @@ namespace SilkyGrass.Editor
             {
                 // Only explicit user actions locate the generated hierarchy.
                 var patch=ResolvePatch();
-                if(!patch || !IsOpen)throw new InvalidOperationException("Open the owning scene first.");
+                if(!patch || !IsOpen)throw new InvalidOperationException("Open the scene containing this Grass System first.");
                 var output=patch.FindOutput();
                 if(!output)throw new InvalidOperationException("Generated grass not found. Rebuild to recreate it.");
                 GrassScenePicking.SetOutputVisibility(output,hide);
@@ -493,13 +493,13 @@ namespace SilkyGrass.Editor
         void DrawPreviewStatus()
         {
             if(!showPreview)return;
-            string status=analysisPending?"Updating…":plantingPreview==null?"Not sampled":
-                $"{plantingPreview.Count:N0} roots · {plantingPreview.DensityScale:P1} density"+(analysisStale?" (stale)":"");
-            if(!analysisPending && plantingPreview!=null && plantingPreview.CandidatesVisited>=SilkyGrassBaker.PreviewCandidateLimit)status+=" (capped)";
-            EditorGUILayout.LabelField(Label("Preview","Static sampled geometry; final wind, lighting, LOD and shading are not simulated."),new GUIContent(status));
-            if(!analysisStale && analysis!=null && (GrassSurfaceField.Requested(RecipeSettings,analysis)||RecipeSettings.placementStorage==GrassPlacementStorage.TriangleRecords))EditorGUILayout.LabelField("Preview is a reduced-density sample; procedural root positions may differ from the preview.",EditorStyles.wordWrappedMiniLabel);
+            string status=analysisPending?"Updating…":plantingPreview==null?"No preview yet":
+                $"{plantingPreview.Count:N0} roots · {plantingPreview.DensityScale:P1} density"+(analysisStale?" (out of date)":"");
+            if(!analysisPending && plantingPreview!=null && plantingPreview.CandidatesVisited>=SilkyGrassBaker.PreviewCandidateLimit)status+=" (limit reached)";
+            EditorGUILayout.LabelField(Label("Preview","Approximate static geometry. Wind, lighting, LOD and shading are not previewed."),new GUIContent(status));
+            if(!analysisStale && analysis!=null && (GrassSurfaceField.Requested(RecipeSettings,analysis)||RecipeSettings.placementStorage==GrassPlacementStorage.TriangleRecords))EditorGUILayout.LabelField("The preview uses a reduced sample. Procedural root positions may differ from the built grass.",EditorStyles.wordWrappedMiniLabel);
             if(!analysisPending && !string.IsNullOrEmpty(plantingPreviewError))EditorGUILayout.HelpBox(plantingPreviewError,MessageType.Warning);
-            if(HasBake)EditorGUILayout.LabelField("Hide the existing grass using Scene visibility to compare the preview.",EditorStyles.wordWrappedMiniLabel);
+            if(HasBake)EditorGUILayout.LabelField("Hide the built grass with Scene visibility to compare the preview.",EditorStyles.wordWrappedMiniLabel);
         }
         bool TriangleBake{get{RefreshGeneratedSnapshot();return generatedTriangles;}}
         bool FieldBake{get{RefreshGeneratedSnapshot();return generatedField;}}
@@ -508,20 +508,20 @@ namespace SilkyGrass.Editor
             Heading("Estimated build");
             bool ready=!analysisPending && analysis!=null && analysisSettings!=null;
             string unavailable=analysisPending?"Checking…":"Not checked";
-            EditorGUILayout.LabelField("Estimate status",analysisPending?"Checking…":!ready?"Not checked":analysisStale?"Stale — recheck":analysisFromBake?"Last build":"Last check");
-            EditorGUILayout.LabelField(Label("Eligible surface area","World-space triangle area after material, slope and species filtering."),new GUIContent(ready?$"{analysis.area:N1} m²":unavailable));
-            EditorGUILayout.LabelField(Label("Candidate roots","Expected count before stochastic rounding and clump thinning, terrain layer thinning, masks and exclusions; not a hard upper bound."),new GUIContent(ready?$"{analysis.candidates:N0}":unavailable));
+            EditorGUILayout.LabelField("Estimate status",analysisPending?"Checking…":!ready?"Not checked":analysisStale?"Out of date":analysisFromBake?"Last build":"Last check");
+            EditorGUILayout.LabelField(Label("Eligible surface area","Surface area that passes the material, slope and species filters."),new GUIContent(ready?$"{analysis.area:N1} m²":unavailable));
+            EditorGUILayout.LabelField(Label("Candidate roots","Expected root count before thinning, masks and grass blockers. This is an estimate, not a limit."),new GUIContent(ready?$"{analysis.candidates:N0}":unavailable));
             var field=ready?analysisField:null;
             string fieldError=ready && !analysisStale?analysisFieldError:null;
             bool requested=ready && GrassSurfaceField.Requested(analysisSettings,analysis);
             bool triangles=ready && (analysisSettings.placementStorage==GrassPlacementStorage.TriangleRecords || (analysisSettings.placementStorage==GrassPlacementStorage.Auto && GrassSurfaceField.Unsupported(analysisSettings)!=null && GrassTrianglePlacement.Unsupported(analysisSettings)==null) || (analysisFromBake && TriangleBake));
-            EditorGUILayout.LabelField(Label("Estimated placement","Automatic placement prefers surface fields and uses triangle records for overlapping layers. Legacy roots are retained for unsupported features. Benchmark overrides are available in Tools > Silky Grass > Benchmarks."),new GUIContent(!ready?unavailable:triangles?"Triangle records":field!=null?"Surface field":requested?"Procedural (plan pending)":"Explicit roots"));
+            EditorGUILayout.LabelField(Label("Estimated placement","Storage selected for the next build. Automatic uses surface fields where supported and triangle records for stacked surfaces. Benchmark overrides are in Tools > Silky Grass > Benchmarks."),new GUIContent(!ready?unavailable:triangles?"Triangle records":field!=null?"Surface field":requested?"Procedural (plan pending)":"Explicit roots"));
             if(field!=null)
             {
-                EditorGUILayout.LabelField(Label("Field samples","Surface texels, not individual grass roots. Empty samples also occupy storage."),new GUIContent($"{field.width:N0} × {field.height:N0} · {field.resolution:0.###} m"));
-                EditorGUILayout.LabelField(Label("Uncompacted field estimate","Base texture estimate before constant-channel/mixture compaction and BC colour compression; excludes species paint, lightmap references, geometry, materials and CPU copies. Actual texture payload is reported by the baker."),new GUIContent($"{field.Bytes(analysisSettings)/1048576.0:N2} MiB"));
-                EditorGUILayout.LabelField(Label("Reference camera slots","Reference single-mixture lattice across all distance bands; compact fields may use fixed local windows. Actual mixed-species slots depend on material eligibility and species weights."),new GUIContent($"{field.Slots:N0}"));
-                EditorGUILayout.HelpBox("Procedural field: roots are reconstructed on demand. Placement edges and masks are sampled at the field spacing. Automatic placement can use triangle records for stacked surfaces.",MessageType.Info);
+                EditorGUILayout.LabelField(Label("Field samples","Resolution of the procedural placement field. Samples are not individual roots."),new GUIContent($"{field.width:N0} × {field.height:N0} · {field.resolution:0.###} m"));
+                EditorGUILayout.LabelField(Label("Field texture estimate","Texture size before compression. Excludes geometry, materials and other generated data. The build log reports the final size."),new GUIContent($"{field.Bytes(analysisSettings)/1048576.0:N2} MiB"));
+                EditorGUILayout.LabelField(Label("Estimated camera slots","Lookup slots for a single mixture. Actual slots depend on mixture weights and material matching."),new GUIContent($"{field.Slots:N0}"));
+                EditorGUILayout.HelpBox("Procedural field: roots are generated on demand. Edges and masks are sampled at the field spacing. Automatic placement can use triangle records for stacked surfaces.",MessageType.Info);
             }
             else if(triangles || requested)
             {
@@ -530,12 +530,12 @@ namespace SilkyGrass.Editor
             }
             else
             {
-                EditorGUILayout.LabelField(Label("Placement payload","Unpadded explicit root and attribute texture bytes before thinning. Actual storage depends on accepted roots. Excludes block headers, lookup tables, meshes, materials and CPU copies."),new GUIContent(ready?$"{analysis.placementBytes/1048576.0:N2} MiB":unavailable));
+                EditorGUILayout.LabelField(Label("Placement payload","Estimated texture size for explicit roots before thinning. Excludes lookup tables, geometry and materials."),new GUIContent(ready?$"{analysis.placementBytes/1048576.0:N2} MiB":unavailable));
                 if(fieldError!=null)EditorGUILayout.HelpBox(fieldError,MessageType.Warning);
-                if(ready && !analysisStale && !requested && analysis.ExceedsCandidateBudget(analysisSettings))EditorGUILayout.HelpBox("The explicit-root path may exceed its limit. Disable legacy-only features or reset a placement benchmark override.",MessageType.Warning);
+                if(ready && !analysisStale && !requested && analysis.ExceedsCandidateBudget(analysisSettings))EditorGUILayout.HelpBox("Explicit roots may exceed their limit. Disable legacy-only features or reset the placement benchmark override.",MessageType.Warning);
             }
             using(new EditorGUI.DisabledScope(analysisPending || !IsOpen))
-                if(GUILayout.Button(Label("Recheck sources","Explicitly recalculate the estimate, source fingerprint and enabled planting preview. This can take time on large landscapes."),EditorStyles.miniButton))RequestAnalysis();
+                if(GUILayout.Button(Label("Recheck sources","Recalculate the estimate and update the preview. This can take time on large scenes."),EditorStyles.miniButton))RequestAnalysis();
             if(!analysisPending && !string.IsNullOrEmpty(analysisError))EditorGUILayout.HelpBox(analysisError,MessageType.Warning);
         }
     }
@@ -547,14 +547,14 @@ namespace SilkyGrass.Editor
         internal static void DrawProfile(SerializedProperty p,bool independent=false)
         {
             void Draw(string field,string label,string tip)=>EditorGUILayout.PropertyField(p.FindPropertyRelative(field),new GUIContent(label,tip));
-            Draw("name","Name","Name displayed in the patch's species list.");Draw("geometry","Geometry","Blade or whole-plant shape. Width is the overall spread for whole plants.");
+            Draw("name","Name","Name shown in the grass patch's species list.");Draw("geometry","Geometry","Shape of the blade or whole plant. For whole plants, width is the total spread.");
             if(p.FindPropertyRelative("geometry").enumValueIndex==(int)GrassGeometryFamily.Custom)
             {
                 Draw("plantTemplate","Plant template","Assign a custom opaque mesh template.");
                 var template=p.FindPropertyRelative("plantTemplate");
                 if(!template.objectReferenceValue && GUILayout.Button("Create plant template…",EditorStyles.miniButton))
                 {
-                    string path=EditorUtility.SaveFilePanelInProject("Create plant template","Plant Template","asset","Choose a project asset location.");
+                    string path=EditorUtility.SaveFilePanelInProject("Create plant template","Plant Template","asset","Choose where to save the plant template.");
                     if(!string.IsNullOrEmpty(path))
                     {
                         var asset=ScriptableObject.CreateInstance<GrassPlantTemplate>();AssetDatabase.CreateAsset(asset,path);template.objectReferenceValue=asset;EditorGUIUtility.PingObject(asset);
@@ -568,8 +568,8 @@ namespace SilkyGrass.Editor
                 }
             }
             if(p.FindPropertyRelative("geometry").enumValueIndex==(int)GrassGeometryFamily.Ribbon)
-                Draw("bladeDetail","Fine blade detail","Subtle midrib, side veins and edge contrast on resolved near ribbon blades. Automatically filtered by local screen width. Zero disables it; rebuild to apply.");
-            Draw("materialFilter","Material names","Comma-separated source material name fragments; empty means eligible everywhere.");Draw("weight",independent?"Density (plants/m²)":"Relative weight",independent?"Candidate plants per square metre; zero disables this species.":"Share of eligible candidate roots.");Draw("heightMin","Minimum height (m)","Shortest blade of this species.");Draw("heightMax","Maximum height (m)","Tallest blade of this species.");Draw("widthMin","Minimum width (m)","Narrowest blade before compensation.");Draw("widthMax","Maximum width (m)","Widest blade before compensation.");Draw("bend","Natural lean","Baseline bend of a blade at rest.");Draw("windResponse","Wind response","Multiplier for wind deformation.");Draw("rootColor","Root colour","Tint at the blade base.");Draw("tipColor","Tip colour","Tint at the blade tip.");using(new EditorGUI.DisabledScope(p.FindPropertyRelative("geometry").enumValueIndex!=3 && p.FindPropertyRelative("geometry").enumValueIndex!=4))Draw("bloomColor","Flower / seed colour","Colour of petals or seed heads, independent of leaf pigment.");
+                Draw("bladeDetail","Fine blade detail","Subtle midrib, side veins and edge contrast near ribbon blades. Fades out as blades narrow on screen. Set to 0 to disable; rebuild to apply.");
+            Draw("materialFilter","Material names","Comma-separated fragments of source material names. Leave empty to allow all materials.");Draw("weight",independent?"Density (roots/m²)":"Relative weight",independent?"Roots per square metre; zero disables this species.":"Relative share of eligible roots.");Draw("heightMin","Minimum height (m)","Shortest blade or plant of this species.");Draw("heightMax","Maximum height (m)","Tallest blade or plant of this species.");Draw("widthMin","Minimum width (m)","Width before density compensation.");Draw("widthMax","Maximum width (m)","Width before density compensation.");Draw("bend","Natural lean","Bend of a blade at rest.");Draw("windResponse","Wind response","Scales wind deformation.");Draw("rootColor","Root colour","Tint at the base.");Draw("tipColor","Tip colour","Tint at the tip.");using(new EditorGUI.DisabledScope(p.FindPropertyRelative("geometry").enumValueIndex!=3 && p.FindPropertyRelative("geometry").enumValueIndex!=4))Draw("bloomColor","Flower / seed colour","Colour of petals or seed heads. Independent of leaf colour.");
         }
         public override void OnInspectorGUI(){serializedObject.Update();DrawProfile(serializedObject.FindProperty("profile"));serializedObject.ApplyModifiedProperties();}
     }
@@ -582,10 +582,10 @@ namespace SilkyGrass.Editor
             try
             {
                 var selection=Selection.gameObjects.Where(g=>g.scene.IsValid()).ToArray();
-                if(string.IsNullOrEmpty(SceneManager.GetActiveScene().path))throw new InvalidOperationException("Save the scene first, then create a grass patch.");
+                if(string.IsNullOrEmpty(SceneManager.GetActiveScene().path))throw new InvalidOperationException("Save the scene before creating a Grass Patch.");
                 string name=selection.Length==1?selection[0].name+" Grass":"Grass Patch";
-                string path=EditorUtility.SaveFilePanelInProject("Create Grass Patch",name,"asset","Choose where to save the editable grass patch.");if(string.IsNullOrEmpty(path))return;
-                if(AssetDatabase.LoadMainAssetAtPath(path))throw new InvalidOperationException("Choose a new asset name, or select the existing patch to edit it.");
+                string path=EditorUtility.SaveFilePanelInProject("Create Grass Patch",name,"asset","Choose where to save the editable Grass Patch asset.");if(string.IsNullOrEmpty(path))return;
+                if(AssetDatabase.LoadMainAssetAtPath(path))throw new InvalidOperationException("Choose a new asset name, or select the existing Grass Patch to edit it.");
                 var patch=GrassPatch.Create(path,selection);Selection.activeObject=patch;EditorGUIUtility.PingObject(patch);
             }
             catch(Exception ex){EditorUtility.DisplayDialog("Silky Grass",ex.Message,"OK");}

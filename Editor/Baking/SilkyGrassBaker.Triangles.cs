@@ -77,7 +77,7 @@ namespace SilkyGrass.Editor
                         var window=ring[0];
                         bool direct=GrassTrianglePlacement.DirectWindow(bucket.width,bucket.height,windows.Where(w=>w.lod==window.lod));
                         long slots=ring.Sum(w=>w.Slots)*bucket.peak*(bucket.capacity>>(2*window.lod));
-                        if(slots>=GrassTrianglePlacement.MaxExactIndex)throw new InvalidOperationException("Triangle camera window exceeds its candidate precision budget. Reduce density or visibility distances.");
+                        if(slots>=GrassTrianglePlacement.MaxExactIndex)throw new InvalidOperationException("The triangle camera window exceeds its coordinate range. Reduce density or visibility distances.");
                         totalSlots+=slots;
                         int vpb=b.VerticesPerRoot(window.lod),oldCap=MaxCarrierVertices/vpb;
                         long perTile=(long)bucket.peak*(bucket.capacity>>(2*window.lod));

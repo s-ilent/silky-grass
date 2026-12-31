@@ -23,7 +23,7 @@ namespace SilkyGrass.Editor
             float slope=Mathf.Cos(s.maxSlope*Mathf.Deg2Rad);
             foreach(var filter in filters)
             {
-                var mesh=filter.sharedMesh;if(!mesh.isReadable)throw new InvalidOperationException("Mesh "+mesh.name+" is not readable.");
+                var mesh=filter.sharedMesh;if(!mesh.isReadable)throw new InvalidOperationException("Mesh "+mesh.name+" is not readable. Enable Read/Write in its model import settings.");
                 var vertices=mesh.vertices;var matrix=filter.transform.localToWorldMatrix;
                 for(int i=0;i<vertices.Length;i++)vertices[i]=matrix.MultiplyPoint3x4(vertices[i]);
                 bool flipped=matrix.determinant<0;var materials=filter.GetComponent<MeshRenderer>().sharedMaterials;

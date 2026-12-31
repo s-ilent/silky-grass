@@ -714,9 +714,9 @@ namespace SilkyGrass.Editor.Tests
             Assert.Throws<OperationCanceledException>(()=>Bake((message,fraction)=>{if(message=="Saving generated surface field")throw new OperationCanceledException();}));
             CollectionAssert.AreEqual(old,patch.generated);Assert.AreSame(before,patch.FindOutput());
             var messages=new List<string>();Bake((message,fraction)=>messages.Add(message));
-            CollectionAssert.Contains(messages,"Reusing verified packed surface field");
-            CollectionAssert.DoesNotContain(messages,"Rasterizing compact surface field");
-            CollectionAssert.DoesNotContain(messages,"Packing surface field textures");
+            CollectionAssert.Contains(messages,"Reusing cached surface field");
+            CollectionAssert.DoesNotContain(messages,"Sampling compact surface field");
+            CollectionAssert.DoesNotContain(messages,"Packing surface field data");
             Assert.AreEqual(roots,patch.rootCount);CollectionAssert.AreEqual(assets,patch.fieldCache.assets);
             foreach(var mat in patch.Materials(false))
             {
@@ -733,8 +733,8 @@ namespace SilkyGrass.Editor.Tests
             // Change source geometry along with a render setting. Reuse must be rejected.
             authoring.surfaces[0].transform.position+=Vector3.up;
             authoring.settings.farDistance=20;messages.Clear();Bake((message,fraction)=>messages.Add(message));
-            CollectionAssert.Contains(messages,"Rasterizing compact surface field");
-            CollectionAssert.DoesNotContain(messages,"Reusing verified packed surface field");
+            CollectionAssert.Contains(messages,"Sampling compact surface field");
+            CollectionAssert.DoesNotContain(messages,"Reusing cached surface field");
             Assert.AreNotEqual(geometry,patch.Materials(false)[0].GetTexture("_FieldGeom"));
         }
         [Test]
@@ -1998,7 +1998,7 @@ namespace SilkyGrass.Editor.Tests
             Assert.IsNotNull(patch);
             patch.RetireAfterSceneSave(Active);
             Assert.IsFalse(patch.PendingSceneSave, patch.cleanupNote);
-            CollectionAssert.AreEquivalent(old, patch.generated, "Discarding Remove Grass must restore the last saved generation");
+            CollectionAssert.AreEquivalent(old, patch.generated, "Discarding Remove grass must restore the last saved generation");
             Assert.IsTrue(patch.OutputIsCurrent(patch.FindOutput()));
         }
 
@@ -2064,7 +2064,7 @@ namespace SilkyGrass.Editor.Tests
             Assert.IsTrue(EditorSceneManager.CloseScene(externalScene, true));
             patch.RetireAfterSceneSave(Active);
             Assert.IsTrue(patch.PendingSceneSave, "A closed scene reference must defer retirement");
-            StringAssert.Contains("Previous data retained", patch.cleanupNote);
+            StringAssert.Contains("Previous data kept", patch.cleanupNote);
             Assert.IsTrue(old.All(o => o != null), "Retired assets must remain while a closed scene references them");
             Assert.IsFalse(CanTrash(patch), "Whole-container cleanup must protect referenced data");
 

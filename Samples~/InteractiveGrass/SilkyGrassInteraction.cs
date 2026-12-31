@@ -13,15 +13,20 @@ namespace SilkyGrass.Interaction
     {
         public RenderTexture fieldA, fieldB;
         public Material updateMaterial;
-        public bool followLocalPlayer = true;
-        public Vector2 fixedCenter;
-        public float fieldSize=64f, minimumY=-2f, maximumY=3f, borderFade=2f;
-        public float updatesPerSecond=20f, recoveryHalfLife=1.5f, playerRadius=.38f, playerStrength=.85f;
-        public float maximumSweep=5f;
-        public Transform[] vehicleContacts;
-        public float[] vehicleRadii;
-        public float vehicleStrength=1f;
-        public bool includeRemotePlayers=true;
+        [InspectorName("Follow local player")] public bool followLocalPlayer = true;
+        [InspectorName("Fixed centre")] public Vector2 fixedCenter;
+        [InspectorName("Field size")] public float fieldSize=64f;
+        public float minimumY=-2f, maximumY=3f;
+        [InspectorName("Border fade")] public float borderFade=2f;
+        [InspectorName("Updates per second")] public float updatesPerSecond=20f;
+        [InspectorName("Recovery half-life")] public float recoveryHalfLife=1.5f;
+        [InspectorName("Player radius")] public float playerRadius=.38f;
+        [InspectorName("Player strength")] public float playerStrength=.85f;
+        [InspectorName("Maximum sweep")] public float maximumSweep=5f;
+        [InspectorName("Vehicle contacts")] public Transform[] vehicleContacts;
+        [InspectorName("Vehicle radii")] public float[] vehicleRadii;
+        [InspectorName("Vehicle strength")] public float vehicleStrength=1f;
+        [InspectorName("Include remote players")] public bool includeRemotePlayers=true;
         private VRCPlayerApi[] players=new VRCPlayerApi[128];
         private Vector4[] starts=new Vector4[32], ends=new Vector4[32];
         private int[] previousIDs=new int[32], currentIDs=new int[32];
@@ -47,7 +52,7 @@ namespace SilkyGrass.Interaction
                 fieldA==fieldB||fieldA.width!=fieldB.width||fieldA.height!=fieldB.height||
                 fieldA.width!=fieldA.height||fieldSize<=0||minimumY>=maximumY)
             {
-                Debug.LogError("Silky Grass: assign two distinct matching square interaction render textures, an update material and valid field bounds.");
+                Debug.LogError("Silky Grass: assign two matching square interaction render textures, the update material and valid field bounds.");
                 return;
             }
             front=fieldA;back=fieldB;rect=GetRect();
